@@ -8,7 +8,15 @@ export interface Place { id: string; rev: number; updatedAt: number; ownerId: st
 /** 見つけた記録。id は共通番号 */
 export interface Discovery { id: string; rev: number; updatedAt: number; ownerId: string; world: string; how: 'seen' | 'got' | 'made'; firstAt: number; pos: GeoPos | null }
 
-const DB = 'etWorld', STORE = 'places', FOUND = 'discoveries', MAX_NAME = 16;
+/** 採った木・草・石に残っている量。updatedAt からの時間で、また育つ */
+export interface Taken { id: string; rev: number; updatedAt: number; ownerId: string; world: string; stock: Record<string, number> }
+/** 持ち物。items の名前は、今までの冒険と同じゲーム内の番号 */
+export interface Bag { id: 'bag'; rev: number; updatedAt: number; ownerId: string; world: string; items: Record<string, number> }
+
+const DB = 'etWorld', STORE = 'places', FOUND = 'discoveries', TAKEN = 'resources', PLAYER = 'player', MAX_NAME = 16;
+const amounts = (o: unknown, whole: boolean) => !!o && typeof o === 'object' && !Array.isArray(o) && Object.entries(o).every(([k, n]) => /^[a-z][a-z0-9_]{0,40}$/.test(k) && Number.isFinite(n) && (n as number) >= 0 && (!whole || Number.isInteger(n)));
+export const validTaken = (p: unknown): p is Taken => { const v = p as Taken; return !!v && typeof v.id === 'string' && /^n\d+:[\d/]+:\d+$/.test(v.id) && Number.isInteger(v.rev) && Number.isFinite(v.updatedAt) && typeof v.ownerId === 'string' && v.world === WORLD_ID && amounts(v.stock, false); };
+export const validBag = (p: unknown): p is Bag => { const v = p as Bag; return !!v && v.id === 'bag' && Number.isInteger(v.rev) && Number.isFinite(v.updatedAt) && typeof v.ownerId === 'string' && v.world === WORLD_ID && amounts(v.items, true); };
 export const cleanName = (s: string, fallback: string) => [...s.replace(/[\u0000-\u001f]/g, '').trim()].slice(0, MAX_NAME).join('') || fallback;
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 export const validPlace = (p: unknown): p is Place => { const v = p as Place; return !!v && typeof v.id === 'string' && v.id.length > 0 && v.id.length <= 80 && Number.isInteger(v.rev) && Number.isFinite(v.updatedAt) && typeof v.ownerId === 'string' && v.world === WORLD_ID && validGeo(v.pos) && typeof v.name === 'string' && (v.kind === 'home' || v.kind === 'pin'); };
@@ -18,6 +26,9 @@ export const validDiscovery = (p: unknown): p is Discovery => { const v = p as D
 export class WorldStore {
   places: Place[] = [];
   found = new Map<string, Discovery>();
+  taken = new Map<string, Taken>();
+  bagRecord: Bag | null = null;
+  get bag(): Record<string, number> { return this.bagRecord?.items ?? {}; }
   /** 端末に保存できているか（プライベートブラウズなどでは false。閉じると消える） */
   saved = false;
   onChange: () => void = () => {};
@@ -26,14 +37,16 @@ export class WorldStore {
   async open() {
     try {
       this.db = await new Promise<IDBDatabase>((ok, ng) => {
-        const r = indexedDB.open(DB, 2);
-        r.onupgradeneeded = () => { for (const s of [STORE, FOUND]) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); };
+        const r = indexedDB.open(DB, 3);
+        r.onupgradeneeded = () => { for (const s of [STORE, FOUND, TAKEN, PLAYER]) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); };
         r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error); r.onblocked = () => ng(new Error('blocked'));
       });
       this.db.onversionchange = () => { this.db?.close(); this.db = null; this.saved = false; };
       const read = (s: string) => new Promise<unknown[]>((ok, ng) => { const r = this.db!.transaction(s).objectStore(s).getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error); });
       const all = await read(STORE);
       this.found = new Map((await read(FOUND)).filter(validDiscovery).map(d => [d.id, d]));
+      this.taken = new Map((await read(TAKEN)).filter(validTaken).map(t => [t.id, t]));
+      this.bagRecord = (await read(PLAYER)).find(validBag) ?? null;
       this.places = all.filter(validPlace).sort((a, b) => a.updatedAt - b.updatedAt);
       this.saved = true;
     } catch (e) { console.warn('端末に保存できません', e); this.db = null; this.saved = false; }
@@ -52,6 +65,25 @@ export class WorldStore {
   }
   /** 控えから戻す：同じ物は、先に見つけた記録を残す */
   async mergeFound(list: Discovery[]) { const put = list.filter(d => { const o = this.found.get(d.id); return !o || d.firstAt < o.firstAt; }); if (put.length) await this.putFound(put); return put.length; }
+
+  /** 採る：残りの量と持ち物を、1回の書き込みでいっしょに変える（片方だけ残ることがない） */
+  private line: Promise<unknown> = Promise.resolve();
+  gather(id: string, stock: Record<string, number>, got: [string, number][], now = Date.now()): Promise<void> {
+    const run = async () => {
+      const items = { ...this.bag }; for (const [k, n] of got) items[k] = (items[k] ?? 0) + n;
+      await this.keep([{ id, rev: (this.taken.get(id)?.rev ?? 0) + 1, updatedAt: now, ownerId: 'local', world: WORLD_ID, stock }], { id: 'bag', rev: (this.bagRecord?.rev ?? 0) + 1, updatedAt: now, ownerId: 'local', world: WORLD_ID, items });
+    };
+    const p = this.line.then(run); this.line = p.catch(() => {}); return p;
+  }
+  private async keep(taken: Taken[], bag: Bag | null) {
+    if (this.db) await new Promise<void>((ok, ng) => { const t = this.db!.transaction([TAKEN, PLAYER], 'readwrite'); taken.forEach(x => t.objectStore(TAKEN).put(x)); if (bag) t.objectStore(PLAYER).put(bag); t.oncomplete = () => ok(); t.onerror = t.onabort = () => ng(t.error ?? new Error('保存できませんでした')); });
+    taken.forEach(x => this.taken.set(x.id, x)); if (bag) this.bagRecord = bag;
+  }
+  /** 控えから戻す：持ち物は、今が空のときだけ戻す（混ぜると増えてしまうため）。採った跡も、そのときだけいっしょに戻す */
+  async mergeBag(bag: Bag | null, taken: Taken[]): Promise<boolean> {
+    if (!bag || Object.values(this.bag).some(n => n > 0) || !Object.values(bag.items).some(n => n > 0)) return false;
+    await this.keep(taken.filter(t => (this.taken.get(t.id)?.updatedAt ?? 0) < t.updatedAt), bag); return true;
+  }
 
   /** 1回の書き込みにまとめる。書けたときだけ画面の一覧も変える */
   private async commit(next: Place[], put: Place[], del: string[] = []) {

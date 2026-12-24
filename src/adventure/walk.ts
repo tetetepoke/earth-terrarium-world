@@ -11,11 +11,14 @@ import { floraAt } from '@et/earth/flora';
 import { MOVE, gaitFor } from '@et/game/movement';
 import type { EarthGeo } from '../earth/geo-data';
 import { WorldTerrain, TERRAIN_VERSION, type TerrainSource } from '../terrain/terrain';
-import { groundRadius } from '../terrain/node';
-import { Ground } from '../terrain/ground';
+import { ashore, groundRadius } from '../terrain/node';
+import { Ground, type Thing } from '../terrain/ground';
+import { ITEMS, CATEGORIES } from '@et/game/data';
+import type { WorldStore } from '../world/store';
+import { Nature, type Kind } from './nature';
 import { comb, cross, flat, unit } from '../terrain/vec';
 import { toDir, toGeo, type GeoPos } from '../world/geo';
-import { $, esc, sheet, hideSheet } from '../shell/ui';
+import { $, esc, sheet, hideSheet, toast } from '../shell/ui';
 import { Animals } from './animals';
 import './walk.css';
 
@@ -27,7 +30,7 @@ const terrainOf = (e: Earth, g: EarthGeo) => made?.e === e ? made : made = (src 
 
 const TALL = 1.6, HIGH = 5000, PITCH = 0.42, JUMP = 6.6, FALL = 22; // 高さ約1 m、0.6秒
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
-export interface WalkHost { fauna(): Promise<FaunaSource | null>; met(id: string): void; leave(): void; moved(p: GeoPos): void }
+export interface WalkHost { store: WorldStore; fauna(): Promise<FaunaSource | null>; met(id: string): void; leave(): void; moved(p: GeoPos): void }
 
 export class Walk {
   readonly T: WorldTerrain; readonly ground: Ground;
@@ -37,25 +40,28 @@ export class Walk {
   private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(58, 1, 0.6, 400000); private gl: THREE.WebGLRenderer;
   private sun = new THREE.DirectionalLight('#fff1d6', 2.3); private sky = new THREE.HemisphereLight('#cfe6ff', '#8a8468', 1.7); private dome: THREE.Mesh; private fog = new THREE.Fog('#c4e0f7', 1000, 60000);
   private hero = new THREE.Group(); private shade: THREE.Mesh; private pin: THREE.Mesh; private mixer: THREE.AnimationMixer | null = null; private acts: Record<string, THREE.AnimationAction> = {}; private act = '';
-  private animals: Animals | null = null; private heroReady = false;
+  private animals: Animals | null = null; private nature: Nature; private target: { t: Thing; k: Kind } | null = null; private mark: THREE.Mesh; private busy = 0; private dressed = 0; private heroReady = false;
   private keys = new Set<string>(); private stick: { id: number; x: number; y: number; dx: number; dy: number } | null = null; private fingers = new Map<number, { x: number; y: number; sx: number; sy: number }>(); private pad: boolean[] = []; private padRun = false;
   private raf = 0; private last = 0; private frames = 0; private slow = 0; private off: (() => void)[] = []; private started = false; private closed = false; private clock = 0; private saveAt = 0;
   fps = 0;
 
   constructor(private root: HTMLElement, private earth: Earth, g: EarthGeo, readonly spot: Spot, private host: WalkHost) {
-    root.innerHTML = `<canvas aria-label="主人公が見ている景色"></canvas><button class="chip left" data-a="back">地球へ</button><button class="chip" data-a="high">上から見る</button><button class="where" data-a="info"></button><button class="jump" data-a="jump">ジャンプ</button><div class="stick" hidden><i></i></div><p class="tip">左をなぞると歩き、右をなぞると見回せます</p><div class="cover" role="status">降りています…</div>`;
+    root.innerHTML = `<canvas aria-label="主人公が見ている景色"></canvas><button class="chip left" data-a="back">地球へ</button><button class="chip" data-a="high">上から見る</button><button class="where" data-a="info"></button><button class="chip bag" data-a="bag">持ち物</button><button class="act" data-a="act" hidden></button><button class="jump" data-a="jump">ジャンプ</button><div class="stick" hidden><i></i></div><p class="tip">左をなぞると歩き、右をなぞると見回せます</p><div class="cover" role="status">降りています…</div>`;
     const t = terrainOf(earth, g); this.T = t.T;
     this.gl = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('canvas', root), antialias: true, powerPreference: 'high-performance' });
     this.gl.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.ground = new Ground(this.T, t.src, { tempC: earth.f.tempC, precipMm: earth.f.precipMm }, m => { if (!this.started) this.fail(m); });
-    this.dir = toDir(spot); const north = flat(Math.abs(this.dir[1]) < 0.9999 ? [0, 1, 0] : [0, 0, -1], this.dir), east = cross(north, this.dir), a = (spot.facing ?? 0) * Math.PI / 180;
+    const N = this.nature = new Nature(this.T, earth, host.store);
+    this.ground.dress = (id, grove, center, shape, r) => { const k = N.kindOf(id, grove, center, shape, r); if (!k) return null; const can = N.ready(id, k); return !can && shape > 6 && shape !== 9 ? null : { can, leaf: k.plant?.colors.leaf, fruit: N.fruiting(id, k) ? k.plant!.colors.fruit : null }; };
+    this.dir = ashore(this.T, toDir(spot)); const north = flat(Math.abs(this.dir[1]) < 0.9999 ? [0, 1, 0] : [0, 0, -1], this.dir), east = cross(north, this.dir), a = (spot.facing ?? 0) * Math.PI / 180;
     this.look = unit(comb([north, Math.cos(a)], [east, Math.sin(a)])); this.face = this.look; this.radius = groundRadius(this.T, this.dir).r;
     this.sun.position.set(...unit(comb([this.dir, 1], [this.look, -0.75], [cross(this.look, this.dir), 0.6]))); // 太陽は、はじめの向きの後ろから
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { up: { value: new THREE.Vector3() }, low: { value: new THREE.Color('#c4e0f7') }, top: { value: new THREE.Color('#3f86d8') } }, vertexShader: 'varying vec3 p; void main(){ p=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position*10.,1.); }', fragmentShader: 'uniform vec3 up,low,top; varying vec3 p; void main(){ gl_FragColor=vec4(mix(low,top,smoothstep(0.,.75,dot(normalize(p),up))),1.);\n#include <colorspace_fragment>\n}' }));
     this.dome.frustumCulled = false; this.dome.renderOrder = -1;
     this.shade = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), new THREE.MeshBasicMaterial({ color: '#0a1230', transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -20, polygonOffsetUnits: -200 }));
     this.pin = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.6, 8).rotateX(Math.PI).translate(0, 0.8, 0), new THREE.MeshBasicMaterial({ color: '#ffd34a', depthTest: false, transparent: true, fog: false })); this.pin.renderOrder = 5;
-    this.scene.fog = this.fog; this.scene.add(this.dome, this.sky, this.sun, this.ground.group, this.hero, this.shade, this.pin);
+    this.mark = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.22, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#ffd34a' })); this.mark.visible = false;
+    this.scene.fog = this.fog; this.scene.add(this.dome, this.sky, this.sun, this.ground.group, this.hero, this.shade, this.pin, this.mark);
     this.controls(); void this.loadHero();
     void host.fauna().then(f => { if (f && !this.closed) { this.animals = new Animals(this.T, f); this.scene.add(this.animals.group); } }).catch(e => console.warn('動物を読めませんでした', e));
     this.raf = requestAnimationFrame(this.loop);
@@ -65,14 +71,14 @@ export class Walk {
     try {
       const g = await new GLTFLoader().loadAsync(new URL('./play/atlas/models/HERO_C_primitive.glb', location.href).href), m = g.scene; if (this.closed) return;
       const b = new THREE.Box3().setFromObject(m), k = TALL / (b.max.y - b.min.y); m.scale.setScalar(k); m.position.y = -b.min.y * k; m.traverse(o => { o.frustumCulled = false; }); this.hero.add(m);
-      this.mixer = new THREE.AnimationMixer(m); for (const n of ['Idle', 'Walk', 'Run', 'Swim', 'Jump']) { const c = g.animations.find(a => a.name === n); if (c) this.acts[n] = this.mixer.clipAction(c); }
-      if (this.acts.Jump) { this.acts.Jump.setLoop(THREE.LoopOnce, 1); this.acts.Jump.clampWhenFinished = true; } this.play('Idle');
+      this.mixer = new THREE.AnimationMixer(m); for (const n of ['Idle', 'Walk', 'Run', 'Swim', 'Jump', 'PickUp']) { const c = g.animations.find(a => a.name === n); if (c) this.acts[n] = this.mixer.clipAction(c); }
+      if (this.acts.Jump) { this.acts.Jump.setLoop(THREE.LoopOnce, 1); this.acts.Jump.clampWhenFinished = true; } if (this.acts.PickUp) { this.acts.PickUp.setLoop(THREE.LoopOnce, 1); this.acts.PickUp.clampWhenFinished = true; } this.play('Idle');
     } catch (e) { console.error(e); const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1), new THREE.MeshLambertMaterial({ color: '#ffa93b' })); m.position.y = 0.8; this.hero.add(m); }
     this.heroReady = true;
   }
   private play(n: string, speed = 1) {
     const a = this.acts[n]; if (!a) return; a.timeScale = speed; if (n === this.act) return;
-    const old = this.acts[this.act]; a.reset().play(); if (old) old.crossFadeTo(a, n === 'Jump' ? 0.08 : 0.2, false); this.act = n;
+    const old = this.acts[this.act]; a.reset().play(); if (old) old.crossFadeTo(a, n === 'Jump' || n === 'PickUp' ? 0.08 : 0.2, false); this.act = n;
   }
   private on<K extends keyof WindowEventMap>(t: EventTarget, k: K, f: (e: WindowEventMap[K]) => void) { t.addEventListener(k, f as EventListener); this.off.push(() => t.removeEventListener(k, f as EventListener)); }
   /** 操作は今までの冒険と同じ：左半分＝スティック（倒し具合で歩く・走る）、右半分＝見回す、2本指＝近づく・離れる */
@@ -94,29 +100,55 @@ export class Walk {
     };
     this.on(c, 'pointerup', up); this.on(c, 'pointercancel', up); this.on(c, 'lostpointercapture', up);
     c.addEventListener('wheel', e => { this.near = clamp(this.near + e.deltaY * 0.01, 3, 14); }, { passive: true });
-    this.on(window, 'keydown', e => { if ((e.target as HTMLElement).closest?.('input') || !$('#sheet').hidden) return; this.keys.add(e.code); if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.jump(); } }); this.on(window, 'keyup', e => this.keys.delete(e.code)); this.on(window, 'blur', () => this.keys.clear());
+    this.on(window, 'keydown', e => { if ((e.target as HTMLElement).closest?.('input') || !$('#sheet').hidden) return; this.keys.add(e.code); if (e.code === 'KeyE' && !e.repeat) this.act1(); if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.jump(); } }); this.on(window, 'keyup', e => this.keys.delete(e.code)); this.on(window, 'blur', () => this.keys.clear());
     this.on(c as unknown as Window, 'webglcontextlost' as 'blur', e => { e.preventDefault(); this.fail('表示が止まりました。地球へ戻って、もう一度降りてください'); });
     const btn = (a: string, f: () => void) => { $(`[data-a=${a}]`, this.root).onclick = f; };
-    btn('back', () => this.host.leave()); btn('info', () => this.info()); btn('high', () => this.setHigh(!this.high));
+    btn('back', () => this.host.leave()); btn('info', () => this.info()); btn('bag', () => this.openBag()); btn('high', () => this.setHigh(!this.high));
     $('[data-a=jump]', this.root).addEventListener('pointerdown', e => { e.preventDefault(); this.jump(); });
+    $('[data-a=act]', this.root).addEventListener('pointerdown', e => { e.preventDefault(); this.act1(); });
   }
   private tap(x: number, y: number) {
     if (!this.animals || this.high) return; const c = this.gl.domElement, r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(x / c.clientWidth * 2 - 1, 1 - y / c.clientHeight * 2), this.cam); const id = this.animals.pick(r.ray); if (id) this.host.met(id);
   }
-  jump() { if (this.started && !this.air && !this.swim && !this.high && !this.jumping) { this.rise = JUMP; this.jumping = true; } }
-  setHigh(h: boolean) { this.high = h; this.pitch = h ? 0.95 : PITCH; $('[data-a=high]', this.root).textContent = h ? '地面に戻る' : '上から見る'; $('[data-a=jump]', this.root).hidden = h; }
+  /** 近くの木・草・石から採る */
+  private act1() {
+    const g = this.target; if (!g || !this.started || this.busy > 0 || this.jumping || this.swim || this.high || !$('#sheet').hidden) return;
+    const at = this.ground.where(g.t), to = comb([at, 1], [this.dir, -this.radius]); if (Math.hypot(...to) > 0.2) this.face = flat(to, this.dir);
+    this.busy = 0.8; const c = this.acts.PickUp; if (c) { this.act = ''; this.play('PickUp', c.getClip().duration / 0.8); }
+    window.setTimeout(() => void this.take(g.t, g.k, unit(at)), 420);
+  }
+  private async take(t: Thing, k: Kind, pos: Vec3) {
+    if (this.closed) return;
+    try {
+      const got = await this.nature.gather(t.id, k, pos); if (this.closed) return; this.ground.redress(); this.target = null;
+      if (got.items.length) toast(`${got.items.map(([i, n]) => `${ITEMS[i].icon}${ITEMS[i].name}×${n}`).join('　')}${got.found.length ? `（新しい発見：${got.found.join('・')}）` : ''}`);
+      else if (got.needBlade) toast('石の刃がないと取れません');
+    } catch (e) { console.error(e); toast('保存できなかったので、採っていません。空き容量を確かめてください'); }
+  }
+  /** 手の届く物を探して、ボタンに出す */
+  private look1() {
+    const b = $('[data-a=act]', this.root), t = this.busy > 0 || this.jumping || this.swim || this.high ? null : this.ground.reach(comb([this.dir, this.radius])), k = t && this.nature.kindOf(t.id, t.grove, t.center, t.shape, t.r);
+    this.target = t && k ? { t, k } : null; b.hidden = !this.target; if (k) { const s = `${k.icon} ${k.label}`; if (b.textContent !== s) b.textContent = s; }
+  }
+  openBag() {
+    const l = Object.entries(this.host.store.bag).filter(([i, n]) => n > 0 && ITEMS[i]), kg = l.reduce((a, [i, n]) => a + ITEMS[i].massKg * n, 0);
+    sheet('持ち物', l.length ? `${CATEGORIES.map(c => { const x = l.filter(([i]) => ITEMS[i].category === c.id); return x.length ? `<h3>${c.name}</h3><ul class="items">${x.map(([i, n]) => `<li><span>${ITEMS[i].icon}</span><div><b>${esc(ITEMS[i].name)}</b><small>${esc(ITEMS[i].note)}</small></div><b>×${n}</b></li>`).join('')}</ul>` : ''; }).join('')}<p class="fine">全部で ${kg.toFixed(1)} kg。道具を作る・食べるは、これからつなぎます。</p>` : '<p>まだ何も持っていません。木・草・石に近づくと、採るボタンが出ます。</p>');
+  }
+  jump() { if (this.busy <= 0 && this.started && !this.air && !this.swim && !this.high && !this.jumping) { this.rise = JUMP; this.jumping = true; } }
+  setHigh(h: boolean) { this.high = h; this.pitch = h ? 0.95 : PITCH; $('[data-a=high]', this.root).textContent = h ? '地面に戻る' : '上から見る'; $('[data-a=jump]', this.root).hidden = h; $('[data-a=bag]', this.root).hidden = h; }
   turn(yaw: number, pitch: number) { const r = cross(this.look, this.dir); this.look = unit(comb([this.look, Math.cos(yaw)], [r, Math.sin(yaw)])); this.pitch = clamp(this.pitch + pitch, this.high ? 0.3 : -0.1, 1.2); }
   private fail(m: string) { const c = $('.cover', this.root); c.hidden = false; c.innerHTML = `<p>${esc(m)}</p>`; }
   private input(): [number, number] {
     let x = this.stick?.dx ?? 0, y = -(this.stick?.dy ?? 0); const k = this.keys, any = (...a: string[]) => a.some(c => k.has(c));
     const kx = +any('KeyD', 'ArrowRight') - +any('KeyA', 'ArrowLeft'), ky = +any('KeyW', 'ArrowUp') - +any('KeyS', 'ArrowDown'); if (kx || ky) { const s = 0.7 / Math.hypot(kx, ky); x = kx * s; y = ky * s; }
-    // Proコン：左＝移動、右＝見回す、B＝走る、X＝ジャンプ、ZL＝カメラを後ろへ
+    // Proコン：左＝移動、右＝見回す、A＝採る、B＝走る、X＝ジャンプ、ZL＝カメラを後ろへ
     const g = navigator.getGamepads?.().find(p => p?.connected); this.padRun = any('ShiftLeft', 'ShiftRight');
-    if (g) { const d = (v = 0) => Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82, down = (i: number) => !!g.buttons[i]?.pressed && !this.pad[i]; if (d(g.axes[0]) || d(g.axes[1])) { x = d(g.axes[0]); y = -d(g.axes[1]); } if (d(g.axes[2]) || d(g.axes[3])) this.turn(d(g.axes[2]) * 0.045, d(g.axes[3]) * 0.03); if (down(3)) this.jump(); if (down(6)) this.look = this.face; this.padRun ||= !!g.buttons[0]?.pressed; this.pad = g.buttons.map(b => b.pressed); }
+    if (g) { const d = (v = 0) => Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82, down = (i: number) => !!g.buttons[i]?.pressed && !this.pad[i]; if (d(g.axes[0]) || d(g.axes[1])) { x = d(g.axes[0]); y = -d(g.axes[1]); } if (d(g.axes[2]) || d(g.axes[3])) this.turn(d(g.axes[2]) * 0.045, d(g.axes[3]) * 0.03); if (down(3)) this.jump(); if (down(1)) this.act1(); if (down(6)) this.look = this.face; this.padRun ||= !!g.buttons[0]?.pressed; this.pad = g.buttons.map(b => b.pressed); }
     const l = Math.hypot(x, y); return l > 1 ? [x / l, y / l] : [x, y];
   }
   /** dt 秒ぶん動く。x・y はカメラから見た右・前（倒し具合 0〜1） */
   step(dt: number, x: number, y: number) {
+    if (this.busy > 0) { this.busy -= dt; x = y = 0; }
     const g0 = gaitFor(Math.min(1, Math.hypot(x, y)), true, false, this.swim, this.padRun), T = this.T;
     if (g0.gait !== 'idle') {
       const go = unit(comb([this.look, y], [cross(this.look, this.dir), x])), R = this.radius, move = g0.speed * dt; this.face = flat(comb([this.face, 1], [go, dt * 14]), this.dir);
@@ -129,7 +161,7 @@ export class Walk {
     if (this.jumping) { // 跳んでいる間は、地面とは別に高さを決める
       const top = this.radius + this.air + (this.rise - FALL * dt / 2) * dt; this.rise -= FALL * dt; this.radius = r; this.air = Math.max(0, top - r); if (this.rise < 0 && (this.air < 0.02 || this.swim)) { this.air = this.rise = 0; this.jumping = false; }
     } else { const d = r - this.radius; this.radius = Math.abs(d) < 1e-3 ? r : this.radius + d * Math.min(1, dt * 14); }
-    const v = g0.speed; if (this.jumping) this.play('Jump', (this.acts.Jump?.getClip().duration ?? 0.6) * FALL / (2 * JUMP)); else if (this.swim) this.play('Swim', v ? 1 : 0.5); else if (!v) this.play('Idle'); else if (v > 3.2) this.play('Run', clamp(v / 6 + 0.2, 0.7, 1.4)); else this.play('Walk', clamp(v / 2.1, 0.45, 1.35));
+    const v = g0.speed; if (this.jumping) this.play('Jump', (this.acts.Jump?.getClip().duration ?? 0.6) * FALL / (2 * JUMP)); else if (this.swim) this.play('Swim', v ? 1 : 0.5); else if (this.busy > 0) { /* 採る動きの途中 */ } else if (!v) this.play('Idle'); else if (v > 3.2) this.play('Run', clamp(v / 6 + 0.2, 0.7, 1.4)); else this.play('Walk', clamp(v / 2.1, 0.45, 1.35));
   }
   private loop = (t: number) => {
     this.raf = requestAnimationFrame(this.loop); const dt = Math.min(0.1, (t - this.last) / 1000 || 0.016); this.last = t; if (document.hidden) return;
@@ -155,6 +187,8 @@ export class Walk {
     this.hero.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(cross(up, this.face)), V(up), V(this.face))); this.mixer?.update(dt);
     this.shade.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), V(up)); this.shade.position.copy(V(up).multiplyScalar(0.06 - this.air)); this.shade.visible = !this.swim && this.dist < 60;
     this.pin.visible = this.dist > 60; this.pin.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), V(up)); this.pin.scale.setScalar(this.dist * 0.035);
+    if (this.started && this.frames % 6 === 0) this.look1(); if (this.clock - this.dressed > 60) { this.dressed = this.clock; this.ground.redress(); } // 時間がたつと、また育つ
+    const T = this.target; this.mark.visible = !!T && this.dist < 60; if (T) { this.mark.position.copy(rel(this.ground.where(T.t))).addScaledVector(V(up), (T.t.shape < 5 ? 2.5 : T.t.shape === 9 ? 1.45 : 1) + Math.sin(this.clock * 4) * 0.05); this.mark.quaternion.copy(this.pin.quaternion); }
     if (this.frames % 20 === 1) { const t = `${esc(this.place())}<small>高さ ${Math.max(0, Math.round(this.radius - this.T.R)).toLocaleString()} m・${this.temp()}℃</small>`, b = $('.where', this.root); if (b.innerHTML !== t) b.innerHTML = t; }
     this.gl.render(this.scene, this.cam);
   }

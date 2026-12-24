@@ -9,3 +9,11 @@
 #walk .jump { position: absolute; right: calc(var(--r) + 18px); bottom: calc(var(--b) + 84px); width: 84px; height: 84px; border-radius: 50%; background: var(--go); color: var(--ink); font-size: 15px; font-weight: 700; touch-action: none; }
 #walk .tip { bottom: calc(var(--b) + 186px); }
 @media (orientation: landscape) and (max-height: 520px) { #walk .jump { bottom: calc(var(--b) + 24px); right: calc(var(--r) + 28px); } #walk .tip { bottom: calc(var(--b) + 84px); } }
+#walk .bag { top: calc(var(--t) + 70px); }
+#walk .act { position: absolute; right: calc(var(--r) + 18px); bottom: calc(var(--b) + 182px); min-height: 56px; max-width: calc(100vw - 36px); padding: 0 22px; border-radius: 28px; background: #f4f7ff; color: var(--ink); font-size: 17px; font-weight: 700; touch-action: none; box-shadow: 0 4px 14px #00001455; }
+#walk .tip { bottom: calc(var(--b) + 252px); }
+.items { list-style: none; margin: 0; padding: 0; } .items li { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid #ffffff1c; } .items span { font-size: 26px; } .items div { flex: 1; } .items small { display: block; font-size: 13px; line-height: 1.5; color: var(--muted); } .items li > b { white-space: nowrap; }
+@media (orientation: landscape) and (max-height: 520px) { #walk .act { bottom: calc(var(--b) + 122px); right: calc(var(--r) + 28px); } #walk .tip { bottom: calc(var(--b) + 84px); } }
+/* 知らせは、ボタンに重ならないよう上に出す */
+#walk:not([hidden]) ~ #toast { bottom: auto; top: calc(var(--t) + 132px); }
+@media (orientation: landscape) and (max-height: 520px) { #walk:not([hidden]) ~ #toast { top: calc(var(--t) + 14px); max-width: calc(100vw - 340px); } }
