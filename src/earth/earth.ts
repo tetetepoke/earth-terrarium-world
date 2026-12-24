@@ -11,8 +11,11 @@ import { toDir, toGeo, type Dir, type GeoPos } from '../world/geo';
 import { comfort, goodCells } from '../world/places';
 import type { Place, WorldStore } from '../world/store';
 import { Marks } from './marks';
+import { parseGeo, type EarthGeo } from './geo-data';
+import { findsAt, ROCK_SHORT } from '../world/minerals';
+import { issuedName } from '../world/ids';
 
-export const MAPS: [MapMode, string][] = [['normal', 'ふつう'], ['temperature', '気温'], ['rain', '雨'], ['elevation', '高さ']];
+export const MAPS: [MapMode, string][] = [['normal', 'ふつう'], ['temperature', '気温'], ['rain', '雨'], ['elevation', '高さ'], ['water', '川と湖'], ['rock', '地質'], ['resources', '資源']];
 export interface EarthHost {
   store: WorldStore;
   /** 降りた場所の動物。図鑑を読み込んでから返す */
@@ -25,6 +28,8 @@ export interface EarthHost {
 
 export class EarthScreen {
   earth: Earth | null = null;
+  /** 地質・鉱床・川の向き。読めなくても地球は表示する */
+  geo: EarthGeo | null = null;
   view: PlanetView | null = null;
   mode: MapMode = 'normal';
   loadMs = 0;
@@ -37,7 +42,7 @@ export class EarthScreen {
   private loading = false;
 
   constructor(private canvas: HTMLCanvasElement, private ui: HTMLElement, private host: EarthHost) {
-    ui.innerHTML = `<button class="chip" id="details">くわしく</button><p id="hint">地球を回して、行きたい場所を押してください</p><div id="load" role="status">地球を読み込んでいます…</div>`;
+    ui.innerHTML = `<button class="chip" id="details">くわしく</button><div id="showing" hidden><b></b><button>消す</button></div><p id="hint">地球を回して、行きたい場所を押してください</p><div id="load" role="status">地球を読み込んでいます…</div>`;
     $('#details', ui).onclick = () => host.details();
     host.store.onChange = () => this.marks?.set(host.store.places);
   }
@@ -49,9 +54,12 @@ export class EarthScreen {
       if (!this.view) {
         try { this.view = new PlanetView(this.canvas); } catch (e) { console.error(e); throw new Error('この端末では立体の表示を始められませんでした。ほかのタブを閉じてから、もう一度試してください'); }
       }
+      const more = fetch(new URL('./earth/earth-geo.bin', location.href)).then(async r => r.ok ? unzip(new Uint8Array(await r.arrayBuffer())) : Promise.reject(new Error(`HTTP ${r.status}`))).catch(e => { console.warn('地質のデータを読めませんでした', e); return null; });
       const res = await fetch(new URL('./earth/earth-data.bin', location.href)).catch(() => { throw new Error('通信できませんでした。電波を確かめて、もう一度試してください'); });
       if (!res.ok) throw new Error(`地球のデータを受け取れませんでした（${res.status}）`);
-      this.setup(parseEarth(await unzip(new Uint8Array(await res.arrayBuffer()))));
+      const e = parseEarth(await unzip(new Uint8Array(await res.arrayBuffer()))), g = await more;
+      try { this.geo = g && parseGeo(g, e); } catch (x) { console.warn(x); this.geo = null; }
+      this.setup(e);
       this.loadMs = Math.round(performance.now());
       load.hidden = true;
       window.setTimeout(() => $('#hint', this.ui).classList.add('gone'), 8000);
@@ -67,7 +75,11 @@ export class EarthScreen {
     this.earth = e;
     view.sunlight = false; view.showClouds = true;
     view.setPlanet(e.renderSource(), DEFAULT_DISPLAY, e.head.surfacePressurePa);
-    const zero = new Float32Array(n);
+    const zero = new Float32Array(n), g = this.geo;
+    if (g) {
+      view.updateTerrain(e.renderSource(), DEFAULT_DISPLAY, { plate: zero, volcanism: g.f.volcanism, seismicity: g.f.seismicity, age: zero, rock: g.rock }, e.grid.center);
+      view.updateResources(g.prospects()); view.updateDeposits(g.list, e.grid.center);
+    }
     view.setSimState(f.tempC.map(t => t + 273.15), f.seaIce, zero, { sunDir: [0, 0, 1], moonDir: [0, 0, 1], moonPhase: 0, hasMoon: false });
     view.updateAtmosphere(f.precipMm.map(p => p / 3.15576e7), f.cloud.map(c => Math.max(0, c - 0.45) * 0.55), zero, new Float32Array(n * 3), 0, e.grid.center);
     view.updateWater(f.snow, f.glacier, f.lake, f.discharge, f.soil);
@@ -109,7 +121,7 @@ export class EarthScreen {
     const box = sheet(esc(place?.name ?? name), `
       <p class="lead">${place ? `${name}。` : ''}${comfort(e).text}</p>
       <dl class="facts">${fact(sea ? '水温' : '気温', `${Math.round(e.tempC)}℃`)}${sea ? fact('深さ', `${Math.round(e.depthM).toLocaleString()} m`) : fact('雨', `${Math.round(e.precipMm ?? 0).toLocaleString()} mm/年`) + fact('高さ', `${Math.round(e.elevM).toLocaleString()} m`)}</dl>
-      <p class="live" aria-live="polite">会えそうな動物を調べています…</p>
+      ${this.ground(c, sea)}<p class="live" aria-live="polite">会えそうな動物を調べています…</p>
       <button class="go wide" data-a="land">${sea ? '海の上から見る' : 'ここに降りる'}</button>
       <div class="pair">${place ? (place.kind === 'home' ? '' : '<button data-a="home">帰る場所にする</button>') + '<button data-a="name">名前を変える</button><button data-a="del">印を消す</button>' : `${sea ? '' : `<button data-a="mark">${store.home ? '印をつける' : '帰る場所にする'}</button>`}<button data-a="atlas">合う生き物</button>`}</div>`,
       () => { if (my === this.pickId) this.view!.showMarker(null); });
@@ -129,10 +141,23 @@ export class EarthScreen {
     });
     void this.host.fauna().then(l => { const t = box.querySelector('.live'); if (my !== this.pickId || !t) return; const names = l?.names(c, 3) ?? []; t.textContent = !l ? '動物の情報を読み込めませんでした' : names.length ? `会えそうな動物：${names.join('、')}など` : 'ここで会える動物はいません'; });
   }
+  /** 地面と、見つかりそうな鉱物。科学エンジンの岩石・鉱床・有望度から */
+  private ground(c: number, sea: boolean) {
+    const g = this.geo; if (!g || sea) return '';
+    const name = (id: string) => (issuedName(id) ?? id).replace(/（.*）/, ''), l = findsAt(g, c), sure = l.filter(x => x.how === 'deposit').map(x => name(x.id)), may = l.filter(x => x.how === 'maybe').map(x => name(x.id)), deep = l.filter(x => x.how === 'deep').map(x => name(x.id));
+    return `<p>地面は${ROCK_SHORT[g.rock[c]]}です。${sure.length ? `${sure.join('、')}の鉱床があります。` : ''}${may.length ? `${may.join('、')}が見つかるかもしれません。` : ''}${deep.length ? `深い地下に${deep.join('、')}があります。` : ''}</p>`;
+  }
   land(pos: GeoPos) { hideSheet(); this.view!.setFauna(null); this.faunaOn = false; this.view!.landAt(this.vec(toDir(pos))); }
   landCell(c: number) { this.land(toGeo(this.dirOf(c))); }
   look(c?: number) { this.view?.flyToStage(1, c === undefined ? undefined : this.vec(this.dirOf(c))); }
   visit(p: Place) { if (!this.earth) return; this.view!.flyToStage(1, this.vec(toDir(p.pos))); this.card(p.pos, p); }
+  /** 図鑑から「地球で見る」：何を表示しているかと、消すボタンを出す */
+  showing(name: string, off: () => void) {
+    const s = $('#showing', this.ui); $('b', s).textContent = `${name}がある所`; s.hidden = false; document.body.classList.add('showing');
+    $('button', s).onclick = () => { s.hidden = true; document.body.classList.remove('showing'); off(); };
+  }
+  endShowing() { $('#showing', this.ui).hidden = true; document.body.classList.remove('showing'); }
+  visitPos(pos: GeoPos) { if (!this.earth) return; this.view!.flyToStage(1, this.vec(toDir(pos))); this.card(pos); }
   /** 暮らしやすい場所を1つ選んで見せる */
   suggest() {
     if (!this.earth || !this.good.length) { toast('地球を読み込んでいます。少し待ってください'); return; }

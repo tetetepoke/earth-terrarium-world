@@ -1,16 +1,23 @@
 // 新しい地球での遊びの記録。iPhone の中（IndexedDB の etWorld）だけに保存する。今のゲームのセーブとは別
 import { validGeo, type GeoPos } from './geo';
+import { canonical, isId } from './ids';
 
 export const WORLD_ID = 'TERRARIUM-1@1';
 export interface Place { id: string; rev: number; updatedAt: number; ownerId: string; world: string; pos: GeoPos; name: string; kind: 'home' | 'pin' }
 
-const DB = 'etWorld', STORE = 'places', MAX_NAME = 16;
+/** 見つけた記録。id は共通番号 */
+export interface Discovery { id: string; rev: number; updatedAt: number; ownerId: string; world: string; how: 'seen' | 'got' | 'made'; firstAt: number; pos: GeoPos | null }
+
+const DB = 'etWorld', STORE = 'places', FOUND = 'discoveries', MAX_NAME = 16;
 export const cleanName = (s: string, fallback: string) => [...s.replace(/[\u0000-\u001f]/g, '').trim()].slice(0, MAX_NAME).join('') || fallback;
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 export const validPlace = (p: unknown): p is Place => { const v = p as Place; return !!v && typeof v.id === 'string' && v.id.length > 0 && v.id.length <= 80 && Number.isInteger(v.rev) && Number.isFinite(v.updatedAt) && typeof v.ownerId === 'string' && v.world === WORLD_ID && validGeo(v.pos) && typeof v.name === 'string' && (v.kind === 'home' || v.kind === 'pin'); };
 
+export const validDiscovery = (p: unknown): p is Discovery => { const v = p as Discovery; return !!v && isId(v.id) && Number.isInteger(v.rev) && Number.isFinite(v.updatedAt) && typeof v.ownerId === 'string' && v.world === WORLD_ID && ['seen', 'got', 'made'].includes(v.how) && Number.isFinite(v.firstAt) && (v.pos === null || validGeo(v.pos)); };
+
 export class WorldStore {
   places: Place[] = [];
+  found = new Map<string, Discovery>();
   /** 端末に保存できているか（プライベートブラウズなどでは false。閉じると消える） */
   saved = false;
   onChange: () => void = () => {};
@@ -19,18 +26,32 @@ export class WorldStore {
   async open() {
     try {
       this.db = await new Promise<IDBDatabase>((ok, ng) => {
-        const r = indexedDB.open(DB, 1);
-        r.onupgradeneeded = () => { r.result.createObjectStore(STORE, { keyPath: 'id' }); };
+        const r = indexedDB.open(DB, 2);
+        r.onupgradeneeded = () => { for (const s of [STORE, FOUND]) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s, { keyPath: 'id' }); };
         r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error); r.onblocked = () => ng(new Error('blocked'));
       });
       this.db.onversionchange = () => { this.db?.close(); this.db = null; this.saved = false; };
-      const all = await new Promise<unknown[]>((ok, ng) => { const r = this.db!.transaction(STORE).objectStore(STORE).getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error); });
+      const read = (s: string) => new Promise<unknown[]>((ok, ng) => { const r = this.db!.transaction(s).objectStore(s).getAll(); r.onsuccess = () => ok(r.result); r.onerror = () => ng(r.error); });
+      const all = await read(STORE);
+      this.found = new Map((await read(FOUND)).filter(validDiscovery).map(d => [d.id, d]));
       this.places = all.filter(validPlace).sort((a, b) => a.updatedAt - b.updatedAt);
       this.saved = true;
     } catch (e) { console.warn('端末に保存できません', e); this.db = null; this.saved = false; }
     this.onChange();
   }
   get home() { return this.places.find(p => p.kind === 'home') ?? null; }
+
+  /** 見つけた物を記録する。初めてなら true。2回目からは最初の記録を残す */
+  async discover(id: string, how: Discovery['how'], pos: GeoPos | null): Promise<boolean> {
+    const key = canonical(id); if (this.found.has(key)) return false;
+    const now = Date.now(); await this.putFound([{ id: key, rev: 1, updatedAt: now, ownerId: 'local', world: WORLD_ID, how, firstAt: now, pos }]); return true;
+  }
+  private async putFound(list: Discovery[]) {
+    if (this.db) await new Promise<void>((ok, ng) => { const t = this.db!.transaction(FOUND, 'readwrite'); list.forEach(d => t.objectStore(FOUND).put(d)); t.oncomplete = () => ok(); t.onerror = t.onabort = () => ng(t.error ?? new Error('保存できませんでした')); });
+    list.forEach(d => this.found.set(d.id, d));
+  }
+  /** 控えから戻す：同じ物は、先に見つけた記録を残す */
+  async mergeFound(list: Discovery[]) { const put = list.filter(d => { const o = this.found.get(d.id); return !o || d.firstAt < o.firstAt; }); if (put.length) await this.putFound(put); return put.length; }
 
   /** 1回の書き込みにまとめる。書けたときだけ画面の一覧も変える */
   private async commit(next: Place[], put: Place[], del: string[] = []) {
