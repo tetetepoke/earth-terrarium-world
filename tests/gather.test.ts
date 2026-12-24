@@ -13,6 +13,7 @@ import { dirToFace } from '@et/sim/cubesphere';
 import { toDir } from '../src/world/geo';
 import { WORLD_ID, WorldStore, type Bag } from '../src/world/store';
 import { makeBackup, parseBackup } from '../src/world/backup';
+import { TOOLS_TO_MAKE, craft, hold, left, use } from '../src/adventure/craft';
 import SITES from '../data/sites.json';
 const load = (p: string) => { const b = gunzipSync(readFileSync(p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 const e = parseEarth(load('vendor/earth-terrarium/public/earth/earth-data.bin')), g = parseGeo(load('data/earth/earth-geo.bin'), e);
@@ -44,17 +45,38 @@ describe('採集', () => {
     expect(n.fruiting(ID, b)).toBe(true); await n.gather(ID, b, at); await n.gather(ID, b, at); expect(n.stock(ID, b)[food.item]).toBeLessThan(1); expect(n.fruiting(ID, b)).toBe(false); expect(s.bag[food.item]).toBe(food.stock);
     now += DAY_MS; expect(n.stock(ID, b)[food.item]).toBeCloseTo(Math.min(food.stock, food.regrow)); now += DAY_MS * 50; expect(n.stock(ID, b)[food.item]).toBe(food.stock); now = 0; expect(n.stock(ID, b)[food.item]).toBeLessThan(1);
   });
-  it('続けて採っても、数がずれない', async () => { const s = await open(); await Promise.all(Array.from({ length: 20 }, (_, i) => s.gather(`n1:0/17/1/1:${i}`, { stone: 1 }, [['stone', 1]]))); expect(s.bag.stone).toBe(20); expect((await open()).bag.stone).toBe(20); });
+  it('続けて採っても、数がずれない', async () => { const s = await open(); await Promise.all(Array.from({ length: 20 }, (_, i) => s.change(h => { h.items.stone = (h.items.stone ?? 0) + 1; return [{ id: `n1:0/17/1/1:${i}`, stock: { stone: 1 } }]; }))); expect(s.bag.stone).toBe(20); expect((await open()).bag.stone).toBe(20); });
   it('前の版の記録を開いても、印と発見は消えない', async () => {
     const db = await new Promise<IDBDatabase>(ok => { const r = indexedDB.open('etWorld', 2); r.onupgradeneeded = () => { for (const s of ['places', 'discoveries']) r.result.createObjectStore(s, { keyPath: 'id' }); }; r.onsuccess = () => ok(r.result); });
     await new Promise<void>(ok => { const t = db.transaction(['places', 'discoveries'], 'readwrite'), b = { rev: 1, updatedAt: 1, ownerId: 'local', world: WORLD_ID }; t.objectStore('places').put({ ...b, id: 'p', pos: { lat: 1, lon: 2 }, name: '家', kind: 'home' }); t.objectStore('discoveries').put({ ...b, id: 'A00003', how: 'seen', firstAt: 1, pos: null }); t.oncomplete = () => ok(); }); db.close();
     const s = await open(); expect(s.saved).toBe(true); expect(s.home?.name).toBe('家'); expect(s.found.has('A00003')).toBe(true); expect(s.bag).toEqual({});
   });
   it('控えの持ち物は、今が空のときだけ戻す。前の控えも読める', async () => {
-    const a = await open(); await a.gather(ID, { stone: 1 }, [['stone', 1]]); const t = JSON.stringify(makeBackup([], [], null, new Date(0), a.bagRecord, [...a.taken.values()])), b = parseBackup(t);
+    const a = await open(); await a.change(h => { h.items.stone = 1; return [{ id: ID, stock: { stone: 1 } }]; }); const t = JSON.stringify(makeBackup([], [], null, new Date(0), a.bagRecord, [...a.taken.values()])), b = parseBackup(t);
     expect(await a.mergeBag(b.bag, b.taken)).toBe(false); expect(a.bag.stone).toBe(1);
     (globalThis as { indexedDB: IDBFactory }).indexedDB = new IDBFactory(); const c = await open(); expect(await c.mergeBag(b.bag, b.taken)).toBe(true); expect(c.bag.stone).toBe(1); expect(c.taken.size).toBe(1);
     const old = JSON.parse(t); delete old.bag; delete old.taken; expect(parseBackup(JSON.stringify(old)).bag).toBeNull();
     expect(() => parseBackup(JSON.stringify({ ...b, bag: { ...b.bag as Bag, items: { stone: -1 } } }))).toThrow();
   });
+});
+
+describe('道具づくり', () => {
+  const recipe = (id: string) => TOOLS_TO_MAKE.find(r => r.id === id)!, give = (s: WorldStore, x: Record<string, number>) => s.change(h => { Object.assign(h.items, x); return []; }), TREE = 'n1:0/16/9/9:4';
+  it('拾った物から、石の刃 → ひも → 石斧まで作れる。足りなければ何も減らない', async () => {
+    const s = await open(); await give(s, { stone: 2, flint: 1, branch: 1, fiber: 6 }); expect((await craft(s, recipe('axe'))).ok).toBe(false); expect(s.bag).toEqual({ stone: 2, flint: 1, branch: 1, fiber: 6 });
+    expect(await craft(s, recipe('flake'))).toEqual({ ok: true, found: true }); await craft(s, recipe('cord')); await craft(s, recipe('cord')); expect((await craft(s, recipe('axe'))).ok).toBe(true);
+    expect(s.bag).toEqual({ stone: 1, flake: 2, stone_axe: 1 }); const b = await open(); expect(b.held).toBe('stone_axe'); expect(b.found.has('T00001')).toBe(true); expect(b.found.get('T00001')!.how).toBe('made');
+  });
+  it('同時に押しても、材料より多くは作れない', async () => { const s = await open(); await give(s, { fiber: 7 }); const r = await Promise.all([1, 2, 3, 4].map(() => craft(s, recipe('cord')))); expect(r.filter(x => x.ok).length).toBe(2); expect(s.bag).toEqual({ fiber: 1, cord: 2 }); });
+  it('使うと傷み、使い切ると壊れて素手に戻る', async () => {
+    const s = await open(), max = ITEMS.stone_axe.durability!; await give(s, { stone_axe: 1 }); await hold(s, 'stone_axe'); await s.change(h => { use(h, 'stone_axe', max - 1); return []; }); expect((await open()).wear.stone_axe).toBe(max - 1); expect(left(s.wear, 'stone_axe')).toBeCloseTo(1 / max);
+    const n = new Nature(T, e, s), k = n.kindOf(TREE, 'g', at, 1, 0.5)!, g = await n.gather(TREE, k, at); expect(g.broke).toBe('stone_axe'); expect(g.items.find(x => x[0] === 'dry_branch')![1]).toBe(3); expect(s.held).toBeNull(); expect(s.bag.stone_axe).toBeUndefined(); expect(s.wear).toEqual({});
+  });
+  it('樹皮は、石の刃があるときだけ取れて、刃が傷む', async () => { const s = await open(), n = new Nature(T, e, s), k = n.kindOf(TREE, 'g', at, 1, 0.5)!; expect((await n.gather(TREE, k, at)).items.some(x => x[0] === 'bark')).toBe(false); await give(s, { flake: 1 }); expect((await n.gather(TREE, k, at)).items.some(x => x[0] === 'bark')).toBe(true); expect(s.wear.flake).toBe(1); });
+  it('木は石斧でだけ切り倒せる。切り株は40日で木に戻る', async () => {
+    let now = 1e12; const s = await open(), n = new Nature(T, e, s, () => now), k = n.kindOf(TREE, 'g', at, 1, 0.5)!; expect((await n.fell(TREE, k, 1, 1, at)).items).toEqual([]); await give(s, { stone_axe: 1 }); await hold(s, 'stone_axe'); expect(n.fellable(TREE, 1)).toBe(true); expect(n.fellable(TREE, 4)).toBe(false);
+    const g = await n.fell(TREE, k, 1, 1, at); expect(g.items[0]).toEqual(['log', 3]); expect((await n.fell(TREE, k, 1, 1, at)).items).toEqual([]); expect(s.bag.log).toBe(3); expect(s.wear.stone_axe).toBe(3); expect(n.felled(TREE)).toBe(true); expect(n.ready(TREE, k)).toBe(false);
+    now += DAY_MS * 39; expect(new Nature(T, e, await open(), () => now).felled(TREE)).toBe(true); now += DAY_MS * 2; expect(n.felled(TREE)).toBe(false); expect(n.stock(TREE, k).dry_branch).toBe(3);
+  });
+  it('道具の傷みも控えに入る', async () => { const s = await open(); await give(s, { stone_axe: 1 }); await hold(s, 'stone_axe'); await s.change(h => { use(h, 'stone_axe', 5); return []; }); const b = parseBackup(JSON.stringify(makeBackup([], [], null, new Date(0), s.bagRecord, []))); expect(b.bag!.wear).toEqual({ stone_axe: 5 }); expect(b.bag!.held).toBe('stone_axe'); });
 });
