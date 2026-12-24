@@ -8,6 +8,7 @@ import { openDetails } from './details';
 import { toGeo, validGeo } from '../world/geo';
 import { sites } from '../adventure/sites';
 import type { AtlasScreen } from '../atlas/atlas';
+import { stopZoom } from './no-zoom';
 import type { Spot, Walk } from '../adventure/walk';
 
 const store = new WorldStore();
@@ -53,6 +54,7 @@ async function open(t: Tab, o?: AtlasOpen, fromUrl = false) {
     a.show(o);
   }
 }
+stopZoom();
 // 地球に降りて歩く。開いている間だけ動かし、閉じたら片づける。今いる所は端末に控え、開き直しても続きから歩ける
 let walk: Walk | null = null, walks = 0; const SPOT = 'etWorld.walk.v1';
 const lastSpot = (): Spot | null => { try { const s = JSON.parse(localStorage.getItem(SPOT) ?? 'null'); return validGeo(s) ? s as Spot : null; } catch { return null; } };
