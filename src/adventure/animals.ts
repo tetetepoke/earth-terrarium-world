@@ -15,7 +15,7 @@ const SHADE = new THREE.CircleGeometry(0.42, 14).rotateX(-Math.PI / 2), SHADE_MA
 
 export class Animals {
   readonly group = new THREE.Group();
-  private all = new Map<string, One>(); private first: string | null; private tick = 0;
+  private all = new Map<string, One>(); private first: string | null; private tick = 0; private placed = false;
   constructor(private T: WorldTerrain, private source: FaunaSource) { this.first = source.first(); }
   get count() { return [...this.all.values()].filter(o => o.obj).length; }
   update(foot: Vec3, look: Vec3, now: number) {
@@ -41,10 +41,12 @@ export class Animals {
     want.sort((a, b) => a.far - b.far);
     // 図鑑で「会いに行く」を選んだ動物は、降りた所の正面で待っている
     if (this.first) want.unshift({ key: 'first', d: unit(comb([foot, 1], [look, 9], [E, 2])), q: [0, 0, 0], far: 0 });
-    const keep = new Set(want.slice(0, MAX).map(w => w.key));
-    for (const [k, o] of this.all) if (!keep.has(k) && (k !== 'first' || Math.hypot(...comb([o.home, T.R], [up, -T.R])) > FAR)) { o.dead = true; if (o.obj) this.group.remove(o.obj); this.all.delete(k); }
-    for (const w of want.slice(0, MAX)) {
-      if (this.all.has(w.key)) continue;
+    // 一度出した動物は、遠く離れるまで消さない。新しい動物は、目の前に急に現れないよう遠くにだけ置く（降りた直後を除く）
+    for (const [k, o] of this.all) if (Math.hypot(...comb([o.home, T.R], [up, -T.R])) > FAR * 1.25) { o.dead = true; if (o.obj) this.group.remove(o.obj); this.all.delete(k); }
+    const start = !this.placed; this.placed = true;
+    for (const w of want) {
+      if (this.all.size >= MAX) break;
+      if (this.all.has(w.key) || (!start && w.key !== 'first' && w.far < FAR * 0.6)) continue;
       const g = groundRadius(T, w.d), deep = g.water === null ? 0 : g.water - g.r, c = T.riverDir(w.d), list = this.source.at(T.grid.cellAt(...c)).filter(a => a.fly || (a.sea ? deep > 1.5 : deep === 0)).flatMap(a => (entryById(a.id)?.heightM ?? 0) >= 0.5 ? [a, a, a] : [a]); // 離れていても見つけやすい、大きめの動物を多めに出す
       const a = w.key === 'first' ? this.source.at(T.grid.cellAt(...c)).find(x => x.id === this.first) : list[Math.floor(hash(...w.q, 4) * list.length)]; if (w.key === 'first') this.first = null; if (!a) continue;
       const e = unit(cross(Math.abs(w.d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], w.d)), h = entryById(a.id)?.heightM ?? 0.5;

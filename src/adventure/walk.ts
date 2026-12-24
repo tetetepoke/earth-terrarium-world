@@ -25,7 +25,7 @@ export const terrainSource = (e: Earth, g: EarthGeo): TerrainSource => ({ N: e.h
 let made: { e: Earth; T: WorldTerrain; src: TerrainSource } | null = null;
 const terrainOf = (e: Earth, g: EarthGeo) => made?.e === e ? made : made = (src => ({ e, src, T: new WorldTerrain(src) }))(terrainSource(e, g));
 
-const TALL = 1.6, HIGH = 5000, PITCH = 0.42, JUMP = 5.2, FALL = 13;
+const TALL = 1.6, HIGH = 5000, PITCH = 0.42, JUMP = 6.6, FALL = 22; // 高さ約1 m、0.6秒
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 export interface WalkHost { fauna(): Promise<FaunaSource | null>; met(id: string): void; leave(): void; moved(p: GeoPos): void }
 
@@ -127,9 +127,9 @@ export class Walk {
     }
     const g = groundRadius(T, this.dir), deep = g.water === null ? 0 : g.water - g.r; this.swim = deep > (this.swim ? 0.95 : 1.1) && this.air < 0.3; const r = this.swim ? g.water! - 1.0 : g.r;
     if (this.jumping) { // 跳んでいる間は、地面とは別に高さを決める
-      const top = this.radius + this.air + this.rise * dt; this.rise -= FALL * dt; this.radius = r; this.air = Math.max(0, top - r); if (this.rise < 0 && (this.air < 0.02 || this.swim)) { this.air = this.rise = 0; this.jumping = false; }
+      const top = this.radius + this.air + (this.rise - FALL * dt / 2) * dt; this.rise -= FALL * dt; this.radius = r; this.air = Math.max(0, top - r); if (this.rise < 0 && (this.air < 0.02 || this.swim)) { this.air = this.rise = 0; this.jumping = false; }
     } else { const d = r - this.radius; this.radius = Math.abs(d) < 1e-3 ? r : this.radius + d * Math.min(1, dt * 14); }
-    const v = g0.speed; if (this.jumping) this.play('Jump', 1.1); else if (this.swim) this.play('Swim', v ? 1 : 0.5); else if (!v) this.play('Idle'); else if (v > 3.2) this.play('Run', clamp(v / 6 + 0.2, 0.7, 1.4)); else this.play('Walk', clamp(v / 2.1, 0.45, 1.35));
+    const v = g0.speed; if (this.jumping) this.play('Jump', (this.acts.Jump?.getClip().duration ?? 0.6) * FALL / (2 * JUMP)); else if (this.swim) this.play('Swim', v ? 1 : 0.5); else if (!v) this.play('Idle'); else if (v > 3.2) this.play('Run', clamp(v / 6 + 0.2, 0.7, 1.4)); else this.play('Walk', clamp(v / 2.1, 0.45, 1.35));
   }
   private loop = (t: number) => {
     this.raf = requestAnimationFrame(this.loop); const dt = Math.min(0.1, (t - this.last) / 1000 || 0.016); this.last = t; if (document.hidden) return;

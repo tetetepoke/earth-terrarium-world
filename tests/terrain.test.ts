@@ -8,6 +8,8 @@ import { TERRAIN_VERSION, WorldTerrain } from '../src/terrain/terrain';
 import { MAX_LEVEL, SEG, buildGrove, buildNode, groundRadius } from '../src/terrain/node';
 import { comb, cross, flat, unit } from '../src/terrain/vec';
 import { toDir } from '../src/world/geo';
+import * as THREE from 'three';
+import { Animals } from '../src/adventure/animals';
 import SITES from '../data/sites.json';
 const load = (p: string) => { const b = gunzipSync(readFileSync(p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 const e = parseEarth(load('vendor/earth-terrarium/public/earth/earth-data.bin')), g = parseGeo(load('data/earth/earth-geo.bin'), e);
@@ -44,4 +46,15 @@ describe('地面の1枚', () => {
   it('GPU に渡す座標は、1枚の中心からの小さな値だけ', () => { const n = at(1, MAX_LEVEL, 50000, 60000); expect(Math.max(...n.pos.map(Math.abs))).toBeLessThan(100); });
   it('草木は、いつ作っても同じ所にある', () => { expect(buildGrove(T, cl, 0, 16, 30000, 31000).list).toEqual(buildGrove(T, cl, 0, 16, 30000, 31000).list); });
   it('北極をまっすぐ通っても、向きが急に変わらない', () => { let d = unit([0.00002, 1, 0]), look = flat([-1, 0, 0], d); for (let i = 0; i < 400; i++) { const b = look; d = unit(comb([d, 1], [look, 1e-7])); look = flat(look, d); expect(Math.hypot(...cross(b, look))).toBeLessThan(1e-5); } expect(d[0]).toBeLessThan(0); });
+});
+
+describe('動物', () => {
+  it('近づいても、通りすぎても消えない。遠く離れたら片づける', async () => {
+    const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)), a = new Animals(T, { at: () => [{ id: 'A00030', sea: false, fly: false, size: 1 }], first: () => null, model: async () => box });
+    const all = (a as unknown as { all: Map<string, { home: Vec3 }> }).all, foot = (d: Vec3) => comb([d, groundRadius(T, d).r]), from = toDir(SITES.sites[2]), look = flat([0, 1, 0], from), run = (d: Vec3) => { for (let i = 0; i < 40; i++) a.update(foot(d), flat(look, d), 0); };
+    run(from); expect(all.size).toBeGreaterThan(3); await Promise.resolve();
+    const [key, one] = [...all][0];
+    for (let k = 0; k <= 14; k++) { run(unit(comb([from, 1 - k / 10], [one.home, k / 10]))); expect(all.get(key)).toBe(one); }
+    run(unit(comb([one.home, 1], [flat(look, one.home), 200 / T.R]))); expect(all.has(key)).toBe(false);
+  });
 });
