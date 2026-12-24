@@ -6,7 +6,7 @@ import type { Hands, WorldStore } from '../world/store';
 /** 作れる物。置く物（焚き火など）と服は、使えるようになってから出す */
 export const TOOLS_TO_MAKE: Recipe[] = RECIPES.filter(r => !r.place && ITEMS[r.out as ItemId].category !== 'armor');
 /** 新しい地球で、もう使い道がある物 */
-const USEFUL = new Set<string>(['flake', 'cord', 'stone_axe', 'log_short', 'spear']);
+const USEFUL = new Set<string>(['flake', 'cord', 'stone_axe', 'log_short', 'spear', 'hand_drill', 'bark_container']);
 export const usable = (id: string) => USEFUL.has(id);
 export const holdable = (id: string) => ['weapon', 'tool'].includes(ITEMS[id]?.category);
 const inv = (items: Record<string, number>) => { const v = new Inventory(); for (const [k, n] of Object.entries(items)) if (n > 0) v.items.set(k, n); return v; };

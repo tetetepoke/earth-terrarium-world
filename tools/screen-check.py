@@ -41,6 +41,18 @@ with sync_playwright() as p:
         pg.evaluate('''()=>{const w=__world.walk(),G=w.ground,D=t=>Math.hypot(...G.where(t).map((v,i)=>v-w.dir[i]*w.radius)),t=G.things.filter(t=>t.shape<4).sort((a,b)=>D(a)-D(b))[0],p=G.where(t),l=Math.hypot(...p),d=p.map((x,i)=>x/l-w.look[i]*1.5/l),m=Math.hypot(...d);w.dir=d.map(x=>x/m)}''')
         pg.wait_for_selector('[data-a=fell]:not([hidden])', timeout=20000); pg.wait_for_timeout(2500); shot('5axe'); fit('木のそば'); pg.click('[data-a=fell]'); pg.wait_for_function("__world.store.bag.log>0", timeout=20000); pg.wait_for_timeout(500); shot('5fall'); pg.wait_for_timeout(4000); shot('5stump')
         ok(f'{name} 木を切り倒すと切り株になる', pg.evaluate("[...__world.store.taken.values()].some(t=>t.felled)"))
+        # 焚き火を作り、火をつけ、肉を焼いて食べる
+        pg.evaluate("__world.store.change(h=>{Object.assign(h.items,{stone:4,dry_grass:3,dry_branch:5,hand_drill:1,raw_meat:3,berries:2,branch:2,bark_container:1});return[]})"); pg.evaluate("__world.walk().camp.body.kcal=700"); pg.click('[data-a=bag]'); pg.click('[data-tab=make]'); pg.wait_for_timeout(300); pg.click('[data-fire]')
+        for _ in range(8):
+            pg.wait_for_timeout(1500)
+            if pg.evaluate("__world.walk().camp.fires.length"): break
+            pg.keyboard.down('KeyW'); pg.wait_for_timeout(1500); pg.keyboard.up('KeyW'); pg.wait_for_timeout(500); pg.click('[data-a=bag]'); pg.click('[data-tab=make]'); pg.click('[data-fire]')
+        for _ in range(15):
+            if pg.evaluate("__world.walk().camp.fires[0].lit"): break
+            pg.wait_for_selector('[data-a=fire]:not([hidden])', timeout=20000); pg.click('[data-a=fire]'); pg.wait_for_timeout(2200)
+        pg.wait_for_selector('[data-a=cook]:not([hidden])', timeout=20000); pg.wait_for_timeout(600); shot('7fire'); fit('焚き火'); pg.click('[data-a=cook]'); pg.wait_for_timeout(400); shot('7cook'); fit('料理'); pg.click('[data-t="1"]'); pg.click('[data-more=raw_meat]'); pg.click('[data-more=berries]'); pg.wait_for_timeout(200); shot('7mix'); fit('組み合わせ'); pg.click('[data-own]'); pg.wait_for_function("__world.store.bag.berry_meat>0", timeout=20000); pg.wait_for_timeout(400); shot('7done'); fit('できた')
+        pg.evaluate("__world.walk().hp=50"); k0 = pg.evaluate("__world.walk().stats.kcal"); pg.click('[data-a=bag]'); pg.wait_for_timeout(300); shot('7eat'); fit('食べ物'); pg.click('[data-eat=berry_meat]'); pg.wait_for_function("!__world.store.bag.berry_meat", timeout=10000); st = pg.evaluate("[__world.walk().stats.kcal,__world.walk().hp]"); ok(f'{name} 焼いて食べると、おなかと体力が戻る', st[0] > k0 + 200 and st[1] > 60, st); pg.click('#sheet button[data-x]')
+        pg.wait_for_timeout(800); hit = pg.evaluate('''()=>{const v=document.querySelector('.vitals').getBoundingClientRect(),q=[...document.querySelectorAll('#walk button:not([hidden]),#toast')].map(b=>[b.innerText,b.getBoundingClientRect()]).filter(([,r])=>r.width&&r.left<v.right&&r.right>v.left&&r.top<v.bottom&&r.bottom>v.top).map(x=>x[0]);return q}'''); ok(f'{name} 体の様子がボタンや知らせに重ならない', not hit, hit)
         # 戦う：近くの動物を前に連れてきて、槍を投げ、しとめて解体し、槍を拾う。そのあと、やられて目を覚ます
         BRING = '''(k)=>{const w=__world.walk(),l=w.animals.beasts.filter(o=>o.b.mood!=='dead');if(!l.length)return null;const o=l.sort((a,b)=>(b.b.sp.attack?1:0)-(a.b.sp.attack?1:0))[0],m=[0,1,2].map(i=>w.dir[i]+w.look[i]*k/w.T.R),n=Math.hypot(...m);o.b.d=o.b.home=m.map(x=>x/n);o.b.stunUntil=w.clock+3;o.b.angryUntil=0;o.b.mood='graze';w.foe=null;return o.b.sp.name}'''
         pg.wait_for_function("__world.walk().animals.beasts.length>0", timeout=30000)
