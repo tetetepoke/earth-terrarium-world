@@ -43,7 +43,7 @@ def glb(b):
 good, missing, bad = [], [], []
 for x in models:
     i, p = x['id'], base + x['file']
-    if not re.fullmatch(r'[AFPMTWB]\d{5}', i) or x['file'] != f'models/{i}.glb': bad.append((i, 'ファイル名が番号と違います')); continue
+    if not re.fullmatch(r'[AFPMTWBR]\d{5}', i) or x['file'] != f'models/{i}.glb': bad.append((i, 'ファイル名が番号と違います')); continue
     if p not in listing: missing.append(i); continue
     try:
         b = read(p)

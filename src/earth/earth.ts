@@ -19,9 +19,10 @@ export const MAPS: [MapMode, string][] = [['normal', 'ふつう'], ['temperature
 export interface EarthHost {
   store: WorldStore;
   /** 降りた場所の動物。図鑑を読み込んでから返す */
-  fauna(): Promise<{ source: import('@et/render/ground-fauna').FaunaSource; names(cell: number, n: number): string[]; landed(cell: number | null): void } | null>;
+  fauna(): Promise<{ source: import('@et/render/ground-fauna').FaunaSource; names(cell: number, n: number): string[] } | null>;
   atlasAt(cell: number, name: string): void;
-  atlasOf(id: string): void;
+  /** 選んだ場所に主人公が降りる */
+  walk(s: { lat: number; lon: number; name?: string }): void;
   details(): void;
   fail(message: string): void;
 }
@@ -34,8 +35,6 @@ export class EarthScreen {
   mode: MapMode = 'normal';
   loadMs = 0;
   private marks: Marks | null = null;
-  private live: Awaited<ReturnType<EarthHost['fauna']>> = null;
-  private faunaOn = false;
   private active = true;
   private good: number[] = [];
   private pickId = 0;
@@ -88,9 +87,9 @@ export class EarthScreen {
     this.good = goodCells(n, c => e.env(c));
     this.marks ??= new Marks(view); this.marks.set(this.host.store.places);
     view.onPick = d => this.picked(d);
-    view.onPickFigure = id => this.host.atlasOf(id);
-    view.onStage = s => { document.body.classList.toggle('near', s >= 5); if (s >= 5) { hideSheet(); void this.settle(); } else { this.faunaOn = false; view.setFauna(null); this.live?.landed(null); } };
-    view.onFrame = () => { this.marks!.scale(); if (this.faunaOn) this.live!.landed(this.cell(view.focusDir())); };
+    // 地上の景色は、主人公の足元を原点にした「冒険」で見せる（この画面の近景は、地面の細かさが切り替わり続けて震えるため使わない）
+    view.onStage = s => { if (s >= 4 && this.active) { const p = toGeo(view.focusDir().toArray() as Dir); view.flyToStage(3); this.land(p); } };
+    view.onFrame = () => this.marks!.scale();
     // はじめは帰る場所。なければ、暮らしやすい土地がいちばん多く見える向き
     const home = this.host.store.home;
     view.flyToStage(1, home ? this.vec(toDir(home.pos)) : this.vec(this.greenest()));
@@ -105,11 +104,10 @@ export class EarthScreen {
   }
   cell(d: { x: number; y: number; z: number }) { return this.earth!.grid.cellAt(d.x, d.y, d.z); }
   focusCell() { return this.view && this.earth ? this.cell(this.view.focusDir()) : null; }
-  get landed() { return (this.view?.stage ?? 1) >= 5; }
   placeName(c: number) { const e = this.earth!.env(c); return floraAt(e)?.name ?? (e.depthM < 200 ? '浅い海' : e.depthM < 3000 ? '海' : '深い海'); }
 
   private picked(d: THREE.Vector3 | null) {
-    if (!this.earth || this.landed) { this.view?.showMarker(null); return; }
+    if (!this.earth) { this.view?.showMarker(null); return; }
     if (!d) { hideSheet(); return; }
     const dir: Dir = [d.x, d.y, d.z], place = this.marks!.near(dir);
     this.card(place ? place.pos : toGeo(dir), place);
@@ -122,13 +120,13 @@ export class EarthScreen {
       <p class="lead">${place ? `${name}。` : ''}${comfort(e).text}</p>
       <dl class="facts">${fact(sea ? '水温' : '気温', `${Math.round(e.tempC)}℃`)}${sea ? fact('深さ', `${Math.round(e.depthM).toLocaleString()} m`) : fact('雨', `${Math.round(e.precipMm ?? 0).toLocaleString()} mm/年`) + fact('高さ', `${Math.round(e.elevM).toLocaleString()} m`)}</dl>
       ${this.ground(c, sea)}<p class="live" aria-live="polite">会えそうな動物を調べています…</p>
-      <button class="go wide" data-a="land">${sea ? '海の上から見る' : 'ここに降りる'}</button>
+      <button class="go wide" data-a="land">${sea ? '海に降りて泳ぐ' : 'ここに降りる'}</button>
       <div class="pair">${place ? (place.kind === 'home' ? '' : '<button data-a="home">帰る場所にする</button>') + '<button data-a="name">名前を変える</button><button data-a="del">印を消す</button>' : `${sea ? '' : `<button data-a="mark">${store.home ? '印をつける' : '帰る場所にする'}</button>`}<button data-a="atlas">合う生き物</button>`}</div>`,
       () => { if (my === this.pickId) this.view!.showMarker(null); });
     if (place) this.view!.showMarker(null); else this.view!.showMarker(dir);
     const on = (a: string, f: (b: HTMLElement) => void) => { const b = box.querySelector<HTMLElement>(`[data-a="${a}"]`); if (b) b.onclick = () => f(b); };
     const save = async (f: () => Promise<unknown>, done: string) => { try { await f(); hideSheet(); toast(store.saved ? done : `${done}。ただし、この画面を閉じると消えます`); } catch (x) { console.error(x); toast('保存できませんでした。空き容量を確かめてください'); } };
-    on('land', () => this.land(pos));
+    on('land', () => this.land(pos, place?.name));
     on('atlas', () => { hideSheet(); this.host.atlasAt(c, name); });
     on('mark', () => void save(() => store.add(pos, name), store.home ? '印をつけました' : '帰る場所にしました'));
     on('home', () => void save(() => store.setHome(place!.id), '帰る場所にしました'));
@@ -147,7 +145,7 @@ export class EarthScreen {
     const name = (id: string) => (issuedName(id) ?? id).replace(/（.*）/, ''), l = findsAt(g, c), sure = l.filter(x => x.how === 'deposit').map(x => name(x.id)), may = l.filter(x => x.how === 'maybe').map(x => name(x.id)), deep = l.filter(x => x.how === 'deep').map(x => name(x.id));
     return `<p>地面は${ROCK_SHORT[g.rock[c]]}です。${sure.length ? `${sure.join('、')}の鉱床があります。` : ''}${may.length ? `${may.join('、')}が見つかるかもしれません。` : ''}${deep.length ? `深い地下に${deep.join('、')}があります。` : ''}</p>`;
   }
-  land(pos: GeoPos) { hideSheet(); this.view!.setFauna(null); this.faunaOn = false; this.view!.landAt(this.vec(toDir(pos))); }
+  land(pos: GeoPos, name?: string) { hideSheet(); this.host.walk({ ...pos, name }); }
   landCell(c: number) { this.land(toGeo(this.dirOf(c))); }
   look(c?: number) { this.view?.flyToStage(1, c === undefined ? undefined : this.vec(this.dirOf(c))); }
   visit(p: Place) { if (!this.earth) return; this.view!.flyToStage(1, this.vec(toDir(p.pos))); this.card(p.pos, p); }
@@ -163,10 +161,6 @@ export class EarthScreen {
     if (!this.earth || !this.good.length) { toast('地球を読み込んでいます。少し待ってください'); return; }
     const c = this.good[Math.floor(Math.random() * this.good.length)];
     this.view!.flyToStage(1, this.vec(this.dirOf(c))); this.card(toGeo(this.dirOf(c)));
-  }
-  private async settle() {
-    const l = await this.host.fauna(); if (!l || !this.landed) return;
-    this.live = l; this.view!.setFauna(l.source); this.faunaOn = true;
   }
   setMode(m: MapMode) { this.mode = m; this.view?.setMode(m); }
   zoom(k: number) { const c = this.view?.cam; if (!c) return; const d = THREE.MathUtils.clamp(c.distance * k, 0.2, c.maxDistance); c.flyTo(c.up(), d, c.maxTilt(d) * 0.9); }

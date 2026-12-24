@@ -1,7 +1,7 @@
 # 共通番号の表 data/ids.json と、図鑑の受領記録 data/atlas/registry.json を作る。
 # 使い方: python3 tools/build-ids.py 図鑑の atlas.csv
 # - 一度出した番号（issued）は、名前が変わっても消さず、使い回さない。新しい物は末尾に足す
-# - 動物は学名（属と種）が一致したときだけ「same」。名前だけの一致は「candidate」とし、同じ物として扱わない
+# - 動物は学名（属と種）が一致したときだけ「same」。名前だけの一致は、data/reviewed.json で確認ずみの物だけ「same」、ほかは「candidate」
 import csv, json, os, re, sys
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/'
 V = R + 'vendor/earth-terrarium/'
@@ -10,6 +10,7 @@ rows = list(csv.DictReader(open(sys.argv[1], encoding='utf-8-sig')))
 assert len({r['id'] for r in rows}) == len(rows), '図鑑の番号が重複しています'
 old = load(R + 'data/ids.json') if os.path.exists(R + 'data/ids.json') else {'issued': []}
 issued = {x['id']: x for x in old['issued']}
+reviewed = load(R + 'data/reviewed.json')['same']
 game = load(V + 'public/play/atlas/game-atlas.json')['entries']
 by_from = {x['from']: x['id'] for x in issued.values() if x.get('from')}
 
@@ -28,6 +29,9 @@ for k, e in game.items():
     if re.match(r'G\d-P', k): issue('P', e['name'], k)
     elif re.match(r'G\d-T', k): issue('T', e['name'], k)
     elif re.match(r'G\d-A', k): issue('W', e['name'], k)
+mats = sorted((k for k in game if re.match(r'G1-M\d', k)), key=lambda k: k)
+for k in mats:
+    if not any(x.get('from') == k for x in issued.values()): issue('R', game[k]['name'], k)
 src = open(V + 'src/game/data.ts', encoding='utf-8').read()
 block = src[src.index('export const BUILDS'):]; block = block[:block.index('\n};')]
 for k, n in re.findall(r"^  (\w+): \{ name: '([^']+)'", block, re.M): issue('B', n, f'build:{k}')
@@ -39,7 +43,8 @@ animals = load(V + 'src/game/catalog/animals.json')['animals']; foods = load(V +
 pending = []
 def cand(i, name, kind):
     hit = names.get((kind, name), [])
-    if len(hit) == 1: aliases[i] = {'to': hit[0]['id'], 'match': 'candidate', 'basis': '名前の一致だけ。図鑑側の確認待ち'}
+    ok = len(hit) == 1 and reviewed.get(i) == hit[0]['id']
+    if len(hit) == 1: aliases[i] = {'to': hit[0]['id'], 'match': 'same', 'basis': 'ChatGPT が確認（2026-12-24）。食品としての分類。品種・加工状態は別'} if ok else {'to': hit[0]['id'], 'match': 'candidate', 'basis': '名前の一致だけ。図鑑側の確認待ち'}
     else: pending.append({'id': i, 'name': name, 'reason': '図鑑に同じ名前がない' if not hit else '同じ名前が複数ある'})
 for a in animals:
     if not a['id'].startswith('CL-'): continue

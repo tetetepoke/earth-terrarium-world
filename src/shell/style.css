@@ -54,3 +54,4 @@ body:not([data-tab=earth]) #planet { visibility: hidden; }
   .page h1 { font-size: 21px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.card.new .fine { color: #dbe6ff; margin: 4px 0 0; }
