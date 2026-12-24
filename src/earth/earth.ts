@@ -1,0 +1,166 @@
+// 「地球」の画面。既存の PlanetView（vendor/earth-terrarium）をそのまま使い、画面の部品だけを新しくする。
+// 地球は計算ずみのデータを表示するだけで、科学計算は動かない
+import * as THREE from 'three';
+import { PlanetView } from '@et/render/planet-view';
+import { DEFAULT_DISPLAY } from '@et/render/terrain-sampler';
+import type { MapMode } from '@et/render/palette';
+import { parseEarth, type Earth } from '@et/earth/data';
+import { floraAt } from '@et/earth/flora';
+import { $, esc, sheet, hideSheet, toast } from '../shell/ui';
+import { toDir, toGeo, type Dir, type GeoPos } from '../world/geo';
+import { comfort, goodCells } from '../world/places';
+import type { Place, WorldStore } from '../world/store';
+import { Marks } from './marks';
+
+export const MAPS: [MapMode, string][] = [['normal', 'ふつう'], ['temperature', '気温'], ['rain', '雨'], ['elevation', '高さ']];
+export interface EarthHost {
+  store: WorldStore;
+  /** 降りた場所の動物。図鑑を読み込んでから返す */
+  fauna(): Promise<{ source: import('@et/render/ground-fauna').FaunaSource; names(cell: number, n: number): string[]; landed(cell: number | null): void } | null>;
+  atlasAt(cell: number, name: string): void;
+  atlasOf(id: string): void;
+  details(): void;
+  fail(message: string): void;
+}
+
+export class EarthScreen {
+  earth: Earth | null = null;
+  view: PlanetView | null = null;
+  mode: MapMode = 'normal';
+  loadMs = 0;
+  private marks: Marks | null = null;
+  private live: Awaited<ReturnType<EarthHost['fauna']>> = null;
+  private faunaOn = false;
+  private active = true;
+  private good: number[] = [];
+  private pickId = 0;
+  private loading = false;
+
+  constructor(private canvas: HTMLCanvasElement, private ui: HTMLElement, private host: EarthHost) {
+    ui.innerHTML = `<button class="chip" id="details">くわしく</button><p id="hint">地球を回して、行きたい場所を押してください</p><div id="load" role="status">地球を読み込んでいます…</div>`;
+    $('#details', ui).onclick = () => host.details();
+    host.store.onChange = () => this.marks?.set(host.store.places);
+  }
+
+  async start() {
+    if (this.loading) return; this.loading = true;
+    const load = $('#load', this.ui); load.hidden = false; load.textContent = '地球を読み込んでいます…';
+    try {
+      if (!this.view) {
+        try { this.view = new PlanetView(this.canvas); } catch (e) { console.error(e); throw new Error('この端末では立体の表示を始められませんでした。ほかのタブを閉じてから、もう一度試してください'); }
+      }
+      const res = await fetch(new URL('./earth/earth-data.bin', location.href)).catch(() => { throw new Error('通信できませんでした。電波を確かめて、もう一度試してください'); });
+      if (!res.ok) throw new Error(`地球のデータを受け取れませんでした（${res.status}）`);
+      this.setup(parseEarth(await unzip(new Uint8Array(await res.arrayBuffer()))));
+      this.loadMs = Math.round(performance.now());
+      load.hidden = true;
+      window.setTimeout(() => $('#hint', this.ui).classList.add('gone'), 8000);
+    } catch (e) {
+      console.error(e);
+      load.innerHTML = `<p>${esc((e as Error).message || '地球を表示できませんでした')}</p><button class="go">もう一度</button>`;
+      $('button', load).onclick = () => void this.start();
+    } finally { this.loading = false; }
+  }
+
+  private setup(e: Earth) {
+    const view = this.view!, f = e.f, n = e.cells;
+    this.earth = e;
+    view.sunlight = false; view.showClouds = true;
+    view.setPlanet(e.renderSource(), DEFAULT_DISPLAY, e.head.surfacePressurePa);
+    const zero = new Float32Array(n);
+    view.setSimState(f.tempC.map(t => t + 273.15), f.seaIce, zero, { sunDir: [0, 0, 1], moonDir: [0, 0, 1], moonPhase: 0, hasMoon: false });
+    view.updateAtmosphere(f.precipMm.map(p => p / 3.15576e7), f.cloud.map(c => Math.max(0, c - 0.45) * 0.55), zero, new Float32Array(n * 3), 0, e.grid.center);
+    view.updateWater(f.snow, f.glacier, f.lake, f.discharge, f.soil);
+    const flora = Array.from({ length: n }, (_, c) => floraAt(e.env(c)));
+    view.setFlora(c => flora[c]);
+    this.good = goodCells(n, c => e.env(c));
+    this.marks ??= new Marks(view); this.marks.set(this.host.store.places);
+    view.onPick = d => this.picked(d);
+    view.onPickFigure = id => this.host.atlasOf(id);
+    view.onStage = s => { document.body.classList.toggle('near', s >= 5); if (s >= 5) { hideSheet(); void this.settle(); } else { this.faunaOn = false; view.setFauna(null); this.live?.landed(null); } };
+    view.onFrame = () => { this.marks!.scale(); if (this.faunaOn) this.live!.landed(this.cell(view.focusDir())); };
+    // はじめは帰る場所。なければ、暮らしやすい土地がいちばん多く見える向き
+    const home = this.host.store.home;
+    view.flyToStage(1, home ? this.vec(toDir(home.pos)) : this.vec(this.greenest()));
+    if (this.active) view.start();
+  }
+  private vec(d: Dir) { return new THREE.Vector3(...d); }
+  private dirOf(c: number): Dir { const g = this.earth!.grid.center; return [g[c * 3], g[c * 3 + 1], g[c * 3 + 2]]; }
+  private greenest(): Dir {
+    let best = -1, dir: Dir = [0, 0, 1];
+    for (const k of this.good.filter((_, i) => i % 12 === 0)) { const a = this.dirOf(k); let s = 0; for (const c of this.good) { const b = this.dirOf(c), d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; if (d > 0.5) s += d; } if (s > best) { best = s; dir = a; } }
+    return dir;
+  }
+  cell(d: { x: number; y: number; z: number }) { return this.earth!.grid.cellAt(d.x, d.y, d.z); }
+  focusCell() { return this.view && this.earth ? this.cell(this.view.focusDir()) : null; }
+  get landed() { return (this.view?.stage ?? 1) >= 5; }
+  placeName(c: number) { const e = this.earth!.env(c); return floraAt(e)?.name ?? (e.depthM < 200 ? '浅い海' : e.depthM < 3000 ? '海' : '深い海'); }
+
+  private picked(d: THREE.Vector3 | null) {
+    if (!this.earth || this.landed) { this.view?.showMarker(null); return; }
+    if (!d) { hideSheet(); return; }
+    const dir: Dir = [d.x, d.y, d.z], place = this.marks!.near(dir);
+    this.card(place ? place.pos : toGeo(dir), place);
+  }
+  /** 場所のカード：様子を見て、降りる・印をつける */
+  card(pos: GeoPos, place: Place | null = null) {
+    const e0 = this.earth!, dir = this.vec(toDir(pos)), c = this.cell(dir), e = e0.env(c), sea = e.depthM > 0, name = this.placeName(c), my = ++this.pickId, store = this.host.store;
+    const fact = (k: string, v: string) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+    const box = sheet(esc(place?.name ?? name), `
+      <p class="lead">${place ? `${name}。` : ''}${comfort(e).text}</p>
+      <dl class="facts">${fact(sea ? '水温' : '気温', `${Math.round(e.tempC)}℃`)}${sea ? fact('深さ', `${Math.round(e.depthM).toLocaleString()} m`) : fact('雨', `${Math.round(e.precipMm ?? 0).toLocaleString()} mm/年`) + fact('高さ', `${Math.round(e.elevM).toLocaleString()} m`)}</dl>
+      <p class="live" aria-live="polite">会えそうな動物を調べています…</p>
+      <button class="go wide" data-a="land">${sea ? '海の上から見る' : 'ここに降りる'}</button>
+      <div class="pair">${place ? (place.kind === 'home' ? '' : '<button data-a="home">帰る場所にする</button>') + '<button data-a="name">名前を変える</button><button data-a="del">印を消す</button>' : `${sea ? '' : `<button data-a="mark">${store.home ? '印をつける' : '帰る場所にする'}</button>`}<button data-a="atlas">合う生き物</button>`}</div>`,
+      () => { if (my === this.pickId) this.view!.showMarker(null); });
+    if (place) this.view!.showMarker(null); else this.view!.showMarker(dir);
+    const on = (a: string, f: (b: HTMLElement) => void) => { const b = box.querySelector<HTMLElement>(`[data-a="${a}"]`); if (b) b.onclick = () => f(b); };
+    const save = async (f: () => Promise<unknown>, done: string) => { try { await f(); hideSheet(); toast(store.saved ? done : `${done}。ただし、この画面を閉じると消えます`); } catch (x) { console.error(x); toast('保存できませんでした。空き容量を確かめてください'); } };
+    on('land', () => this.land(pos));
+    on('atlas', () => { hideSheet(); this.host.atlasAt(c, name); });
+    on('mark', () => void save(() => store.add(pos, name), store.home ? '印をつけました' : '帰る場所にしました'));
+    on('home', () => void save(() => store.setHome(place!.id), '帰る場所にしました'));
+    on('del', b => { if (b.dataset.sure) void save(() => store.remove(place!.id), '印を消しました'); else { b.dataset.sure = '1'; b.textContent = '本当に消す'; } });
+    on('name', () => {
+      const f = document.createElement('form'); f.className = 'rename';
+      f.innerHTML = `<label>名前<input maxlength="16" value="${esc(place!.name)}" enterkeyhint="done"></label><button class="go">決める</button>`;
+      f.onsubmit = ev => { ev.preventDefault(); void save(() => store.rename(place!.id, $<HTMLInputElement>('input', f).value), '名前を変えました'); };
+      $('.pair', box).replaceWith(f); $<HTMLInputElement>('input', f).focus();
+    });
+    void this.host.fauna().then(l => { const t = box.querySelector('.live'); if (my !== this.pickId || !t) return; const names = l?.names(c, 3) ?? []; t.textContent = !l ? '動物の情報を読み込めませんでした' : names.length ? `会えそうな動物：${names.join('、')}など` : 'ここで会える動物はいません'; });
+  }
+  land(pos: GeoPos) { hideSheet(); this.view!.setFauna(null); this.faunaOn = false; this.view!.landAt(this.vec(toDir(pos))); }
+  landCell(c: number) { this.land(toGeo(this.dirOf(c))); }
+  look(c?: number) { this.view?.flyToStage(1, c === undefined ? undefined : this.vec(this.dirOf(c))); }
+  visit(p: Place) { if (!this.earth) return; this.view!.flyToStage(1, this.vec(toDir(p.pos))); this.card(p.pos, p); }
+  /** 暮らしやすい場所を1つ選んで見せる */
+  suggest() {
+    if (!this.earth || !this.good.length) { toast('地球を読み込んでいます。少し待ってください'); return; }
+    const c = this.good[Math.floor(Math.random() * this.good.length)];
+    this.view!.flyToStage(1, this.vec(this.dirOf(c))); this.card(toGeo(this.dirOf(c)));
+  }
+  private async settle() {
+    const l = await this.host.fauna(); if (!l || !this.landed) return;
+    this.live = l; this.view!.setFauna(l.source); this.faunaOn = true;
+  }
+  setMode(m: MapMode) { this.mode = m; this.view?.setMode(m); }
+  zoom(k: number) { const c = this.view?.cam; if (!c) return; const d = THREE.MathUtils.clamp(c.distance * k, 0.2, c.maxDistance); c.flyTo(c.up(), d, c.maxTilt(d) * 0.9); }
+  /** ほかの画面にいる間は描かない（電池とメモリの節約） */
+  setActive(on: boolean) { this.active = on; if (this.earth) this.view!.setPaused(!on); }
+
+  /** 6秒間地球を回して、画面の速さを測る */
+  async measure() {
+    const v = this.view!; v.flyToStage(1); await new Promise(r => setTimeout(r, 1300));
+    const q0 = v.cam.toJSON(), t0 = performance.now(); let n = 0, slow = 0, last = t0, tri = 0, calls = 0;
+    await new Promise<void>(ok => { const step = (t: number) => { const dt = t - last; last = t; if (n && dt > 50) slow++; n++; tri = Math.max(tri, v.renderer.info.render.triangles); calls = Math.max(calls, v.renderer.info.render.calls); const q = new THREE.Quaternion().fromArray(q0.q).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), (t - t0) / 6000 * Math.PI)); v.cam.fromJSON({ ...q0, q: q.toArray() }); if (t - t0 < 6000) requestAnimationFrame(step); else ok(); }; requestAnimationFrame(step); });
+    v.cam.fromJSON(q0);
+    return { fps: Math.round((n - 1) / ((last - t0) / 1000)), slowFrames: slow, triangles: Math.round(tri), drawCalls: calls, pixelRatio: v.stats.pixelRatio };
+  }
+}
+
+/** サーバーがほどいて届けることも、古い iPhone に標準のほどき方が無いこともある */
+async function unzip(raw: Uint8Array): Promise<ArrayBuffer> {
+  if (raw[0] !== 0x1f || raw[1] !== 0x8b) return raw.slice().buffer;
+  const { gunzipSync } = await import('fflate');
+  return gunzipSync(raw).slice().buffer;
+}

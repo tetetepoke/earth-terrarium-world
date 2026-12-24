@@ -1,0 +1,44 @@
+# 画面の自動確認：npm run build のあと、npx vite preview --port 4180 を動かしてから実行する
+import glob, json, os, sys
+from playwright.sync_api import sync_playwright
+exe = (glob.glob('/opt/pw-browsers/chromium-*/chrome-linux*/chrome') or [None])[0]
+out = sys.argv[1] if len(sys.argv) > 1 else '/tmp'
+URL = 'http://localhost:4180/'
+SAVE = json.dumps({'v': 1, 'savedAt': 1766500000000, 'village': {'name': 'はじまりの村'}, 'inv': [['stone', 3]], 'discovered': ['A00003', 'A00025', 'A00128', 'G1-F002', 'G1-P001', 'G1-T001', 'CL-A031']}, ensure_ascii=False)
+bad = []
+def ok(name, cond, info=''):
+    print('OK ' if cond else 'NG ', name, info)
+    if not cond: bad.append(name)
+FIT = """()=>{const w=innerWidth,h=innerHeight,r=[];for(const b of document.querySelectorAll('button,a,input:not([hidden])')){if(!b.offsetParent&&getComputedStyle(b).position!=='fixed')continue;const q=b.getBoundingClientRect();if(!q.width||q.bottom<0||q.top>h)continue;if(b.closest('.at-cats,.cats'))continue;if(q.left<-1||q.right>w+1)r.push('はみ出し '+b.innerText);if(q.height<40||q.width<40)r.push('小さい '+b.innerText+' '+Math.round(q.width)+'x'+Math.round(q.height))}return r}"""
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path=exe, args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+    for name, w, h in [('tate', 390, 844), ('yoko', 844, 390)]:
+        c = b.new_context(viewport={'width': w, 'height': h}, is_mobile=True, has_touch=True); pg = c.new_page(); errs = []
+        pg.on('pageerror', lambda e: errs.append(str(e)[:200])); pg.on('console', lambda m: errs.append(m.text[:200]) if m.type == 'error' else None)
+        pg.add_init_script(f"if(!localStorage.getItem('earthTerrarium.g1.play.v1'))localStorage.setItem('earthTerrarium.g1.play.v1',{json.dumps(SAVE)})")
+        shot = lambda n: pg.screenshot(path=f'{out}/{name}-{n}.png')
+        def fit(n): r = pg.evaluate(FIT); ok(f'{name} {n} 収まり', not r, r[:4])
+        pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); pg.wait_for_timeout(3500); shot('1earth'); fit('地球')
+        n = pg.evaluate("[...document.querySelectorAll('button')].filter(b=>b.offsetParent||b.closest('nav')).length"); ok(f'{name} 見えるボタン4つ以下', n <= 4, n)
+        pg.evaluate("__world.earth.suggest()"); pg.wait_for_function("!document.querySelector('.live')?.textContent.includes('調べて')", timeout=40000); pg.wait_for_timeout(1500); shot('2place'); fit('場所')
+        pg.click('[data-a=mark]'); pg.wait_for_timeout(600); ok(f'{name} 帰る場所', pg.evaluate("__world.store.home!==null&&__world.store.saved"))
+        pg.click('nav [data-t=adventure]'); pg.wait_for_timeout(500); shot('3adventure'); fit('冒険'); ok(f'{name} 村の名前', 'はじまりの村' in pg.inner_text('#adventure'))
+        pg.click('#adventure .go'); pg.wait_for_timeout(1600); shot('4home'); pg.click('[data-a=land]'); pg.wait_for_function("__world.earth.landed", timeout=20000); pg.wait_for_timeout(9000); shot('5land'); fit('降りた所')
+        ok(f'{name} 動物がいる', pg.evaluate("__world.earth.view.faunaCount") > 0)
+        pg.click('nav [data-t=atlas]'); pg.wait_for_selector('.at-card'); pg.wait_for_timeout(5000); shot('6watch'); fit('観察図鑑')
+        pg.click('.at-card'); pg.wait_for_timeout(1500); shot('7detail'); fit('くわしい図鑑')
+        pg.click('[data-b=found]'); pg.wait_for_selector('#found .cards button'); pg.wait_for_timeout(4000); shot('8found'); fit('冒険図鑑')
+        pg.click('#found .cards button'); pg.wait_for_timeout(1500); shot('9one')
+        pg.click('nav [data-t=earth]'); pg.wait_for_timeout(500); pg.evaluate("__world.earth.look()"); pg.wait_for_timeout(1500); pg.click('#details'); pg.wait_for_timeout(400); shot('10details'); fit('くわしく')
+        pg.click('#sheet button[data-x]'); pg.go_back(); pg.wait_for_timeout(500); ok(f'{name} 戻るで図鑑', pg.evaluate("__world.tab()") == 'atlas')
+        heap = []
+        for i in range(20):
+            for t in ('adventure', 'atlas', 'earth'): pg.click(f'nav [data-t={t}]'); pg.wait_for_timeout(120)
+            if i in (4, 19): c.new_cdp_session(pg).send('HeapProfiler.collectGarbage'); heap.append(pg.evaluate("performance.memory.usedJSHeapSize/1e6"))
+        ok(f'{name} 20往復でメモリが増え続けない', heap[1] - heap[0] < 8, [round(x, 1) for x in heap])
+        ok(f'{name} 今までの冒険のセーブが同じ', pg.evaluate("localStorage.getItem('earthTerrarium.g1.play.v1')") == SAVE)
+        pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); ok(f'{name} 開き直しても印が残る', pg.evaluate("__world.store.places.length") == 1)
+        ok(f'{name} エラーなし', not errs, errs[:3]); c.close()
+    c = b.new_context(viewport={'width': 390, 'height': 844}); pg = c.new_page(); pg.route('**/earth-data.bin', lambda r: r.abort()); pg.goto(URL); pg.wait_for_selector('#load button'); ok('通信できないときの案内', True); pg.unroute('**/earth-data.bin'); pg.click('#load button'); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); ok('もう一度で表示', True); c.close()
+    b.close()
+print('NG:', bad) if bad else print('すべて OK'); sys.exit(bool(bad))

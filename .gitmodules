@@ -1,0 +1,3 @@
+[submodule "vendor/earth-terrarium"]
+	path = vendor/earth-terrarium
+	url = https://github.com/tetetepoke/earth-terrarium
