@@ -5,7 +5,7 @@ import { parseEarth } from '@et/earth/data';
 import { faceToDir, type Vec3 } from '@et/sim/cubesphere';
 import { parseGeo } from '../src/earth/geo-data';
 import { TERRAIN_VERSION, WorldTerrain } from '../src/terrain/terrain';
-import { MAX_LEVEL, SEG, buildGrove, buildNode, groundRadius } from '../src/terrain/node';
+import { MAX_LEVEL, SEG, ashore, buildGrove, buildNode, groundRadius } from '../src/terrain/node';
 import { comb, cross, flat, unit } from '../src/terrain/vec';
 import { toDir } from '../src/world/geo';
 import * as THREE from 'three';
@@ -44,6 +44,7 @@ describe('地面の1枚', () => {
   it('となりの1枚と、ふちの点が 1 mm 以内でそろう', () => { const d = toDir(SITES.sites[0]), q = (l: number) => 2 ** l; void d; for (const [f, x, y] of [[0, 100000, 90000], [3, 40000, 200000]]) { const a = at(f, MAX_LEVEL, x, y), b = at(f, MAX_LEVEL, x + 1, y); expect(x).toBeLessThan(q(MAX_LEVEL)); for (let j = 0; j <= SEG; j++) { const A = P(a, j * 17 + 16), B = P(b, j * 17); expect(Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2])).toBeLessThan(0.001); } } });
   it('足元の高さは、描いている地面と 1 mm 以内で同じ', () => { const n = at(2, MAX_LEVEL, 131000, 70000); for (const k of [0, 20, 111, 200]) { const p = P(n, k); expect(Math.abs(groundRadius(T, unit(p)).r - Math.hypot(...p))).toBeLessThan(0.001); } });
   it('GPU に渡す座標は、1枚の中心からの小さな値だけ', () => { const n = at(1, MAX_LEVEL, 50000, 60000); expect(Math.max(...n.pos.map(Math.abs))).toBeLessThan(100); });
+  it('川の中に降りるときは、近くの岸に立つ', () => { let n = 0; for (let c = 0; c < G.cellCount; c++) { const d = ctr(c); if (T.sample(d).kind !== 'river') continue; n++; const q = ashore(T, d); expect(T.sample(q).kind).toBe('land'); expect(Math.hypot(q[0] - d[0], q[1] - d[1], q[2] - d[2]) * T.R).toBeLessThan(5000); } expect(n).toBeGreaterThan(30); });
   it('草木は、いつ作っても同じ所にある', () => { expect(buildGrove(T, cl, 0, 16, 30000, 31000).list).toEqual(buildGrove(T, cl, 0, 16, 30000, 31000).list); });
   it('北極をまっすぐ通っても、向きが急に変わらない', () => { let d = unit([0.00002, 1, 0]), look = flat([-1, 0, 0], d); for (let i = 0; i < 400; i++) { const b = look; d = unit(comb([d, 1], [look, 1e-7])); look = flat(look, d); expect(Math.hypot(...cross(b, look))).toBeLessThan(1e-5); } expect(d[0]).toBeLessThan(0); });
 });

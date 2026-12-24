@@ -10,7 +10,9 @@ export interface NodeMesh { center: Vec3; pos: Float32Array; col: Uint8Array; wa
 export const FLAT = 13;
 export const TREE_LEVEL = 16;
 export const nodeSize = (R: number, level: number) => Math.PI * R / 2 / 2 ** level;
-const LAPSE = 0.0065, hash = (a: number, b: number, c: number) => { const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return v - Math.floor(v); };
+export const LAPSE = 0.0065;
+/** 0〜1 の決まった乱数。整数の計算だけなので、どの端末でも同じ値になる（採った木や石を、場所で覚えるため） */
+export function hash(a: number, b: number, c: number) { let h = Math.imul(Math.floor(a * 16) | 0, 0x9e3779b1) ^ Math.imul((Math.floor(b * 16) | 0) + 0x5bd1e995, 0x85ebca6b) ^ Math.imul((Math.floor(c * 16) | 0) + 0x1b873593, 0xc2b2ae35); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; }
 const TREE = { broad: 0, conifer: 1, palm: 2, acacia: 3, cactus: 4 } as const;
 
 /** 三角形の並び（全ノード共通）。まわりに、すき間を隠す縁（スカート）を付ける */
@@ -53,20 +55,37 @@ export function buildNode(T: WorldTerrain, cl: Climate, f: number, level: number
   }
   return { center: C, pos, col, water };
 }
-export interface Grove { center: Vec3; /** [x, y, z, 大きさ, 種類, 色] の並び */ list: Float32Array }
-export const GRASS = 5, ROCK = 6, GRASS_LEVEL = 18;
+export interface Grove { center: Vec3; /** [x, y, z, 大きさ, 種類, 色, 番号（飾りは −1）, 種を選ぶ乱数] の並び */ list: Float32Array }
+export const STRIDE = 8, GRASS = 5, ROCK = 6, STONE = 7, FLINT = 8, BUSH = 9, HERB = 10, DRY = 11, GRASS_LEVEL = 18, SMALL_LEVEL = 17;
+/** 草木と石の置き方の版。採った記録の番号に入れる。置き方を変えたら上げる */
+export const NATURE_VERSION = 1;
 /** 木と岩（約150 m 四方ごと）、草（約40 m 四方ごと）。場所は地球上の位置から決まるので、いつ来ても同じ所にある */
 export function buildGrove(T: WorldTerrain, cl: Climate, f: number, level: number, nx: number, ny: number): Grove {
   const size = 2 / 2 ** level, s0 = -1 + nx * size, t0 = -1 + ny * size, d0 = faceToDir(f, s0 + size / 2, t0 + size / 2), C = d0.map(x => x * T.R) as Vec3, l: number[] = [], grass = level === GRASS_LEVEL;
   const w = T.riverDir(d0), c = T.grid.cellAt(w[0], w[1], w[2]), e0 = { precipMm: cl.precipMm[c], depthM: 0, fresh: false, coast: false, ice: false }, rock = [0x7b7b88, 0xb99a7c, 0x9c7066, 0x958099, 0xbaa87c][T.src.rock[c]];
   for (let q = 0; q < (grass ? 150 : 74); q++) {
-    const d = faceToDir(f, s0 + size * hash(nx, ny, q + f * 97), t0 + size * hash(ny, nx, q * 1.7 + f * 31)), g = groundRadius(T, d), h = g.r - T.R, put = (size: number, kind: number, color: number) => l.push(d[0] * g.r - C[0], d[1] * g.r - C[1], d[2] * g.r - C[2], size, kind, color); if (g.water !== null) continue;
+    const d = faceToDir(f, s0 + size * hash(nx, ny, q + f * 97), t0 + size * hash(ny, nx + 7919, q + f * 31)), g = groundRadius(T, d), h = g.r - T.R, put = (size: number, kind: number, color: number, id = -1) => l.push(d[0] * g.r - C[0], d[1] * g.r - C[1], d[2] * g.r - C[2], size, kind, color, id, hash(q + 500, nx + f, ny)); if (g.water !== null) continue;
+    if (level === SMALL_LEVEL) { // 採集できる小さな物。量は今までの冒険と同じくらい
+      if (q > 30) break; const v = hash(q + 300, nx, ny), size = 0.8 + 0.5 * hash(q, ny, nx);
+      if (q < 5) { put(0.17 * size, STONE, 0xa4a4ac, q); continue; }
+      if (q === 5) { if (v < (T.src.rock[c] === 4 || T.sample(d).bank < 40 ? 0.9 : 0.22)) put(0.17 * size, FLINT, 0x5b8fd6, q); continue; }
+      const fl = floraAt({ ...e0, tempC: cl.tempC[c] - LAPSE * h, elevM: h } as CellEnv); if (!fl || h < 3 || g.slope > 0.7) continue; const forest = Math.min(1, fl.trees * 1.3);
+      if (q < 22 ? v < (0.4 + forest) / 1.4 : v < 1 - 0.55 * forest) put(q < 13 ? size : q < 22 ? 0.6 * size : 0.75 * size, q < 13 ? BUSH : q < 22 ? HERB : DRY, 0xffffff, q);
+      continue;
+    }
     if (!grass && q >= 60) { if (hash(q, ny, nx) < 0.35 + g.slope) put(0.3 + 1.1 * hash(q, nx, ny) ** 3, ROCK, rock); continue; }
     const fl = floraAt({ ...e0, tempC: cl.tempC[c] - LAPSE * h, elevM: h } as CellEnv); if (!fl || h < 3 || g.slope > 0.7) continue;
     if (grass) { if (hash(q, nx, ny) < Math.min(0.9, fl.grass * 1.6)) put(0.2 + 0.22 * hash(q, ny, nx), GRASS, fl.grassColor); }
-    else if (hash(q, nx, ny) < fl.trees * 1.3) put(0.75 + hash(q, ny, nx) * 0.7, TREE[fl.tree], 0xffffff);
+    else if (hash(q, nx, ny) < fl.trees * 1.3) put(0.75 + hash(q, ny, nx) * 0.7, TREE[fl.tree], 0xffffff, fl.tree === 'cactus' ? -1 : q);
   }
   return { center: C, list: Float32Array.from(l) };
+}
+/** 川の中なら、いちばん近い岸（水ぎわから少し離れた、ゆるやかな所）。陸や海なら、そのまま */
+export function ashore(T: WorldTerrain, d: Vec3): Vec3 {
+  if (T.sample(d).kind !== 'river') return d;
+  const l = Math.hypot(d[0], d[2]) || 1, E: Vec3 = [d[2] / l, 0, -d[0] / l], N: Vec3 = [-d[1] * d[0] / l, l, -d[1] * d[2] / l];
+  for (let r = 10; r < 5000; r *= 1.12) for (let a = 0; a < 16; a++) { const x = Math.cos(a * Math.PI / 8) * r / T.R, y = Math.sin(a * Math.PI / 8) * r / T.R, p = [0, 1, 2].map(i => d[i] + E[i] * x + N[i] * y), m = Math.hypot(...p), q = p.map(v => v / m) as Vec3, s = T.sample(q); if (s.kind === 'land' && s.bank > 8 && groundRadius(T, q).slope < 0.5) return q; }
+  return d;
 }
 /** 足元：いちばん細かい格子の三角形の上の高さ。描いている地面と同じ */
 export function groundRadius(T: WorldTerrain, d: Vec3): { r: number; water: number | null; slope: number } {

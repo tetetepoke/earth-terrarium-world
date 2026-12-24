@@ -6,6 +6,7 @@ out = sys.argv[1] if len(sys.argv) > 1 else '/tmp'
 URL = 'http://localhost:4180/'
 SAVE = json.dumps({'v': 1, 'savedAt': 1766500000000, 'village': {'name': 'はじまりの村'}, 'inv': [['stone', 3]], 'discovered': ['A00003', 'A00025', 'A00128', 'G1-F002', 'G1-P001', 'G1-T001', 'CL-A031']}, ensure_ascii=False)
 bad = []
+ANIMALS = "[...__world.store.found.keys()].filter(k=>/^(A|CL-A)/.test(k)).length"
 def ok(name, cond, info=''):
     print('OK ' if cond else 'NG ', name, info)
     if not cond: bad.append(name)
@@ -27,14 +28,19 @@ with sync_playwright() as p:
         pg.evaluate("window.d0=[...__world.walk().dir]"); pg.keyboard.down('KeyW'); pg.wait_for_timeout(2000); w1 = pg.evaluate('__world.walk().stats.act'); pg.keyboard.down('ShiftLeft'); pg.wait_for_timeout(2000); w2 = pg.evaluate('__world.walk().stats.act'); far = pg.evaluate('Math.hypot(...__world.walk().dir.map((v,i)=>v-d0[i]))*__world.walk().T.R'); pg.click('[data-a=jump]'); pg.wait_for_timeout(250); w3 = pg.evaluate('__world.walk().stats.air'); pg.keyboard.up('KeyW'); pg.keyboard.up('ShiftLeft')
         ok(f'{name} 歩く・走る・跳ぶ', w1 == 'Walk' and w2 == 'Run' and far > 3 and w3 > 0.05, [w1, w2, round(far, 1), round(w3, 2)])
         pg.click('[data-a=high]'); pg.wait_for_timeout(9000); shot('5high'); fit('上から'); pg.click('[data-a=high]'); pg.wait_for_timeout(4000); pg.click('[data-a=info]'); pg.wait_for_timeout(500); shot('5info'); fit('地形の情報'); pg.click('#sheet button[data-x]')
+        # 近くの石まで行き、ボタンで拾う
+        pg.evaluate('''()=>{const w=__world.walk(),G=w.ground,D=t=>Math.hypot(...G.where(t).map((v,i)=>v-w.dir[i]*w.radius)),t=G.things.filter(t=>t.shape===7).sort((a,b)=>D(a)-D(b))[0],p=G.where(t),l=Math.hypot(...p),d=p.map((x,i)=>x/l-w.look[i]*1.3/l),m=Math.hypot(...d);w.dir=d.map(x=>x/m)}''')
+        pg.wait_for_selector('[data-a=act]:not([hidden])', timeout=20000); pg.wait_for_timeout(1500); shot('5act'); fit('採るボタン'); pg.click('[data-a=act]'); pg.wait_for_function("Object.keys(__world.store.bag).length>0", timeout=15000); pg.wait_for_timeout(500); shot('5got')
+        hit = pg.evaluate('''()=>{const t=document.querySelector('#toast').getBoundingClientRect();return [...document.querySelectorAll('#walk button:not([hidden])')].filter(b=>{const q=b.getBoundingClientRect();return q.left<t.right&&q.right>t.left&&q.top<t.bottom&&q.bottom>t.top}).map(b=>b.innerText)}'''); ok(f'{name} 知らせがボタンに重ならない', not hit, hit)
+        pg.click('[data-a=bag]'); pg.wait_for_timeout(500); shot('5bag'); fit('持ち物'); ok(f'{name} 採った物が持ち物に入る', '×' in pg.inner_text('#sheet')); pg.click('#sheet button[data-x]')
         ok(f'{name} 動物がいる', pg.evaluate("__world.walk().stats.animals") > 0)
         # 動物を実際に押して、発見として記録されるか
         for _ in range(60):
             hit = pg.evaluate('''()=>{const w=__world.walk(),l=[...w.animals.all.values()].filter(o=>o.obj).map(o=>{const p=o.obj.position.clone().addScaledVector(o.obj.position.clone().set(...o.home),o.high*.5),f=p.length();p.project(w.cam);return [(p.x+1)/2*innerWidth,(1-p.y)/2*innerHeight,p.z,f]}).filter(p=>p[2]<1&&p[0]>20&&p[0]<innerWidth-20&&p[1]>70&&p[1]<innerHeight-190).sort((a,b)=>a[3]-b[3]);if(!l.length)w.turn(0.5,0);return l[0]||null}''')
             if hit: pg.mouse.click(hit[0], hit[1]); pg.wait_for_timeout(700)
             else: pg.wait_for_timeout(300)
-            if pg.evaluate("__world.store.found.size"): break
-        ok(f'{name} 動物を押すと発見になる', pg.evaluate("__world.store.found.size") == 1, pg.evaluate("[...__world.store.found.keys()]")); pg.wait_for_timeout(600); shot('5tap'); fit('見つけた')
+            if pg.evaluate(ANIMALS): break
+        ok(f'{name} 動物を押すと発見になる', pg.evaluate(ANIMALS) == 1, pg.evaluate("[...__world.store.found.keys()]")); pg.wait_for_timeout(600); shot('5tap'); fit('見つけた')
         pg.click('#sheet button[data-x]'); d = json.loads(pg.evaluate('''(async()=>{const w=__world.walk(),t=performance.now();while(w.stats.waiting&&performance.now()-t<20000)await new Promise(r=>setTimeout(r,100));w.freeze();const a=[];for(let i=0;i<6;i++)a.push(w.still());return JSON.stringify(a.map(x=>x===a[0]))})()''')); ok(f'{name} 静止中に1画素も変わらない', all(d), d)
         pg.click('[data-a=back]'); pg.wait_for_timeout(1500); ok(f'{name} 地球へ戻る', pg.evaluate("__world.walk()===null&&document.querySelector('#walk').hidden")); shot('5back'); pg.click('#sheet button[data-x]')
         pg.click('nav [data-t=atlas]'); pg.wait_for_selector('.at-card'); pg.wait_for_timeout(5000); shot('6watch'); fit('観察図鑑')
@@ -55,7 +61,7 @@ with sync_playwright() as p:
             if i in (4, 19): c.new_cdp_session(pg).send('HeapProfiler.collectGarbage'); heap.append(pg.evaluate("performance.memory.usedJSHeapSize/1e6"))
         ok(f'{name} 20往復でメモリが増え続けない', heap[1] - heap[0] < 8, [round(x, 1) for x in heap])
         ok(f'{name} 今までの冒険のセーブが同じ', pg.evaluate("localStorage.getItem('earthTerrarium.g1.play.v1')") == SAVE)
-        pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); ok(f'{name} 開き直しても印が残る', pg.evaluate("__world.store.places.length") == 1)
+        pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); ok(f'{name} 開き直しても印と持ち物が残る', pg.evaluate("__world.store.places.length===1&&Object.keys(__world.store.bag).length>0"))
         ok(f'{name} エラーなし', not errs, errs[:3]); c.close()
     c = b.new_context(viewport={'width': 390, 'height': 844}); pg = c.new_page(); pg.route('**/earth-data.bin', lambda r: r.abort()); pg.goto(URL); pg.wait_for_selector('#load button'); ok('通信できないときの案内', True); pg.unroute('**/earth-data.bin'); pg.click('#load button'); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); ok('もう一度で表示', True); c.close()
     b.close()

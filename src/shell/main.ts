@@ -69,7 +69,7 @@ async function startWalk(s: Spot | null) {
     const m = await import('../adventure/walk'); await ready; if (my !== walks) return; earth.setActive(false);
     if (!s) return stop('降りる場所が決まっていません。地球で場所を選んでください');
     if (!earth.earth || !earth.geo) return stop('地球のデータを読み込めませんでした。通信を確かめてください');
-    walk = new m.Walk(box, earth.earth, earth.geo, s, { fauna: async () => (await loadAtlas())?.app.fauna ?? null, met: id => void meet(id), leave, moved: p => keepSpot({ ...s, ...p }) });
+    walk = new m.Walk(box, earth.earth, earth.geo, s, { store, fauna: async () => (await loadAtlas())?.app.fauna ?? null, met: id => void meet(id), leave, moved: p => keepSpot({ ...s, ...p }) });
   } catch (e) { console.error(e); if (my === walks) stop('この端末では立体の表示を始められませんでした'); }
 }
 /** 歩いている所で動物を押した：発見を記録して、何の動物かを見せる */

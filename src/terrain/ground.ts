@@ -2,10 +2,15 @@
 import * as THREE from 'three';
 import { dirToFace, faceToDir, type Vec3 } from '@et/sim/cubesphere';
 import type { TerrainSource, WorldTerrain } from './terrain';
-import { GRASS_LEVEL, MAX_LEVEL, TREE_LEVEL, indices, nodeSize, type Climate, type Grove, type NodeMesh } from './node';
+import { BUSH, GRASS, NATURE_VERSION, SMALL_LEVEL, STRIDE, GRASS_LEVEL, MAX_LEVEL, TREE_LEVEL, indices, nodeSize, type Climate, type Grove, type NodeMesh } from './node';
 import { comb, cross, unit } from './vec';
 
-const MIN = 6, SPLIT = 1.6, KEEP = 700, FLIGHT = 6, TREE_FAR = 380, GRASS_FAR = 45, MANY = 2600;
+const MIN = 6, SPLIT = 1.6, KEEP = 700, FLIGHT = 6, TREE_FAR = 380, GRASS_FAR = 45, SMALL_FAR = 110, MANY = 2600;
+/** 実の形の番号（木の形ごと） */
+const FRUIT: Record<number, number> = { [BUSH]: 12, 0: 13, 2: 14 };
+/** 木・草・石の1つの見せ方。null なら出さない */
+export interface Look { leaf?: string | null; fruit?: string | null; can: boolean }
+export interface Thing { id: string; grove: string; center: Vec3; shape: number; r: number; /** treeAt からの位置 */ x: number; y: number; z: number; size: number }
 interface Tile { land: THREE.Mesh; water: THREE.Mesh | null; center: Vec3; used: number }
 type Key = [number, number, number, number];
 
@@ -23,6 +28,9 @@ export class Ground {
   /** 幹や岩の場所（ぶつからないように）。[x, y, z, 太さ]、treeAt からの位置 */ private solid: number[] = [];
   private shown: Tile[] = []; private tick = 0;
   waiting = 0;
+  /** 採集できる物が何かを決める（Nature） */
+  dress: (id: string, grove: string, center: Vec3, shape: number, r: number) => Look | null = () => ({ can: false });
+  things: Thing[] = [];
   constructor(readonly T: WorldTerrain, src: TerrainSource, climate: Climate, private onError: (m: string) => void) {
     const ix = indices(); this.land = new THREE.BufferAttribute(ix.land, 1); this.sea = new THREE.BufferAttribute(ix.water, 1);
     // すき間を隠す縁（17×17 の後の頂点）は、まわりの地面と同じ明るさにする
@@ -89,23 +97,33 @@ export class Ground {
   }
   private grove(foot: Vec3) {
     const up = unit(foot), E = unit(cross(Math.abs(up[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], up)), N = cross(up, E), need = new Map<string, Key>();
-    for (const [level, far] of [[GRASS_LEVEL, GRASS_FAR], [TREE_LEVEL, TREE_FAR]]) {
+    for (const [level, far] of [[GRASS_LEVEL, GRASS_FAR], [SMALL_LEVEL, SMALL_FAR], [TREE_LEVEL, TREE_FAR]]) {
       const M = 2 ** level, st = nodeSize(this.T.R, level) * 0.5, n = Math.ceil(far / st), cells = Array.from({ length: (2 * n + 1) ** 2 }, (_, k) => [(k % (2 * n + 1)) - n, Math.floor(k / (2 * n + 1)) - n]).sort((a, b) => a[0] ** 2 + a[1] ** 2 - b[0] ** 2 - b[1] ** 2);
       for (const [i, j] of cells) { const x = i * st, y = j * st; if (x * x + y * y > far * far) break; const p = dirToFace(...comb([foot, 1], [E, x], [N, y])), k: Key = [p.f, level, Math.min(M - 1, Math.floor((p.s + 1) / 2 * M)), Math.min(M - 1, Math.floor((p.t + 1) / 2 * M))]; need.set(`g${k.join('/')}`, k); }
     }
     for (const [id, k] of need) if (!this.groves.has(id) && !this.flight.has(id) && !this.failed.has(id) && this.flight.size < FLIGHT + 4) { this.flight.add(id); this.worker.postMessage({ id, grove: k }); }
     this.sowing = [...need.keys()].filter(k => !this.groves.has(k)).length;
-    const have = [...need.keys()].filter(k => this.groves.has(k)), key = have.join(); if (key === this.treeKey) return; this.treeKey = key; this.treeAt = [...foot]; this.solid = [];
+    const have = [...need.keys()].filter(k => this.groves.has(k)), key = have.join(); if (key === this.treeKey) return; this.treeKey = key; this.treeAt = [...foot]; this.solid = []; this.things = [];
     const count = this.trees.map(() => 0), m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...up)), p = new THREE.Vector3(), s = new THREE.Vector3(), turn = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), color = new THREE.Color();
-    for (const id of have) { const { center: c, list: t } = this.groves.get(id)!; for (let i = 0; i < t.length; i += 6) {
-      const kind = t[i + 4], k = t[i + 3]; if (count[kind] >= MANY) continue; p.set(c[0] - foot[0] + t[i], c[1] - foot[1] + t[i + 1], c[2] - foot[2] + t[i + 2]); turn.setFromAxisAngle(Y, k * 40).premultiply(q);
-      this.trees[kind].setMatrixAt(count[kind], m.compose(p, turn, s.setScalar(k))); this.trees[kind].setColorAt(count[kind]++, color.setHex(t[i + 5]));
+    for (const id of have) { const { center: c, list: t } = this.groves.get(id)!; for (let i = 0; i < t.length; i += STRIDE) {
+      const kind = t[i + 4], k = t[i + 3], num = t[i + 6]; if (count[kind] >= MANY) continue; let look: Look | null = null;
+      p.set(c[0] - foot[0] + t[i], c[1] - foot[1] + t[i + 1], c[2] - foot[2] + t[i + 2]); color.setHex(t[i + 5]);
+      if (num >= 0) { const node = `n${NATURE_VERSION}:${id.slice(1)}:${num}`; look = this.dress(node, id, c, kind, t[i + 7]); if (!look) continue; if (look.can) this.things.push({ id: node, grove: id, center: c, shape: kind, r: t[i + 7], x: p.x, y: p.y, z: p.z, size: k }); if (kind > GRASS && look.leaf) color.set(look.leaf); }
+      turn.setFromAxisAngle(Y, k * 40).premultiply(q); m.compose(p, turn, s.setScalar(k)); this.trees[kind].setMatrixAt(count[kind], m); this.trees[kind].setColorAt(count[kind]++, color);
+      const f = look?.fruit ? FRUIT[kind] : 0; if (f && count[f] < MANY) { this.trees[f].setMatrixAt(count[f], m); this.trees[f].setColorAt(count[f]++, color.set(look!.fruit!)); }
       if (kind < 5) this.solid.push(p.x, p.y, p.z, 0.25 * k); else if (kind === 6 && k > 0.55) this.solid.push(p.x, p.y, p.z, 0.75 * k);
     } }
     this.trees.forEach((t, i) => { t.count = count[i]; t.instanceMatrix.needsUpdate = true; t.instanceColor!.needsUpdate = true; });
     if (this.groves.size > 500) for (const id of this.groves.keys()) if (!need.has(id)) this.groves.delete(id);
   }
   private sowing = 0;
+  /** 採ったあと、見た目を作り直す */
+  redress() { this.treeKey = ''; }
+  /** 手の届く所にある、いちばん近い物。foot：主人公の位置 */
+  reach(foot: Vec3, far = 2.2): Thing | null {
+    let best: Thing | null = null, bd = far; for (const t of this.things) { const d = Math.hypot(t.x + this.treeAt[0] - foot[0], t.y + this.treeAt[1] - foot[1], t.z + this.treeAt[2] - foot[2]) - (t.shape < 5 ? 0.25 * t.size : 0); if (d < bd) { bd = d; best = t; } } return best;
+  }
+  where(t: Thing): Vec3 { return [t.x + this.treeAt[0], t.y + this.treeAt[1], t.z + this.treeAt[2]]; }
   /** 木や岩にめり込まないよう、外へ押し出した位置を返す */
   push(foot: Vec3, body = 0.3): Vec3 {
     const up = unit(foot), a = this.solid, o: Vec3 = [foot[0] - this.treeAt[0], foot[1] - this.treeAt[1], foot[2] - this.treeAt[2]]; let hit = false;
@@ -134,6 +152,7 @@ function treeShapes(): THREE.BufferGeometry[] {
   const part = (g: THREE.BufferGeometry, color: string, y: number, sy = 1, x = 0, z = 0) => { g.scale(1, sy, 1); g.translate(x, y, z); const n = g.index ? g.toNonIndexed() : g, c = new THREE.Color(color), a = new Float32Array(n.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) { a[i] = c.r; a[i + 1] = c.g; a[i + 2] = c.b; } n.setAttribute('color', new THREE.BufferAttribute(a, 3)); return n; };
   const join = (...l: THREE.BufferGeometry[]) => { const o = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'color']) { const a = l.map(g => g.attributes[k].array as Float32Array), t = new Float32Array(a.reduce((s, x) => s + x.length, 0)); let p = 0; for (const x of a) { t.set(x, p); p += x.length; } o.setAttribute(k, new THREE.BufferAttribute(t, 3)); } return o; };
   const cyl = (a: number, b: number, h: number, n = 5) => new THREE.CylinderGeometry(a, b, h, n, 1, true), ball = (r: number) => new THREE.IcosahedronGeometry(r, 0), cone = (r: number, h: number, n = 6) => new THREE.ConeGeometry(r, h, n, 1, true);
+  const dots = (r: number, at: number[][]) => join(...at.map(([x, y, z]) => part(new THREE.OctahedronGeometry(r, 0), '#ffffff', y, 1, x, z)));
   const leaf = (a: number) => { const g = new THREE.ConeGeometry(0.42, 2.8, 3, 1, true); g.translate(0, 1.4, 0); g.rotateZ(-1.85); g.rotateY(a); return part(g, '#4c9b45', 6.2); };
   return [
     join(part(cyl(0.16, 0.26, 2.6), '#7a5638', 1.2), part(ball(1.75), '#4f9d4a', 4), part(ball(1.1), '#63b056', 5.1, 1, 0.7, 0.3)),
@@ -141,6 +160,12 @@ function treeShapes(): THREE.BufferGeometry[] {
     join(part(cyl(0.13, 0.22, 6.4), '#8d6b47', 3.1), ...[0, 1, 2, 3, 4, 5].map(i => leaf(i * Math.PI / 3))),
     join(part(cyl(0.15, 0.24, 3.6), '#7d5a3c', 1.7), part(ball(2.3), '#7ea445', 4, 0.35), part(ball(1.4), '#8eb350', 4.7, 0.35, 0.8, 0.2)),
     join(part(cyl(0.3, 0.34, 3, 6), '#4f8f57', 1.4), part(cone(0.3, 0.3), '#4f8f57', 3.05), part(cyl(0.18, 0.18, 1.1, 5), '#5b9c61', 2.1, 1, 0.62), part(cyl(0.17, 0.17, 0.9, 5), '#5b9c61', 1.7, 1, -0.6)),
-    tuft(), part(new THREE.IcosahedronGeometry(1, 0), '#ffffff', 0.25, 0.62)
+    tuft(), part(ball(1), '#ffffff', 0.25, 0.62),
+    part(ball(1), '#ffffff', 0.45, 0.7), part(new THREE.OctahedronGeometry(1, 0), '#ffffff', 0.5, 0.8),
+    join(part(ball(0.62), '#ffffff', 0.55, 0.85), part(ball(0.42), '#e4ead8', 0.45, 0.85, 0.5, 0.15), part(ball(0.4), '#e4ead8', 0.4, 0.85, -0.42, -0.25)),
+    join(tuft(), part(ball(0.2), '#ffffff', 0.95), part(ball(0.15), '#e4ead8', 0.7, 1, 0.3, 0.1)), join(tuft(), tuft().rotateY(0.6).scale(0.7, 1.25, 0.7)),
+    dots(0.09, [[0.35, 0.95, 0.35], [-0.3, 0.9, 0.4], [0.75, 0.75, 0.35], [0.1, 1.08, -0.2], [-0.7, 0.6, -0.1], [0.2, 0.6, 0.62], [0.45, 0.8, -0.45], [-0.35, 0.8, -0.5]]),
+    dots(0.17, [[1.2, 3.4, 0.9], [-1.1, 3.3, 1], [0.2, 3, 1.55], [1.5, 4.2, -0.5], [-1.5, 4.1, -0.4], [0.3, 3.1, -1.5], [-0.6, 4.6, 1.3], [1, 5.6, 0.9]]),
+    dots(0.2, [[0.4, 5.8, 0.1], [-0.3, 5.7, 0.3], [0.05, 5.5, -0.4], [0.25, 5.45, 0.35], [-0.35, 5.5, -0.15]])
   ];
 }
