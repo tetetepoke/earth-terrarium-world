@@ -48,7 +48,8 @@ describe('共通番号', () => {
     const pend = new Set(ids.pending.map(x => x.id)), all = ids.aliases as Record<string, unknown>;
     const used = [...ENTRIES.map(x => x.id), ...Object.values(ITEMS).map(x => x.atlasId)]; expect(used.filter(i => !known.has(i) && !all[i] && !pend.has(i))).toEqual([]);
   });
-  it('学名が違う物・名前が同じだけの物は、同じ物にしない', () => { expect(canonical('CL-A028')).toBe('A00180'); expect(canonical('CL-A016')).toBe('CL-A016'); expect(canonical('CL-F0004')).toBe('CL-F0004'); expect(canonical('G1-M001')).toBe('M00001'); });
+  it('学名が違う物・名前が同じだけの物は、同じ物にしない', () => { expect(canonical('CL-A028')).toBe('A00180'); expect(canonical('CL-A016')).toBe('CL-A016'); expect(canonical('CL-F0004')).toBe('F00036'); expect(canonical('CL-F0001')).toBe('CL-F0001'); expect(canonical('G1-M001')).toBe('M00001'); });
+  it('素材13件が、確認リストの順に R00001〜R00013 になる', () => { expect(ids.issued.filter(x => x.id[0] === 'R').map(x => x.name)).toEqual(['石の刃（剥片）', '生木の枝', '枯れ枝', '植物の繊維', 'ひも', '樹皮', '枯れ草', '落ち葉', '毛皮', '骨', '丸太', '短い丸太', '土']); });
   it('2つの番号が、同じ正式番号に重ならない', () => { const t = Object.values(ids.aliases).filter(a => a.match === 'same').map(a => a.to); expect(new Set(t).size).toBe(t.length); });
   it('非公開の図鑑の説明やハッシュが混ざっていない', () => { for (const x of registry.entries) expect(Object.keys(x).sort()).toEqual(['en', 'id', 'ja', 'kind', 'status']); });
 });

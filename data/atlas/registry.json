@@ -8,49 +8,49 @@
    "kind": "animal",
    "ja": "キツネ",
    "en": "Fox",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00002",
    "kind": "animal",
    "ja": "ヒグマ",
    "en": "Bear",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00003",
    "kind": "animal",
    "ja": "シカ",
    "en": "Deer",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00004",
    "kind": "animal",
    "ja": "ハリネズミ",
    "en": "Hedgehog",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00005",
    "kind": "animal",
    "ja": "フクロウ",
    "en": "Owl",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00006",
    "kind": "animal",
    "ja": "パンダ",
    "en": "Panda",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00007",
    "kind": "animal",
    "ja": "ライオン",
    "en": "Lion",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00008",
@@ -64,7 +64,7 @@
    "kind": "animal",
    "ja": "キリン",
    "en": "Giraffe",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00010",
@@ -78,21 +78,21 @@
    "kind": "animal",
    "ja": "シマウマ",
    "en": "Zebra",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00012",
    "kind": "animal",
    "ja": "ミーアキャット",
    "en": "Meerkat",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00013",
    "kind": "animal",
    "ja": "マガモ",
    "en": "Duck",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00014",
@@ -120,7 +120,7 @@
    "kind": "animal",
    "ja": "フラミンゴ",
    "en": "Flamingo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00018",
@@ -134,56 +134,56 @@
    "kind": "animal",
    "ja": "クジラ",
    "en": "Whale",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00020",
    "kind": "animal",
    "ja": "イルカ",
    "en": "Dolphin",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00021",
    "kind": "animal",
    "ja": "タコ",
    "en": "Octopus",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00022",
    "kind": "animal",
    "ja": "カニ",
    "en": "Crab",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00023",
    "kind": "animal",
    "ja": "ペンギン",
    "en": "Penguin",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00024",
    "kind": "animal",
    "ja": "アザラシ",
    "en": "Seal",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00025",
    "kind": "animal",
    "ja": "ウサギ",
    "en": "Rabbit",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00026",
    "kind": "animal",
    "ja": "青い小鳥",
    "en": "Bluebird",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00027",
@@ -204,308 +204,308 @@
    "kind": "food",
    "ja": "バナナ",
    "en": "Banana",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00002",
    "kind": "food",
    "ja": "ブドウ",
    "en": "Grapes",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00003",
    "kind": "food",
    "ja": "洋ナシ",
    "en": "Pear",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00004",
    "kind": "food",
    "ja": "サクランボ",
    "en": "Cherry",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00005",
    "kind": "food",
    "ja": "スイカ",
    "en": "Watermelon",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00006",
    "kind": "food",
    "ja": "パイナップル",
    "en": "Pineapple",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00007",
    "kind": "food",
    "ja": "モモ",
    "en": "Peach",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00008",
    "kind": "food",
    "ja": "ミカン",
    "en": "Mandarin",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00009",
    "kind": "food",
    "ja": "トマト",
    "en": "Tomato",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00010",
    "kind": "food",
    "ja": "カボチャ",
    "en": "Pumpkin",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00011",
    "kind": "food",
    "ja": "ナス",
    "en": "Eggplant",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00012",
    "kind": "food",
    "ja": "ブロッコリー",
    "en": "Broccoli",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00013",
    "kind": "food",
    "ja": "ダイコン",
    "en": "Daikon",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00014",
    "kind": "food",
    "ja": "タマネギ",
    "en": "Onion",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00015",
    "kind": "food",
    "ja": "シイタケ",
    "en": "Shiitake",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00016",
    "kind": "food",
    "ja": "キャベツ",
    "en": "Cabbage",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00017",
    "kind": "food",
    "ja": "おにぎり",
    "en": "Onigiri",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00018",
    "kind": "food",
    "ja": "サーモン寿司",
    "en": "SalmonSushi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00019",
    "kind": "food",
    "ja": "ハンバーガー",
    "en": "Hamburger",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00020",
    "kind": "food",
    "ja": "ピザ",
    "en": "Pizza",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00021",
    "kind": "food",
    "ja": "オムライス",
    "en": "Omurice",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00022",
    "kind": "food",
    "ja": "サンドイッチ",
    "en": "Sandwich",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00023",
    "kind": "food",
    "ja": "目玉焼き",
    "en": "FriedEgg",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00024",
    "kind": "food",
    "ja": "ラーメン",
    "en": "Ramen",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00025",
    "kind": "food",
    "ja": "バゲット",
    "en": "Baguette",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00026",
    "kind": "food",
    "ja": "クロワッサン",
    "en": "Croissant",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00027",
    "kind": "food",
    "ja": "ドーナツ",
    "en": "Donut",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00028",
    "kind": "food",
    "ja": "ショートケーキ",
    "en": "Shortcake",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00029",
    "kind": "food",
    "ja": "プリン",
    "en": "Pudding",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00030",
    "kind": "food",
    "ja": "ホットケーキ",
    "en": "Pancakes",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00031",
    "kind": "food",
    "ja": "アイスクリーム",
    "en": "IceCream",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00032",
    "kind": "food",
    "ja": "三色団子",
    "en": "Dango",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00033",
    "kind": "food",
    "ja": "リンゴ",
    "en": "Apple",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00034",
    "kind": "food",
    "ja": "ニンジン",
    "en": "Carrot",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00035",
    "kind": "food",
    "ja": "イチゴ",
    "en": "Strawberry",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00036",
    "kind": "food",
    "ja": "トウモロコシ",
    "en": "Corn",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00029",
    "kind": "animal",
    "ja": "ミツバチ",
    "en": "Bee",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00030",
    "kind": "animal",
    "ja": "モンシロチョウ",
    "en": "Butterfly",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00031",
    "kind": "animal",
    "ja": "バッタ",
    "en": "Grasshopper",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00032",
    "kind": "animal",
    "ja": "ミミズ",
    "en": "Earthworm",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00033",
    "kind": "animal",
    "ja": "ウシ",
    "en": "Cow",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00034",
    "kind": "animal",
    "ja": "ブタ",
    "en": "Pig",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00035",
    "kind": "animal",
    "ja": "ヒツジ",
    "en": "Sheep",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00036",
    "kind": "animal",
    "ja": "ニワトリ",
    "en": "Hen",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00037",
@@ -519,511 +519,511 @@
    "kind": "animal",
    "ja": "カタツムリ",
    "en": "Snail",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00039",
    "kind": "animal",
    "ja": "サケ",
    "en": "Salmon",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00040",
    "kind": "animal",
    "ja": "エビ",
    "en": "Shrimp",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00037",
    "kind": "food",
    "ja": "稲穂",
    "en": "Rice",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00038",
    "kind": "food",
    "ja": "小麦",
    "en": "Wheat",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00039",
    "kind": "food",
    "ja": "ジャガイモ",
    "en": "Potato",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00040",
    "kind": "food",
    "ja": "枝豆",
    "en": "Soybean",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00041",
    "kind": "food",
    "ja": "卵",
    "en": "Eggs",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00042",
    "kind": "food",
    "ja": "牛乳",
    "en": "Milk",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00043",
    "kind": "food",
    "ja": "チーズ",
    "en": "Cheese",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00044",
    "kind": "food",
    "ja": "はちみつ",
    "en": "Honey",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00045",
    "kind": "food",
    "ja": "ブルーベリー",
    "en": "Blueberry",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00046",
    "kind": "food",
    "ja": "ドングリ",
    "en": "Acorn",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00047",
    "kind": "food",
    "ja": "タケノコ",
    "en": "BambooShoot",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00048",
    "kind": "food",
    "ja": "コンブ",
    "en": "Kelp",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00041",
    "kind": "animal",
    "ja": "オオカミ",
    "en": "Wolf",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00042",
    "kind": "animal",
    "ja": "イノシシ",
    "en": "Boar",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00043",
    "kind": "animal",
    "ja": "アライグマ",
    "en": "Raccoon",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00044",
    "kind": "animal",
    "ja": "キツツキ",
    "en": "Woodpecker",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00045",
    "kind": "animal",
    "ja": "ウマ",
    "en": "Horse",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00046",
    "kind": "animal",
    "ja": "ヤギ",
    "en": "Goat",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00047",
    "kind": "animal",
    "ja": "アルパカ",
    "en": "Alpaca",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00048",
    "kind": "animal",
    "ja": "タカ",
    "en": "Hawk",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00049",
    "kind": "animal",
    "ja": "ビーバー",
    "en": "Beaver",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00050",
    "kind": "animal",
    "ja": "赤トンボ",
    "en": "Dragonfly",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00051",
    "kind": "animal",
    "ja": "クマノミ",
    "en": "Clownfish",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00052",
    "kind": "animal",
    "ja": "イカ",
    "en": "Squid",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00049",
    "kind": "food",
    "ja": "クリ",
    "en": "Chestnut",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00050",
    "kind": "food",
    "ja": "クルミ",
    "en": "Walnut",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00051",
    "kind": "food",
    "ja": "ラズベリー",
    "en": "Raspberry",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00052",
    "kind": "food",
    "ja": "カキ",
    "en": "Persimmon",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00053",
    "kind": "food",
    "ja": "サツマイモ",
    "en": "SweetPotato",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00054",
    "kind": "food",
    "ja": "キュウリ",
    "en": "Cucumber",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00055",
    "kind": "food",
    "ja": "パプリカ",
    "en": "BellPepper",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00056",
    "kind": "food",
    "ja": "ニンニク",
    "en": "Garlic",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00057",
    "kind": "food",
    "ja": "ココナッツ",
    "en": "Coconut",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00058",
    "kind": "food",
    "ja": "レモン",
    "en": "Lemon",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00059",
    "kind": "food",
    "ja": "アボカド",
    "en": "Avocado",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00060",
    "kind": "food",
    "ja": "レンコン",
    "en": "LotusRoot",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00053",
    "kind": "animal",
    "ja": "ホッキョクグマ",
    "en": "PolarBear",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00054",
    "kind": "animal",
    "ja": "セイウチ",
    "en": "Walrus",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00055",
    "kind": "animal",
    "ja": "ニシツノメドリ",
    "en": "Puffin",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00056",
    "kind": "animal",
    "ja": "ホッキョクウサギ",
    "en": "ArcticHare",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00057",
    "kind": "animal",
    "ja": "ヒトコブラクダ",
    "en": "Camel",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00058",
    "kind": "animal",
    "ja": "フェネック",
    "en": "Fennec",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00059",
    "kind": "animal",
    "ja": "サソリ",
    "en": "Scorpion",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00060",
    "kind": "animal",
    "ja": "トビネズミ",
    "en": "Jerboa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00061",
    "kind": "animal",
    "ja": "オニオオハシ",
    "en": "Toucan",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00062",
    "kind": "animal",
    "ja": "アカメアマガエル",
    "en": "TreeFrog",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00063",
    "kind": "animal",
    "ja": "ジャガー",
    "en": "Jaguar",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00064",
    "kind": "animal",
    "ja": "ナマケモノ",
    "en": "Sloth",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00061",
    "kind": "food",
    "ja": "キウイ",
    "en": "Kiwi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00062",
    "kind": "food",
    "ja": "マンゴー",
    "en": "Mango",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00063",
    "kind": "food",
    "ja": "ドラゴンフルーツ",
    "en": "DragonFruit",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00064",
    "kind": "food",
    "ja": "パパイヤ",
    "en": "Papaya",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00065",
    "kind": "food",
    "ja": "デーツ",
    "en": "Dates",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00066",
    "kind": "food",
    "ja": "イチジク",
    "en": "Fig",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00067",
    "kind": "food",
    "ja": "トウガラシ",
    "en": "Chili",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00068",
    "kind": "food",
    "ja": "オリーブ",
    "en": "Olives",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00069",
    "kind": "food",
    "ja": "カレーライス",
    "en": "Curry",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00070",
    "kind": "food",
    "ja": "タコス",
    "en": "Taco",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00071",
    "kind": "food",
    "ja": "クリームシチュー",
    "en": "Stew",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00072",
    "kind": "food",
    "ja": "焼き餃子",
    "en": "Dumplings",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00065",
    "kind": "animal",
    "ja": "シャチ",
    "en": "Orca",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00066",
    "kind": "animal",
    "ja": "マンタ",
    "en": "Manta",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00067",
    "kind": "animal",
    "ja": "ヒトデ",
    "en": "Starfish",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00068",
    "kind": "animal",
    "ja": "クラゲ",
    "en": "Jellyfish",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00069",
    "kind": "animal",
    "ja": "コアラ",
    "en": "Koala",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00070",
    "kind": "animal",
    "ja": "カンガルー",
    "en": "Kangaroo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00071",
    "kind": "animal",
    "ja": "カモノハシ",
    "en": "Platypus",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00072",
    "kind": "animal",
    "ja": "ウォンバット",
    "en": "Wombat",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00073",
    "kind": "animal",
    "ja": "トラ",
    "en": "Tiger",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00074",
    "kind": "animal",
    "ja": "レッサーパンダ",
    "en": "RedPanda",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00075",
@@ -1037,63 +1037,63 @@
    "kind": "animal",
    "ja": "バク",
    "en": "Tapir",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00077",
    "kind": "animal",
    "ja": "柴犬",
    "en": "Shiba",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00078",
    "kind": "animal",
    "ja": "三毛猫",
    "en": "Calico",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00079",
    "kind": "animal",
    "ja": "ロバ",
    "en": "Donkey",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00080",
    "kind": "animal",
    "ja": "ヒヨコ",
    "en": "Chick",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00081",
    "kind": "animal",
    "ja": "テントウムシ",
    "en": "Ladybug",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00082",
    "kind": "animal",
    "ja": "カブトムシ",
    "en": "Beetle",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00083",
    "kind": "animal",
    "ja": "クワガタムシ",
    "en": "StagBeetle",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00084",
    "kind": "animal",
    "ja": "ホタル",
    "en": "Firefly",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00085",
@@ -1107,224 +1107,224 @@
    "kind": "animal",
    "ja": "コンゴウインコ",
    "en": "Parrot",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00087",
    "kind": "animal",
    "ja": "クジャク",
    "en": "Peacock",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00088",
    "kind": "animal",
    "ja": "ハクチョウ",
    "en": "Swan",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00073",
    "kind": "food",
    "ja": "メロン",
    "en": "Melon",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00074",
    "kind": "food",
    "ja": "スモモ",
    "en": "Plum",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00075",
    "kind": "food",
    "ja": "ライチ",
    "en": "Lychee",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00076",
    "kind": "food",
    "ja": "グレープフルーツ",
    "en": "Grapefruit",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00077",
    "kind": "food",
    "ja": "カブ",
    "en": "Turnip",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00078",
    "kind": "food",
    "ja": "長ネギ",
    "en": "Leek",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00079",
    "kind": "food",
    "ja": "グリーンピース",
    "en": "Peas",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00080",
    "kind": "food",
    "ja": "アスパラガス",
    "en": "Asparagus",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00081",
    "kind": "food",
    "ja": "落花生",
    "en": "Peanut",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00082",
    "kind": "food",
    "ja": "ピーマン",
    "en": "GreenPepper",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00083",
    "kind": "food",
    "ja": "カリフラワー",
    "en": "Cauliflower",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00084",
    "kind": "food",
    "ja": "ショウガ",
    "en": "Ginger",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00085",
    "kind": "food",
    "ja": "ごはん",
    "en": "RiceBowl",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00086",
    "kind": "food",
    "ja": "みそ汁",
    "en": "MisoSoup",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00087",
    "kind": "food",
    "ja": "エビ天",
    "en": "Tempura",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00088",
    "kind": "food",
    "ja": "卵焼き",
    "en": "Tamagoyaki",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00089",
    "kind": "food",
    "ja": "ホットドッグ",
    "en": "HotDog",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00090",
    "kind": "food",
    "ja": "ミートスパゲティ",
    "en": "Spaghetti",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00091",
    "kind": "food",
    "ja": "バタートースト",
    "en": "Toast",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00092",
    "kind": "food",
    "ja": "野菜サラダ",
    "en": "Salad",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00093",
    "kind": "food",
    "ja": "たい焼き",
    "en": "Taiyaki",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00094",
    "kind": "food",
    "ja": "どら焼き",
    "en": "Dorayaki",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00095",
    "kind": "food",
    "ja": "マカロン",
    "en": "Macaron",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00096",
    "kind": "food",
    "ja": "ワッフル",
    "en": "Waffle",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00089",
    "kind": "animal",
    "ja": "タヌキ",
    "en": "Tanuki",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00090",
    "kind": "animal",
    "ja": "モグラ",
    "en": "Mole",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00091",
    "kind": "animal",
    "ja": "スカンク",
    "en": "Skunk",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00092",
    "kind": "animal",
    "ja": "アルマジロ",
    "en": "Armadillo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00093",
    "kind": "animal",
    "ja": "カピバラ",
    "en": "Capybara",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00094",
@@ -1338,133 +1338,133 @@
    "kind": "animal",
    "ja": "ワオキツネザル",
    "en": "RingTailedLemur",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00096",
    "kind": "animal",
    "ja": "アメリカバイソン",
    "en": "Bison",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00097",
    "kind": "animal",
    "ja": "マンボウ",
    "en": "Sunfish",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00098",
    "kind": "animal",
    "ja": "ハリセンボン",
    "en": "Pufferfish",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00099",
    "kind": "animal",
    "ja": "タツノオトシゴ",
    "en": "Seahorse",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00100",
    "kind": "animal",
    "ja": "ウーパールーパー",
    "en": "Axolotl",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00097",
    "kind": "food",
    "ja": "きつねうどん",
    "en": "Udon",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00098",
    "kind": "food",
    "ja": "太巻き",
    "en": "Maki",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00099",
    "kind": "food",
    "ja": "たこ焼き",
    "en": "Takoyaki",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00100",
    "kind": "food",
    "ja": "抹茶パフェ",
    "en": "MatchaParfait",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00101",
    "kind": "animal",
    "ja": "タンチョウ",
    "en": "Crane",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00102",
    "kind": "animal",
    "ja": "カワセミ",
    "en": "Kingfisher",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00103",
    "kind": "animal",
    "ja": "オシドリ",
    "en": "MandarinDuck",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00104",
    "kind": "animal",
    "ja": "ツバメ",
    "en": "Swallow",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00105",
    "kind": "animal",
    "ja": "イッカク",
    "en": "Narwhal",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00106",
    "kind": "animal",
    "ja": "シュモクザメ",
    "en": "Hammerhead",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00107",
    "kind": "animal",
    "ja": "ロブスター",
    "en": "Lobster",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00108",
    "kind": "animal",
    "ja": "アシカ",
    "en": "SeaLion",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00109",
    "kind": "animal",
    "ja": "コウモリ",
    "en": "Bat",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00110",
@@ -1485,259 +1485,259 @@
    "kind": "animal",
    "ja": "オオアリクイ",
    "en": "Anteater",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00101",
    "kind": "food",
    "ja": "エノキタケ",
    "en": "Enoki",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00102",
    "kind": "food",
    "ja": "ブナシメジ",
    "en": "Shimeji",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00103",
    "kind": "food",
    "ja": "マツタケ",
    "en": "Matsutake",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00104",
    "kind": "food",
    "ja": "ワラビ",
    "en": "Bracken",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00105",
    "kind": "food",
    "ja": "アンズ",
    "en": "Apricot",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00106",
    "kind": "food",
    "ja": "ザクロ",
    "en": "Pomegranate",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00107",
    "kind": "food",
    "ja": "スターフルーツ",
    "en": "Starfruit",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00108",
    "kind": "food",
    "ja": "パッションフルーツ",
    "en": "Passionfruit",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00109",
    "kind": "food",
    "ja": "ドリアン",
    "en": "Durian",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00110",
    "kind": "food",
    "ja": "マンゴスチン",
    "en": "Mangosteen",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00111",
    "kind": "food",
    "ja": "ランブータン",
    "en": "Rambutan",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00112",
    "kind": "food",
    "ja": "グアバ",
    "en": "Guava",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00113",
    "kind": "food",
    "ja": "ブラックベリー",
    "en": "Blackberry",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00114",
    "kind": "food",
    "ja": "グーズベリー",
    "en": "Gooseberry",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00115",
    "kind": "food",
    "ja": "クランベリー",
    "en": "Cranberry",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00116",
    "kind": "food",
    "ja": "クワの実",
    "en": "Mulberry",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00117",
    "kind": "food",
    "ja": "オクラ",
    "en": "Okra",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00118",
    "kind": "food",
    "ja": "ゴーヤ",
    "en": "BitterMelon",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00119",
    "kind": "food",
    "ja": "チンゲンサイ",
    "en": "BokChoy",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00120",
    "kind": "food",
    "ja": "ラディッシュ",
    "en": "Radish",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00121",
    "kind": "food",
    "ja": "ざるそば",
    "en": "Soba",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00122",
    "kind": "food",
    "ja": "ちらし寿司",
    "en": "Chirashi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00123",
    "kind": "food",
    "ja": "親子丼",
    "en": "Oyakodon",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00124",
    "kind": "food",
    "ja": "とんかつ",
    "en": "PorkCutlet",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00125",
    "kind": "food",
    "ja": "おでん",
    "en": "Oden",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00126",
    "kind": "food",
    "ja": "お好み焼き",
    "en": "Okonomiyaki",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00127",
    "kind": "food",
    "ja": "焼き鳥",
    "en": "Yakitori",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00128",
    "kind": "food",
    "ja": "茶碗蒸し",
    "en": "Chawanmushi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00129",
    "kind": "food",
    "ja": "パエリア",
    "en": "Paella",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00130",
    "kind": "food",
    "ja": "ブリトー",
    "en": "Burrito",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00131",
    "kind": "food",
    "ja": "チャーハン",
    "en": "FriedRice",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00132",
    "kind": "food",
    "ja": "グラタン",
    "en": "Gratin",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00133",
    "kind": "food",
    "ja": "いちご大福",
    "en": "Daifuku",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00134",
    "kind": "food",
    "ja": "カステラ",
    "en": "Castella",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00135",
    "kind": "food",
    "ja": "モンブラン",
    "en": "MontBlanc",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00136",
    "kind": "food",
    "ja": "シュークリーム",
    "en": "CreamPuff",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00113",
@@ -1751,7 +1751,7 @@
    "kind": "animal",
    "ja": "ユリカモメ",
    "en": "Gull",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00115",
@@ -1772,329 +1772,329 @@
    "kind": "animal",
    "ja": "カブトガニ",
    "en": "HorseshoeCrab",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00118",
    "kind": "animal",
    "ja": "アオウミウシ",
    "en": "SeaSlug",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00119",
    "kind": "animal",
    "ja": "ヤドカリ",
    "en": "HermitCrab",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00120",
    "kind": "animal",
    "ja": "オウムガイ",
    "en": "Nautilus",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00121",
    "kind": "animal",
    "ja": "クロマグロ",
    "en": "Tuna",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00122",
    "kind": "animal",
    "ja": "ニシキゴイ",
    "en": "Koi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00123",
    "kind": "animal",
    "ja": "ニホンウナギ",
    "en": "Eel",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00124",
    "kind": "animal",
    "ja": "メカジキ",
    "en": "Swordfish",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00137",
    "kind": "food",
    "ja": "ワカメ",
    "en": "Wakame",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00138",
    "kind": "food",
    "ja": "煮干し",
    "en": "DriedSardines",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00139",
    "kind": "food",
    "ja": "イクラ",
    "en": "Ikura",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00140",
    "kind": "food",
    "ja": "かまぼこ",
    "en": "Kamaboko",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00141",
    "kind": "food",
    "ja": "レンブ",
    "en": "WaxApple",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00142",
    "kind": "food",
    "ja": "チェリモヤ",
    "en": "Cherimoya",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00143",
    "kind": "food",
    "ja": "リュウガン",
    "en": "Longan",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00144",
    "kind": "food",
    "ja": "ブンタン",
    "en": "Pomelo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00145",
    "kind": "food",
    "ja": "マルメロ",
    "en": "Quince",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00146",
    "kind": "food",
    "ja": "アセロラ",
    "en": "Acerola",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00147",
    "kind": "food",
    "ja": "ビワ",
    "en": "Loquat",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00148",
    "kind": "food",
    "ja": "カカオ",
    "en": "Cacao",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00149",
    "kind": "food",
    "ja": "コーヒー豆",
    "en": "CoffeeBeans",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00150",
    "kind": "food",
    "ja": "ピスタチオ",
    "en": "Pistachio",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00151",
    "kind": "food",
    "ja": "カシューナッツ",
    "en": "Cashew",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00152",
    "kind": "food",
    "ja": "アーモンド",
    "en": "Almond",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00153",
    "kind": "food",
    "ja": "チコリ",
    "en": "Endive",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00154",
    "kind": "food",
    "ja": "セロリ",
    "en": "Celery",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00155",
    "kind": "food",
    "ja": "アーティチョーク",
    "en": "Artichoke",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00156",
    "kind": "food",
    "ja": "ゴボウ",
    "en": "Burdock",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00157",
    "kind": "food",
    "ja": "カツ丼",
    "en": "Katsudon",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00158",
    "kind": "food",
    "ja": "うな重",
    "en": "Unaju",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00159",
    "kind": "food",
    "ja": "お茶漬け",
    "en": "Ochazuke",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00160",
    "kind": "food",
    "ja": "焼きそば",
    "en": "Yakisoba",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00161",
    "kind": "food",
    "ja": "ビビンバ",
    "en": "Bibimbap",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00162",
    "kind": "food",
    "ja": "トッポギ",
    "en": "Tteokbokki",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00163",
    "kind": "food",
    "ja": "小籠包",
    "en": "Xiaolongbao",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00164",
    "kind": "food",
    "ja": "フォー",
    "en": "Pho",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00165",
    "kind": "food",
    "ja": "ラザニア",
    "en": "Lasagna",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00166",
    "kind": "food",
    "ja": "キッシュ",
    "en": "Quiche",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00167",
    "kind": "food",
    "ja": "フィッシュ＆チップス",
    "en": "FishChips",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00168",
    "kind": "food",
    "ja": "シャクシュカ",
    "en": "Shakshuka",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00169",
    "kind": "food",
    "ja": "チュロス",
    "en": "Churros",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00170",
    "kind": "food",
    "ja": "ティラミス",
    "en": "Tiramisu",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00171",
    "kind": "food",
    "ja": "エッグタルト",
    "en": "EggTart",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00172",
    "kind": "food",
    "ja": "カンノーロ",
    "en": "Cannoli",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00125",
    "kind": "animal",
    "ja": "トナカイ",
    "en": "Reindeer",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00126",
    "kind": "animal",
    "ja": "アイベックス",
    "en": "Ibex",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00127",
    "kind": "animal",
    "ja": "ヤク",
    "en": "Yak",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00128",
@@ -2108,21 +2108,21 @@
    "kind": "animal",
    "ja": "アナグマ",
    "en": "Badger",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00130",
    "kind": "animal",
    "ja": "プレーリードッグ",
    "en": "PrairieDog",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00131",
    "kind": "animal",
    "ja": "ゴールデンハムスター",
    "en": "Hamster",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00132",
@@ -2136,735 +2136,735 @@
    "kind": "animal",
    "ja": "オオサイチョウ",
    "en": "Hornbill",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00134",
    "kind": "animal",
    "ja": "ヘビクイワシ",
    "en": "SecretaryBird",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00135",
    "kind": "animal",
    "ja": "キーウィ",
    "en": "KiwiBird",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00136",
    "kind": "animal",
    "ja": "キバタン",
    "en": "Cockatoo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00137",
    "kind": "animal",
    "ja": "オオカマキリ",
    "en": "Mantis",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00138",
    "kind": "animal",
    "ja": "クロオオアリ",
    "en": "Ant",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00139",
    "kind": "animal",
    "ja": "ハエトリグモ",
    "en": "Spider",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00140",
    "kind": "animal",
    "ja": "アブラゼミ",
    "en": "Cicada",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00173",
    "kind": "food",
    "ja": "ズッキーニ",
    "en": "Zucchini",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00174",
    "kind": "food",
    "ja": "ハヤトウリ",
    "en": "Chayote",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00175",
    "kind": "food",
    "ja": "シシトウ",
    "en": "ChiliShishito",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00176",
    "kind": "food",
    "ja": "ユウガオ",
    "en": "BottleGourd",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00177",
    "kind": "food",
    "ja": "ホウレンソウ",
    "en": "Spinach",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00178",
    "kind": "food",
    "ja": "白菜",
    "en": "Napa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00179",
    "kind": "food",
    "ja": "ケール",
    "en": "Kale",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00180",
    "kind": "food",
    "ja": "水菜",
    "en": "Mizuna",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00181",
    "kind": "food",
    "ja": "サトイモ",
    "en": "Satoimo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00182",
    "kind": "food",
    "ja": "ナガイモ",
    "en": "Yam",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00183",
    "kind": "food",
    "ja": "ビーツ",
    "en": "Beet",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00184",
    "kind": "food",
    "ja": "キャッサバ",
    "en": "Cassava",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00185",
    "kind": "food",
    "ja": "バジル",
    "en": "Basil",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00186",
    "kind": "food",
    "ja": "ローズマリー",
    "en": "Rosemary",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00187",
    "kind": "food",
    "ja": "ミント",
    "en": "Mint",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00188",
    "kind": "food",
    "ja": "青じそ",
    "en": "Shiso",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00189",
    "kind": "food",
    "ja": "ベーグル",
    "en": "Bagel",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00190",
    "kind": "food",
    "ja": "プレッツェル",
    "en": "Pretzel",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00191",
    "kind": "food",
    "ja": "フォカッチャ",
    "en": "Focaccia",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00192",
    "kind": "food",
    "ja": "ブリオッシュ",
    "en": "Brioche",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00193",
    "kind": "food",
    "ja": "シナモンロール",
    "en": "CinnamonRoll",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00194",
    "kind": "food",
    "ja": "メロンパン",
    "en": "MelonBread",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00195",
    "kind": "food",
    "ja": "あんパン",
    "en": "Anpan",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00196",
    "kind": "food",
    "ja": "カレーパン",
    "en": "CurryBread",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00197",
    "kind": "food",
    "ja": "パルミエ",
    "en": "Palmier",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00198",
    "kind": "food",
    "ja": "マドレーヌ",
    "en": "Madeleine",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00199",
    "kind": "food",
    "ja": "カヌレ",
    "en": "Canele",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00200",
    "kind": "food",
    "ja": "フィナンシェ",
    "en": "Financier",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00201",
    "kind": "food",
    "ja": "チョコチップクッキー",
    "en": "ChocolateCookie",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00202",
    "kind": "food",
    "ja": "ブラウニー",
    "en": "Brownie",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00203",
    "kind": "food",
    "ja": "ブルーベリーマフィン",
    "en": "BlueberryMuffin",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00204",
    "kind": "food",
    "ja": "アップルパイ",
    "en": "ApplePie",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00205",
    "kind": "food",
    "ja": "焼きおにぎり",
    "en": "YakiOnigiri",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00206",
    "kind": "food",
    "ja": "アメリカンドッグ",
    "en": "CornDog",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00207",
    "kind": "food",
    "ja": "イカの姿焼き",
    "en": "Ikayaki",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00208",
    "kind": "food",
    "ja": "チョコバナナ",
    "en": "ChocoBanana",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00209",
    "kind": "food",
    "ja": "焼きカレー",
    "en": "YakiCurry",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00210",
    "kind": "food",
    "ja": "冷やし中華",
    "en": "HiyashiChuka",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00211",
    "kind": "food",
    "ja": "海鮮丼",
    "en": "Kaisendon",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00212",
    "kind": "food",
    "ja": "ひつまぶし",
    "en": "Hitsumabushi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00213",
    "kind": "food",
    "ja": "パッタイ",
    "en": "PadThai",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00214",
    "kind": "food",
    "ja": "サテ",
    "en": "Satay",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00215",
    "kind": "food",
    "ja": "ナシゴレン",
    "en": "NasiGoreng",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00216",
    "kind": "food",
    "ja": "マンゴーもち米",
    "en": "MangoRice",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00217",
    "kind": "food",
    "ja": "かき氷",
    "en": "Kakigori",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00218",
    "kind": "food",
    "ja": "あんみつ",
    "en": "Anmitsu",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00219",
    "kind": "food",
    "ja": "りんご飴",
    "en": "CandiedApple",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00220",
    "kind": "food",
    "ja": "綿あめ",
    "en": "CottonCandy",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00141",
    "kind": "animal",
    "ja": "クオッカ",
    "en": "Quokka",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00221",
    "kind": "food",
    "ja": "ヘーゼルナッツ",
    "en": "Hazelnut",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00222",
    "kind": "food",
    "ja": "マカダミアナッツ",
    "en": "Macadamia",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00223",
    "kind": "food",
    "ja": "ピーカンナッツ",
    "en": "Pecan",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00224",
    "kind": "food",
    "ja": "ヒマワリの種",
    "en": "SunflowerSeeds",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00225",
    "kind": "food",
    "ja": "ゴマ",
    "en": "Sesame",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00226",
    "kind": "food",
    "ja": "レンズ豆",
    "en": "Lentils",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00227",
    "kind": "food",
    "ja": "ひよこ豆",
    "en": "Chickpeas",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00228",
    "kind": "food",
    "ja": "赤インゲン豆",
    "en": "KidneyBeans",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00229",
    "kind": "food",
    "ja": "キヌア",
    "en": "Quinoa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00230",
    "kind": "food",
    "ja": "ライ麦",
    "en": "Rye",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00142",
    "kind": "animal",
    "ja": "マヌルネコ",
    "en": "PallasCat",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00231",
    "kind": "food",
    "ja": "黒豆",
    "en": "BlackSoybeans",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00232",
    "kind": "food",
    "ja": "白インゲン豆",
    "en": "WhiteBeans",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00233",
    "kind": "food",
    "ja": "緑豆",
    "en": "MungBeans",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00234",
    "kind": "food",
    "ja": "そら豆",
    "en": "FavaBeans",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00235",
    "kind": "food",
    "ja": "黒目豆",
    "en": "BlackEyedPeas",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00236",
    "kind": "food",
    "ja": "大麦",
    "en": "Barley",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00237",
    "kind": "food",
    "ja": "オーツ麦",
    "en": "Oats",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00238",
    "kind": "food",
    "ja": "アワ",
    "en": "Millet",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00239",
    "kind": "food",
    "ja": "ソルガム",
    "en": "Sorghum",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00240",
    "kind": "food",
    "ja": "ソバの実",
    "en": "Buckwheat",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00143",
    "kind": "animal",
    "ja": "ナキウサギ",
    "en": "Pika",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00241",
    "kind": "food",
    "ja": "コリアンダーシード",
    "en": "CorianderSeeds",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00242",
    "kind": "food",
    "ja": "クミン",
    "en": "Cumin",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00243",
    "kind": "food",
    "ja": "フェンネルシード",
    "en": "FennelSeeds",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00244",
    "kind": "food",
    "ja": "マスタードシード",
    "en": "MustardSeeds",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00245",
    "kind": "food",
    "ja": "カルダモン",
    "en": "Cardamom",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00246",
    "kind": "food",
    "ja": "八角",
    "en": "StarAnise",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00247",
    "kind": "food",
    "ja": "シナモン",
    "en": "Cinnamon",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00248",
    "kind": "food",
    "ja": "クローブ",
    "en": "Cloves",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00249",
    "kind": "food",
    "ja": "ナツメグ",
    "en": "Nutmeg",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00250",
    "kind": "food",
    "ja": "ウコン",
    "en": "Turmeric",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00144",
    "kind": "animal",
    "ja": "キンカジュー",
    "en": "Kinkajou",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00251",
    "kind": "food",
    "ja": "塩",
    "en": "Salt",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00252",
    "kind": "food",
    "ja": "砂糖",
    "en": "Sugar",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00253",
    "kind": "food",
    "ja": "黒糖",
    "en": "BrownSugar",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00254",
    "kind": "food",
    "ja": "小麦粉",
    "en": "Flour",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00255",
    "kind": "food",
    "ja": "コーンスターチ",
    "en": "Cornstarch",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00256",
    "kind": "food",
    "ja": "バター",
    "en": "Butter",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00257",
    "kind": "food",
    "ja": "豆腐",
    "en": "Tofu",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00258",
    "kind": "food",
    "ja": "納豆",
    "en": "Natto",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00259",
    "kind": "food",
    "ja": "味噌",
    "en": "Miso",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00260",
    "kind": "food",
    "ja": "ヨーグルト",
    "en": "Yogurt",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00145",
    "kind": "animal",
    "ja": "アカハナグマ",
    "en": "Coati",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00261",
    "kind": "food",
    "ja": "しょうゆ",
    "en": "SoySauce",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00262",
    "kind": "food",
    "ja": "米酢",
    "en": "RiceVinegar",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00263",
    "kind": "food",
    "ja": "オリーブオイル",
    "en": "OliveOil",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00264",
    "kind": "food",
    "ja": "ごま油",
    "en": "SesameOil",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00265",
@@ -2878,3031 +2878,3031 @@
    "kind": "food",
    "ja": "ケチャップ",
    "en": "Ketchup",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00267",
    "kind": "food",
    "ja": "メープルシロップ",
    "en": "MapleSyrup",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00268",
    "kind": "food",
    "ja": "ピーナッツバター",
    "en": "PeanutButter",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00269",
    "kind": "food",
    "ja": "いちごジャム",
    "en": "StrawberryJam",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00270",
    "kind": "food",
    "ja": "ココアパウダー",
    "en": "CocoaPowder",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00146",
    "kind": "animal",
    "ja": "アメリカマナティー",
    "en": "Manatee",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00271",
    "kind": "food",
    "ja": "ミツバ",
    "en": "Mitsuba",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00272",
    "kind": "food",
    "ja": "ミョウガ",
    "en": "Myoga",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00273",
    "kind": "food",
    "ja": "もやし",
    "en": "BeanSprouts",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00274",
    "kind": "food",
    "ja": "こんにゃく",
    "en": "Konjac",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00275",
    "kind": "food",
    "ja": "湯葉",
    "en": "Yuba",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00276",
    "kind": "food",
    "ja": "油揚げ",
    "en": "Aburaage",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00277",
    "kind": "food",
    "ja": "高野豆腐",
    "en": "KoyaTofu",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00278",
    "kind": "food",
    "ja": "しらたき",
    "en": "Shirataki",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00279",
    "kind": "food",
    "ja": "昆布",
    "en": "Kombu",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00280",
    "kind": "food",
    "ja": "海苔",
    "en": "Nori",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00147",
    "kind": "animal",
    "ja": "コウイカ",
    "en": "Cuttlefish",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00281",
    "kind": "food",
    "ja": "おから",
    "en": "Okara",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00282",
    "kind": "food",
    "ja": "甘酒",
    "en": "Amazake",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00283",
    "kind": "food",
    "ja": "酒粕",
    "en": "SakeLees",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00284",
    "kind": "food",
    "ja": "梅干し",
    "en": "Umeboshi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00285",
    "kind": "food",
    "ja": "かいわれ大根",
    "en": "DaikonSprouts",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00286",
    "kind": "food",
    "ja": "テンペ",
    "en": "Tempeh",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00287",
    "kind": "food",
    "ja": "ファラフェル",
    "en": "Falafel",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00288",
    "kind": "food",
    "ja": "フムス",
    "en": "Hummus",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00289",
    "kind": "food",
    "ja": "キムチ",
    "en": "Kimchi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00290",
    "kind": "food",
    "ja": "ザワークラウト",
    "en": "Sauerkraut",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00148",
    "kind": "animal",
    "ja": "サイガ",
    "en": "Saiga",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00291",
    "kind": "food",
    "ja": "タヒニ",
    "en": "Tahini",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00292",
    "kind": "food",
    "ja": "クスクス",
    "en": "Couscous",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00293",
    "kind": "food",
    "ja": "ニョッキ",
    "en": "Gnocchi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00294",
    "kind": "food",
    "ja": "ポレンタ",
    "en": "Polenta",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00295",
    "kind": "food",
    "ja": "ジェノベーゼソース",
    "en": "Pesto",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00296",
    "kind": "food",
    "ja": "サルサ",
    "en": "Salsa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00297",
    "kind": "food",
    "ja": "ワカモレ",
    "en": "Guacamole",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00298",
    "kind": "food",
    "ja": "ザジキ",
    "en": "Tzatziki",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00299",
    "kind": "food",
    "ja": "ババガヌーシュ",
    "en": "BabaGanoush",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00300",
    "kind": "food",
    "ja": "ハリッサ",
    "en": "Harissa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00149",
    "kind": "animal",
    "ja": "アイアイ",
    "en": "AyeAye",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00301",
    "kind": "food",
    "ja": "チャツネ",
    "en": "Chutney",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00302",
    "kind": "food",
    "ja": "タプナード",
    "en": "Tapenade",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00303",
    "kind": "food",
    "ja": "ラタトゥイユ",
    "en": "Ratatouille",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00304",
    "kind": "food",
    "ja": "ガスパチョ",
    "en": "Gazpacho",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00305",
    "kind": "food",
    "ja": "ミネストローネ",
    "en": "Minestrone",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00306",
    "kind": "food",
    "ja": "リゾット",
    "en": "Risotto",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00307",
    "kind": "food",
    "ja": "ドルマ",
    "en": "Dolma",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00308",
    "kind": "food",
    "ja": "ムサカ",
    "en": "Moussaka",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00309",
    "kind": "food",
    "ja": "フリッタータ",
    "en": "Frittata",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00310",
    "kind": "food",
    "ja": "エンパナーダ",
    "en": "Empanada",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00150",
    "kind": "animal",
    "ja": "フォッサ",
    "en": "Fossa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00311",
    "kind": "food",
    "ja": "アレパ",
    "en": "Arepa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00312",
    "kind": "food",
    "ja": "タマレ",
    "en": "Tamale",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00313",
    "kind": "food",
    "ja": "セビーチェ",
    "en": "Ceviche",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00314",
    "kind": "food",
    "ja": "プーティン",
    "en": "Poutine",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00315",
    "kind": "food",
    "ja": "ジャンバラヤ",
    "en": "Jambalaya",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00316",
    "kind": "food",
    "ja": "ガンボ",
    "en": "Gumbo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00317",
    "kind": "food",
    "ja": "ピエロギ",
    "en": "Pierogi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00318",
    "kind": "food",
    "ja": "ボルシチ",
    "en": "Borscht",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00319",
    "kind": "food",
    "ja": "サモサ",
    "en": "Samosa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00320",
    "kind": "food",
    "ja": "パコラ",
    "en": "Pakora",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00151",
    "kind": "animal",
    "ja": "フクロネコ",
    "en": "Quoll",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00321",
    "kind": "food",
    "ja": "ナン",
    "en": "Naan",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00322",
    "kind": "food",
    "ja": "ドーサ",
    "en": "Dosa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00323",
    "kind": "food",
    "ja": "イドゥリ",
    "en": "Idli",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00324",
    "kind": "food",
    "ja": "タンドリーチキン",
    "en": "TandooriChicken",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00325",
    "kind": "food",
    "ja": "フェジョアーダ",
    "en": "Feijoada",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00326",
    "kind": "food",
    "ja": "ムケッカ",
    "en": "Moqueca",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00327",
    "kind": "food",
    "ja": "バクラヴァ",
    "en": "Baklava",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00328",
    "kind": "food",
    "ja": "グヤーシュ",
    "en": "Goulash",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00329",
    "kind": "food",
    "ja": "シュニッツェル",
    "en": "Schnitzel",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00330",
    "kind": "food",
    "ja": "カリーヴルスト",
    "en": "Currywurst",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00152",
    "kind": "animal",
    "ja": "タテガミオオカミ",
    "en": "ManedWolf",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00331",
    "kind": "food",
    "ja": "ザウアーブラーテン",
    "en": "Sauerbraten",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00332",
    "kind": "food",
    "ja": "バインミー",
    "en": "BanhMi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00333",
    "kind": "food",
    "ja": "ルンダン",
    "en": "Rendang",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00334",
    "kind": "food",
    "ja": "マンティ",
    "en": "Manti",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00335",
    "kind": "food",
    "ja": "ハチャプリ",
    "en": "Khachapuri",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00336",
    "kind": "food",
    "ja": "ヒンカリ",
    "en": "Khinkali",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00337",
    "kind": "food",
    "ja": "プロフ",
    "en": "Plov",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00338",
    "kind": "food",
    "ja": "インジェラ",
    "en": "Injera",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00339",
    "kind": "food",
    "ja": "ジョロフライス",
    "en": "JollofRice",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00340",
    "kind": "food",
    "ja": "フフ",
    "en": "Fufu",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00153",
    "kind": "animal",
    "ja": "マーゲイ",
    "en": "Margay",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00341",
    "kind": "food",
    "ja": "ボボティ",
    "en": "Bobotie",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00342",
    "kind": "food",
    "ja": "バニーチャウ",
    "en": "BunnyChow",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00343",
    "kind": "food",
    "ja": "ウガリ",
    "en": "Ugali",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00344",
    "kind": "food",
    "ja": "エグシスープ",
    "en": "EgusiSoup",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00345",
    "kind": "food",
    "ja": "コシャリ",
    "en": "Koshari",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00346",
    "kind": "food",
    "ja": "フールメダメス",
    "en": "FulMedames",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00347",
    "kind": "food",
    "ja": "タジン",
    "en": "Tagine",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00348",
    "kind": "food",
    "ja": "パスティラ",
    "en": "Pastilla",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00349",
    "kind": "food",
    "ja": "アカラジェ",
    "en": "Acaraje",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00350",
    "kind": "food",
    "ja": "コシーニャ",
    "en": "Coxinha",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00154",
    "kind": "animal",
    "ja": "ビントロング",
    "en": "Binturong",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00351",
    "kind": "food",
    "ja": "ププサ",
    "en": "Pupusa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00352",
    "kind": "food",
    "ja": "アジャカ",
    "en": "Hallaca",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00353",
    "kind": "food",
    "ja": "カウサ",
    "en": "Causa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00354",
    "kind": "food",
    "ja": "ロモサルタード",
    "en": "LomoSaltado",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00355",
    "kind": "food",
    "ja": "アンティクーチョ",
    "en": "Anticucho",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00356",
    "kind": "food",
    "ja": "ブリガデイロ",
    "en": "Brigadeiro",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00357",
    "kind": "food",
    "ja": "ポンデケージョ",
    "en": "PaoDeQueijo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00358",
    "kind": "food",
    "ja": "アルファホール",
    "en": "Alfajor",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00359",
    "kind": "food",
    "ja": "トレスレチェス",
    "en": "TresLeches",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00360",
    "kind": "food",
    "ja": "キンジン",
    "en": "Quindim",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00155",
    "kind": "animal",
    "ja": "サーバル",
    "en": "Serval",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00361",
    "kind": "food",
    "ja": "パステル",
    "en": "PastelBrazilian",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00362",
    "kind": "food",
    "ja": "カチャパ",
    "en": "Cachapa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00363",
    "kind": "food",
    "ja": "パベジョン・クリオージョ",
    "en": "PabellonCriollo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00364",
    "kind": "food",
    "ja": "サンコーチョ",
    "en": "Sancocho",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00365",
    "kind": "food",
    "ja": "モレ・ポブラーノ",
    "en": "MolePoblano",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00366",
    "kind": "food",
    "ja": "チラキレス",
    "en": "Chilaquiles",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00367",
    "kind": "food",
    "ja": "ポソレ",
    "en": "Pozole",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00368",
    "kind": "food",
    "ja": "ビリア",
    "en": "Birria",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00369",
    "kind": "food",
    "ja": "ロパ・ビエハ",
    "en": "RopaVieja",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00370",
    "kind": "food",
    "ja": "アロス・コン・ポヨ",
    "en": "ArrozConPollo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00156",
    "kind": "animal",
    "ja": "オオミミギツネ",
    "en": "BatEaredFox",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00371",
    "kind": "food",
    "ja": "マナキッシュ",
    "en": "Manakish",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00372",
    "kind": "food",
    "ja": "キッベ",
    "en": "Kibbeh",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00373",
    "kind": "food",
    "ja": "ムジャッダラ",
    "en": "Mujadara",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00374",
    "kind": "food",
    "ja": "ファットゥーシュ",
    "en": "Fattoush",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00375",
    "kind": "food",
    "ja": "タブーレ",
    "en": "Tabbouleh",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00376",
    "kind": "food",
    "ja": "ムハンマラ",
    "en": "Muhammara",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00377",
    "kind": "food",
    "ja": "クナーファ",
    "en": "Kunafa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00378",
    "kind": "food",
    "ja": "ラブネ",
    "en": "Labneh",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00379",
    "kind": "food",
    "ja": "マクルーバ",
    "en": "Maqluba",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00380",
    "kind": "food",
    "ja": "ハリラ",
    "en": "Harira",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00157",
    "kind": "animal",
    "ja": "スナドリネコ",
    "en": "FishingCat",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00381",
    "kind": "food",
    "ja": "カオソーイ",
    "en": "KhaoSoi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00382",
    "kind": "food",
    "ja": "パッシーユー",
    "en": "PadSeeEw",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00383",
    "kind": "food",
    "ja": "ソムタム",
    "en": "SomTam",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00384",
    "kind": "food",
    "ja": "マッサマンカレー",
    "en": "MassamanCurry",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00385",
    "kind": "food",
    "ja": "ナシレマ",
    "en": "NasiLemak",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00386",
    "kind": "food",
    "ja": "チャークイティオ",
    "en": "CharKwayTeow",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00387",
    "kind": "food",
    "ja": "海南鶏飯",
    "en": "HainaneseChickenRice",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00388",
    "kind": "food",
    "ja": "バインセオ",
    "en": "BanhXeo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00389",
    "kind": "food",
    "ja": "ブンチャー",
    "en": "BunCha",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00390",
    "kind": "food",
    "ja": "ガドガド",
    "en": "GadoGado",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00158",
    "kind": "animal",
    "ja": "オンシラ",
    "en": "Oncilla",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00391",
    "kind": "food",
    "ja": "スーヤ",
    "en": "Suya",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00392",
    "kind": "food",
    "ja": "モイモイ",
    "en": "MoiMoi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00393",
    "kind": "food",
    "ja": "エフォリロ",
    "en": "EfoRiro",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00394",
    "kind": "food",
    "ja": "チャカラカ",
    "en": "Chakalaka",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00395",
    "kind": "food",
    "ja": "マルバプディング",
    "en": "MalvaPudding",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00396",
    "kind": "food",
    "ja": "ブーレウォース",
    "en": "Boerewors",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00397",
    "kind": "food",
    "ja": "グラウンドナッツスープ",
    "en": "GroundnutSoup",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00398",
    "kind": "food",
    "ja": "ワーチェ",
    "en": "Waakye",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00399",
    "kind": "food",
    "ja": "ケンケ",
    "en": "Kenkey",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00400",
    "kind": "food",
    "ja": "フェットクック",
    "en": "Vetkoek",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00159",
    "kind": "animal",
    "ja": "ディクディク",
    "en": "DikDik",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00401",
    "kind": "food",
    "ja": "ドラニキ",
    "en": "Draniki",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00402",
    "kind": "food",
    "ja": "スィルニキ",
    "en": "Syrniki",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00403",
    "kind": "food",
    "ja": "ペリメニ",
    "en": "Pelmeni",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00404",
    "kind": "food",
    "ja": "ヴァレーニキ",
    "en": "Vareniki",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00405",
    "kind": "food",
    "ja": "ソリャンカ",
    "en": "Solyanka",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00406",
    "kind": "food",
    "ja": "オクローシカ",
    "en": "Okroshka",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00407",
    "kind": "food",
    "ja": "ブリヌイ",
    "en": "Blini",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00408",
    "kind": "food",
    "ja": "ピロシキ",
    "en": "Pirozhki",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00409",
    "kind": "food",
    "ja": "メドヴィク",
    "en": "Medovik",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00410",
    "kind": "food",
    "ja": "オリヴィエサラダ",
    "en": "OlivierSalad",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00160",
    "kind": "animal",
    "ja": "アードウルフ",
    "en": "Aardwolf",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00411",
    "kind": "food",
    "ja": "チェヴァプチチ",
    "en": "Cevapi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00412",
    "kind": "food",
    "ja": "ブレク",
    "en": "Burek",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00413",
    "kind": "food",
    "ja": "サルマ",
    "en": "Sarma",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00414",
    "kind": "food",
    "ja": "アイバル",
    "en": "Ajvar",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00415",
    "kind": "food",
    "ja": "カイマク",
    "en": "Kaymak",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00416",
    "kind": "food",
    "ja": "プレスカヴィツァ",
    "en": "Pleskavica",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00417",
    "kind": "food",
    "ja": "ショプスカサラダ",
    "en": "ShopskaSalad",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00418",
    "kind": "food",
    "ja": "トゥファヒヤ",
    "en": "Tufahije",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00419",
    "kind": "food",
    "ja": "パラチンケ",
    "en": "Palacinke",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00420",
    "kind": "food",
    "ja": "プレブラナツ",
    "en": "Prebranac",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00161",
    "kind": "animal",
    "ja": "ジェレヌク",
    "en": "Gerenuk",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00421",
    "kind": "food",
    "ja": "ムサンメン",
    "en": "Msemen",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00422",
    "kind": "food",
    "ja": "バグリール",
    "en": "Baghrir",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00423",
    "kind": "food",
    "ja": "ザアルーク",
    "en": "Zaalouk",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00424",
    "kind": "food",
    "ja": "タクトゥーカ",
    "en": "Taktouka",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00425",
    "kind": "food",
    "ja": "シェバキア",
    "en": "Chebakia",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00426",
    "kind": "food",
    "ja": "ルフィッサ",
    "en": "Rfissa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00427",
    "kind": "food",
    "ja": "セルー",
    "en": "Sellou",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00428",
    "kind": "food",
    "ja": "メシュイ",
    "en": "Mechoui",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00429",
    "kind": "food",
    "ja": "マクーダ",
    "en": "Maakouda",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00430",
    "kind": "food",
    "ja": "ブリワット",
    "en": "Briouat",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00162",
    "kind": "animal",
    "ja": "クリップスプリンガー",
    "en": "Klipspringer",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00431",
    "kind": "food",
    "ja": "ドロワット",
    "en": "DoroWat",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00432",
    "kind": "food",
    "ja": "シロワット",
    "en": "ShiroWat",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00433",
    "kind": "food",
    "ja": "ティブス",
    "en": "Tibs",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00434",
    "kind": "food",
    "ja": "キットフォ",
    "en": "Kitfo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00435",
    "kind": "food",
    "ja": "ミシルワット",
    "en": "MisirWat",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00436",
    "kind": "food",
    "ja": "ゴメン",
    "en": "Gomen",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00437",
    "kind": "food",
    "ja": "フィルフィル",
    "en": "Firfir",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00438",
    "kind": "food",
    "ja": "ゲンフォ",
    "en": "Genfo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00439",
    "kind": "food",
    "ja": "チェチェブサ",
    "en": "Chechebsa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00440",
    "kind": "food",
    "ja": "サンブサ",
    "en": "Sambusa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00163",
    "kind": "animal",
    "ja": "ジュゴン",
    "en": "Dugong",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00164",
    "kind": "animal",
    "ja": "ナナフシモドキ",
    "en": "StickInsect",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00165",
    "kind": "animal",
    "ja": "ダイオウグソクムシ",
    "en": "GiantIsopod",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00166",
    "kind": "animal",
    "ja": "トビハゼ",
    "en": "Mudskipper",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00441",
    "kind": "food",
    "ja": "コットゥロティ",
    "en": "KottuRoti",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00442",
    "kind": "food",
    "ja": "エッグホッパー",
    "en": "EggHopper",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00443",
    "kind": "food",
    "ja": "ランプライス",
    "en": "Lamprais",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00444",
    "kind": "food",
    "ja": "ポルサンボル",
    "en": "PolSambol",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00445",
    "kind": "food",
    "ja": "キリバット",
    "en": "Kiribath",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00446",
    "kind": "food",
    "ja": "ワタラッパン",
    "en": "Watalappam",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00447",
    "kind": "food",
    "ja": "ピットゥ",
    "en": "Pittu",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00448",
    "kind": "food",
    "ja": "パリップカレー",
    "en": "ParippuCurry",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00449",
    "kind": "food",
    "ja": "フィッシュアンブルティヤル",
    "en": "FishAmbulThiyal",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00450",
    "kind": "food",
    "ja": "コキス",
    "en": "Kokis",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00167",
    "kind": "animal",
    "ja": "ヒラメ",
    "en": "Flounder",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00168",
    "kind": "animal",
    "ja": "クマムシ",
    "en": "Tardigrade",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00451",
    "kind": "food",
    "ja": "ダルバート",
    "en": "DalBhat",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00452",
    "kind": "food",
    "ja": "セルロティ",
    "en": "SelRoti",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00453",
    "kind": "food",
    "ja": "グンドゥルック",
    "en": "Gundruk",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00454",
    "kind": "food",
    "ja": "ヨマリ",
    "en": "Yomari",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00455",
    "kind": "food",
    "ja": "トゥクパ",
    "en": "Thukpa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00456",
    "kind": "food",
    "ja": "チャタマリ",
    "en": "Chatamari",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00457",
    "kind": "food",
    "ja": "ディド",
    "en": "Dhido",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00458",
    "kind": "food",
    "ja": "アルータマ",
    "en": "AlooTama",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00459",
    "kind": "food",
    "ja": "ジュジュダウ",
    "en": "JujuDhau",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00460",
    "kind": "food",
    "ja": "バラ",
    "en": "Bara",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00169",
    "kind": "animal",
    "ja": "ノドアカハチドリ",
    "en": "Hummingbird",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00170",
    "kind": "animal",
    "ja": "マナマコ",
    "en": "SeaCucumber",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00461",
    "kind": "food",
    "ja": "エマダツィ",
    "en": "EmaDatshi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00462",
    "kind": "food",
    "ja": "ケワダツィ",
    "en": "KewaDatshi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00463",
    "kind": "food",
    "ja": "シャカムダツィ",
    "en": "ShakamDatshi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00464",
    "kind": "food",
    "ja": "ジャシャマル",
    "en": "JashaMaru",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00465",
    "kind": "food",
    "ja": "パクシャパー",
    "en": "PhakshaPaa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00466",
    "kind": "food",
    "ja": "シャカムパー",
    "en": "ShakamPaa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00467",
    "kind": "food",
    "ja": "ジャジュ",
    "en": "Jaju",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00468",
    "kind": "food",
    "ja": "クルレ",
    "en": "Khurle",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00469",
    "kind": "food",
    "ja": "プタ",
    "en": "Puta",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00470",
    "kind": "food",
    "ja": "スジャ",
    "en": "Suja",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00171",
    "kind": "animal",
    "ja": "ムササビ",
    "en": "FlyingSquirrel",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00172",
    "kind": "animal",
    "ja": "オオサンショウウオ",
    "en": "GiantSalamander",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00471",
    "kind": "food",
    "ja": "ボーズ",
    "en": "Buuz",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00472",
    "kind": "food",
    "ja": "ホーショール",
    "en": "Khuushuur",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00473",
    "kind": "food",
    "ja": "ツォイワン",
    "en": "Tsuivan",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00474",
    "kind": "food",
    "ja": "ホルホグ",
    "en": "Khorkhog",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00475",
    "kind": "food",
    "ja": "ボードグ",
    "en": "Boodog",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00476",
    "kind": "food",
    "ja": "アーロール",
    "en": "Aaruul",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00477",
    "kind": "food",
    "ja": "アイラグ",
    "en": "Airag",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00478",
    "kind": "food",
    "ja": "バンシ",
    "en": "Bansh",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00479",
    "kind": "food",
    "ja": "ゴリルタイショル",
    "en": "GuriltaiShol",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00480",
    "kind": "food",
    "ja": "ボールツォグ",
    "en": "Boortsog",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00173",
    "kind": "animal",
    "ja": "アオダイショウ",
    "en": "RatSnake",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00174",
    "kind": "animal",
    "ja": "ミナミハコフグ",
    "en": "Boxfish",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00481",
    "kind": "food",
    "ja": "ベシュバルマク",
    "en": "Beshbarmak",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00482",
    "kind": "food",
    "ja": "バウルサク",
    "en": "Baursak",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00483",
    "kind": "food",
    "ja": "カズィ",
    "en": "Kazy",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00484",
    "kind": "food",
    "ja": "クイルダク",
    "en": "Kuyrdak",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00485",
    "kind": "food",
    "ja": "クルト",
    "en": "Kurt",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00486",
    "kind": "food",
    "ja": "シェルペク",
    "en": "Shelpek",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00487",
    "kind": "food",
    "ja": "ナウルズコジェ",
    "en": "NauryzKozhe",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00488",
    "kind": "food",
    "ja": "シュバト",
    "en": "Shubat",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00489",
    "kind": "food",
    "ja": "ジェント",
    "en": "Zhent",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00490",
    "kind": "food",
    "ja": "イリムシク",
    "en": "Irimshik",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00175",
    "kind": "animal",
    "ja": "トビズムカデ",
    "en": "Centipede",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00176",
    "kind": "animal",
    "ja": "クリオネ",
    "en": "SeaAngel",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00491",
    "kind": "food",
    "ja": "シュルパ",
    "en": "Shurpa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00492",
    "kind": "food",
    "ja": "マスタヴァ",
    "en": "Mastava",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00493",
    "kind": "food",
    "ja": "チュチュヴァラ",
    "en": "Chuchvara",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00494",
    "kind": "food",
    "ja": "ナリン",
    "en": "Naryn",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00495",
    "kind": "food",
    "ja": "ラグマン",
    "en": "Lagman",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00496",
    "kind": "food",
    "ja": "トゥフムバラク",
    "en": "TuxumBarak",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00497",
    "kind": "food",
    "ja": "ニシャルダ",
    "en": "Nishalda",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00498",
    "kind": "food",
    "ja": "スマラク",
    "en": "Sumalak",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00499",
    "kind": "food",
    "ja": "ウズベク・ノン",
    "en": "UzbekNon",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00500",
    "kind": "food",
    "ja": "アチチュク",
    "en": "AchchikChuchuk",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00177",
    "kind": "animal",
    "ja": "チョウチンアンコウ",
    "en": "Anglerfish",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00178",
    "kind": "animal",
    "ja": "タガメ",
    "en": "GiantWaterBug",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00501",
    "kind": "food",
    "ja": "ロビオ",
    "en": "Lobio",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00502",
    "kind": "food",
    "ja": "チャカプリ",
    "en": "Chakapuli",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00503",
    "kind": "food",
    "ja": "チャホフビリ",
    "en": "Chakhokhbili",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00504",
    "kind": "food",
    "ja": "プハリ",
    "en": "Pkhali",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00505",
    "kind": "food",
    "ja": "バドリジャニ・ニグヴジット",
    "en": "BadrijaniNigvzit",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00506",
    "kind": "food",
    "ja": "チュルチヘラ",
    "en": "Churchkhela",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00507",
    "kind": "food",
    "ja": "トケマリ",
    "en": "Tkemali",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00508",
    "kind": "food",
    "ja": "ムツヴァディ",
    "en": "Mtsvadi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00509",
    "kind": "food",
    "ja": "サツィヴィ",
    "en": "Satsivi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00510",
    "kind": "food",
    "ja": "エラルジ",
    "en": "Elarji",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00179",
    "kind": "animal",
    "ja": "シーラカンス",
    "en": "Coelacanth",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00180",
    "kind": "animal",
    "ja": "ニシローランドゴリラ",
    "en": "Gorilla",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00511",
    "kind": "food",
    "ja": "ホロヴァツ",
    "en": "Khorovats",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00512",
    "kind": "food",
    "ja": "ガパマ",
    "en": "Ghapama",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00513",
    "kind": "food",
    "ja": "ジンガロフ・ハツ",
    "en": "ZhingyalovHats",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00514",
    "kind": "food",
    "ja": "ハシュ",
    "en": "Khash",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00515",
    "kind": "food",
    "ja": "キュフタ",
    "en": "Kufta",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00516",
    "kind": "food",
    "ja": "ツヴジク",
    "en": "Tzvzhik",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00517",
    "kind": "food",
    "ja": "バストゥルマ",
    "en": "Basturma",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00518",
    "kind": "food",
    "ja": "甘いスジュク",
    "en": "SweetSujukh",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00519",
    "kind": "food",
    "ja": "スパス",
    "en": "Spas",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00520",
    "kind": "food",
    "ja": "ガタ",
    "en": "Gata",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00181",
    "kind": "animal",
    "ja": "ムラサキウニ",
    "en": "SeaUrchin",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00182",
    "kind": "animal",
    "ja": "マナマズ",
    "en": "Catfish",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00521",
    "kind": "food",
    "ja": "クタブ",
    "en": "Qutab",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00522",
    "kind": "food",
    "ja": "ピティ",
    "en": "Piti",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00523",
    "kind": "food",
    "ja": "ドヴガ",
    "en": "Dovga",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00524",
    "kind": "food",
    "ja": "ラヴァンギ",
    "en": "Lavangi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00525",
    "kind": "food",
    "ja": "シェケルブラ",
    "en": "Shekerbura",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00526",
    "kind": "food",
    "ja": "バダンブラ",
    "en": "Badambura",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00527",
    "kind": "food",
    "ja": "ゴガル",
    "en": "Goghal",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00528",
    "kind": "food",
    "ja": "シャキ・ハルヴァ",
    "en": "ShakiHalva",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00529",
    "kind": "food",
    "ja": "アゼルバイジャン・シャーベット",
    "en": "Sherbet",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00530",
    "kind": "food",
    "ja": "タンディールパン",
    "en": "TendirBread",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00183",
    "kind": "animal",
    "ja": "ニホンヤマネ",
    "en": "JapaneseDormouse",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00531",
    "kind": "food",
    "ja": "タッカルビ",
    "en": "Dakgalbi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00532",
    "kind": "food",
    "ja": "キムチチゲ",
    "en": "KimchiJjigae",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00533",
    "kind": "food",
    "ja": "プデチゲ",
    "en": "BudaeJjigae",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00534",
    "kind": "food",
    "ja": "キンパ",
    "en": "Kimbap",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00535",
    "kind": "food",
    "ja": "オムク",
    "en": "Eomuk",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00536",
    "kind": "food",
    "ja": "ホットク",
    "en": "Hotteok",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00537",
    "kind": "food",
    "ja": "ケランパン",
    "en": "Gyeranppang",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00538",
    "kind": "food",
    "ja": "プンオパン",
    "en": "Bungeoppang",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00539",
    "kind": "food",
    "ja": "チャプチェ",
    "en": "Japchae",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00540",
    "kind": "food",
    "ja": "サムゲタン",
    "en": "Samgyetang",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00184",
    "kind": "animal",
    "ja": "イリオモテヤマネコ",
    "en": "IriomoteCat",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00541",
    "kind": "food",
    "ja": "ビファナ",
    "en": "Bifana",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00542",
    "kind": "food",
    "ja": "フランセジーニャ",
    "en": "Francesinha",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00543",
    "kind": "food",
    "ja": "パステル・デ・バカリャウ",
    "en": "PastelDeBacalhau",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00544",
    "kind": "food",
    "ja": "リソル・デ・カマラン",
    "en": "RissolDeCamarao",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00545",
    "kind": "food",
    "ja": "サルディーニャス・アサーダス",
    "en": "SardinhasAssadas",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00546",
    "kind": "food",
    "ja": "カルド・ヴェルデ",
    "en": "CaldoVerde",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00547",
    "kind": "food",
    "ja": "サラダ・デ・ポルヴォ",
    "en": "SaladaDePolvo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00548",
    "kind": "food",
    "ja": "アメイジョアス・ア・ブリャオン・パト",
    "en": "AmeijoasBulhaoPato",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00549",
    "kind": "food",
    "ja": "ショコ・フリト",
    "en": "ChocoFrito",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00550",
    "kind": "food",
    "ja": "パォン・コン・ショリソ",
    "en": "PaoComChourico",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00185",
    "kind": "animal",
    "ja": "ホンドテン",
    "en": "JapaneseMarten",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00551",
    "kind": "food",
    "ja": "スブラキ",
    "en": "Souvlaki",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00552",
    "kind": "food",
    "ja": "スパナコピタ",
    "en": "Spanakopita",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00553",
    "kind": "food",
    "ja": "パスティツィオ",
    "en": "Pastitsio",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00554",
    "kind": "food",
    "ja": "ファソラダ",
    "en": "Fasolada",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00555",
    "kind": "food",
    "ja": "クルーリ",
    "en": "Koulouri",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00556",
    "kind": "food",
    "ja": "ルクマデス",
    "en": "Loukoumades",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00557",
    "kind": "food",
    "ja": "ガラクトブレコ",
    "en": "Galaktoboureko",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00558",
    "kind": "food",
    "ja": "ブガツァ",
    "en": "Bougatsa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00559",
    "kind": "food",
    "ja": "ゲミスタ",
    "en": "Gemista",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00560",
    "kind": "food",
    "ja": "メロピタ",
    "en": "Melopita",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00186",
    "kind": "animal",
    "ja": "ニホンカモシカ",
    "en": "JapaneseSerow",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00561",
    "kind": "food",
    "ja": "メネメン",
    "en": "Menemen",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00562",
    "kind": "food",
    "ja": "イマーム・バユルドゥ",
    "en": "ImamBayildi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00563",
    "kind": "food",
    "ja": "ラフマジュン",
    "en": "Lahmacun",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00564",
    "kind": "food",
    "ja": "ピデ",
    "en": "Pide",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00565",
    "kind": "food",
    "ja": "メルジメッキ・チョルバス",
    "en": "MercimekCorbasi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00566",
    "kind": "food",
    "ja": "キュネフェ",
    "en": "Kunefe",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00567",
    "kind": "food",
    "ja": "ロクム",
    "en": "Lokum",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00568",
    "kind": "food",
    "ja": "シミット",
    "en": "Simit",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00569",
    "kind": "food",
    "ja": "ギョズレメ",
    "en": "Gozleme",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00570",
    "kind": "food",
    "ja": "イスケンデル・ケバブ",
    "en": "IskenderKebab",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00187",
    "kind": "animal",
    "ja": "ヤンバルクイナ",
    "en": "OkinawaRail",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00571",
    "kind": "food",
    "ja": "ターメイヤ",
    "en": "Taameya",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00572",
    "kind": "food",
    "ja": "モロヘイヤ・スープ",
    "en": "Molokhiya",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00573",
    "kind": "food",
    "ja": "アレクサンドリア風ケブダ",
    "en": "AlexandrianKebda",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00574",
    "kind": "food",
    "ja": "バスブーサ",
    "en": "Basboosa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00575",
    "kind": "food",
    "ja": "フィティール・メシャルテット",
    "en": "FeteerMeshaltet",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00576",
    "kind": "food",
    "ja": "ハマム・マフシ",
    "en": "HamamMahshi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00577",
    "kind": "food",
    "ja": "センガリ・フィッシュ",
    "en": "SengariFish",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00578",
    "kind": "food",
    "ja": "ロズ・ビ・ラバン",
    "en": "RuzBilLaban",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00579",
    "kind": "food",
    "ja": "ウム・アリ",
    "en": "UmmAli",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00580",
    "kind": "food",
    "ja": "コフタ・ケバブ",
    "en": "KoftaKebab",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00188",
    "kind": "animal",
    "ja": "ノグチゲラ",
    "en": "OkinawaWoodpecker",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00581",
    "kind": "food",
    "ja": "スウェーデン・ミートボール",
    "en": "SwedishMeatballs",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00582",
    "kind": "food",
    "ja": "グラブラックス",
    "en": "Gravlax",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00583",
    "kind": "food",
    "ja": "ラッグムンク",
    "en": "Raggmunk",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00584",
    "kind": "food",
    "ja": "スモーガストルタ",
    "en": "Smorgastarta",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00585",
    "kind": "food",
    "ja": "プリンセストルタ",
    "en": "Prinsesstarta",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00586",
    "kind": "food",
    "ja": "クラッドカーカ",
    "en": "Kladdkaka",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00587",
    "kind": "food",
    "ja": "セムラ",
    "en": "Semla",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00588",
    "kind": "food",
    "ja": "ルッセカット",
    "en": "Lussekatter",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00589",
    "kind": "food",
    "ja": "カネルブッレ",
    "en": "Kanelbullar",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00590",
    "kind": "food",
    "ja": "クロップカーカ",
    "en": "Kroppkakor",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00189",
    "kind": "animal",
    "ja": "アマミヤマシギ",
    "en": "AmamiWoodcock",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00591",
    "kind": "food",
    "ja": "スモーブロー",
    "en": "Smorrebrod",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00592",
    "kind": "food",
    "ja": "フリカデラ",
    "en": "Frikadeller",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00593",
    "kind": "food",
    "ja": "ステクト・フレスク",
    "en": "StegtFlaesk",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00594",
    "kind": "food",
    "ja": "スティエルネスクー",
    "en": "Stjerneskud",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00595",
    "kind": "food",
    "ja": "ウィナーブロート",
    "en": "Wienerbrod",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00596",
    "kind": "food",
    "ja": "エーブルスキワ",
    "en": "Aebleskiver",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00597",
    "kind": "food",
    "ja": "リサラマンデ",
    "en": "Risalamande",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00598",
    "kind": "food",
    "ja": "クランセケーエ",
    "en": "Kransekage",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00599",
    "kind": "food",
    "ja": "ヒンベアスニッテ",
    "en": "Hindbaersnitte",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00600",
    "kind": "food",
    "ja": "ドロメケーエ",
    "en": "Drommekage",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00190",
    "kind": "animal",
    "ja": "カンムリウミスズメ",
    "en": "JapaneseMurrelet",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00601",
    "kind": "food",
    "ja": "フォーリコール",
    "en": "Farikal",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00602",
    "kind": "food",
    "ja": "ラスペバッレル",
    "en": "Raspeballer",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00603",
    "kind": "food",
    "ja": "レフセ",
    "en": "Lefse",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00604",
    "kind": "food",
    "ja": "フラットブロード",
    "en": "Flatbrod",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00605",
    "kind": "food",
    "ja": "トルフィスク",
    "en": "Torrfisk",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00606",
    "kind": "food",
    "ja": "ルーテフィスク",
    "en": "Lutefisk",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00607",
    "kind": "food",
    "ja": "ピンネショット",
    "en": "Pinnekjott",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00608",
    "kind": "food",
    "ja": "スコーレブロード",
    "en": "Skolebrod",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00609",
    "kind": "food",
    "ja": "スヴェーレ",
    "en": "Svele",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00610",
    "kind": "food",
    "ja": "クルムカケ",
    "en": "Krumkake",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00191",
    "kind": "animal",
    "ja": "サオラ",
    "en": "Saola",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00611",
    "kind": "food",
    "ja": "ラヴィトゥトゥ",
    "en": "Ravitoto",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00612",
    "kind": "food",
    "ja": "コバ・ラヴィナ",
    "en": "KobaRavina",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00613",
    "kind": "food",
    "ja": "ルマザヴァ",
    "en": "Romazava",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00614",
    "kind": "food",
    "ja": "マシキタ",
    "en": "Masikita",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00615",
    "kind": "food",
    "ja": "ヘナオンビ・リトラ",
    "en": "HenaOmbyRitra",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00616",
    "kind": "food",
    "ja": "ヴァランガ",
    "en": "Varanga",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00617",
    "kind": "food",
    "ja": "ヴァリ・アミナナ",
    "en": "VaryAminAnana",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00618",
    "kind": "food",
    "ja": "キトザ",
    "en": "Kitoza",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00619",
    "kind": "food",
    "ja": "ムフ・ガシ",
    "en": "MofoGasy",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00620",
    "kind": "food",
    "ja": "ラマヌナカ",
    "en": "Ramanonaka",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00192",
    "kind": "animal",
    "ja": "ヒロラ",
    "en": "Hirola",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00621",
    "kind": "food",
    "ja": "ガルバ",
    "en": "Garba",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00622",
    "kind": "food",
    "ja": "アチェケ",
    "en": "Attieke",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00623",
    "kind": "food",
    "ja": "アロコ",
    "en": "Alloco",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00624",
    "kind": "food",
    "ja": "ケジェヌ",
    "en": "Kedjenou",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00625",
    "kind": "food",
    "ja": "フトゥ・ソースグレーヌ",
    "en": "FoutouSauceGraine",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00626",
    "kind": "food",
    "ja": "プラカリ・ソースコペ",
    "en": "PlacaliSauceKope",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00627",
    "kind": "food",
    "ja": "アクペシ",
    "en": "Akpessi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00628",
    "kind": "food",
    "ja": "クラクロ",
    "en": "Claclo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00629",
    "kind": "food",
    "ja": "グボフロト",
    "en": "Gbofloto",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00630",
    "kind": "food",
    "ja": "ニョミ",
    "en": "Gnomi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00193",
    "kind": "animal",
    "ja": "アフリカゴールデンキャット",
    "en": "AfricanGoldenCat",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00631",
    "kind": "food",
    "ja": "ポワソン・ブレゼ",
    "en": "PoissonBraisse",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00632",
    "kind": "food",
    "ja": "フフ・イヴォワリアン",
    "en": "FoufouIvoirien",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00633",
    "kind": "food",
    "ja": "ソース・アラシード",
    "en": "SauceArachideIvoirienne",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00634",
    "kind": "food",
    "ja": "ソース・ゴンボ",
    "en": "SauceGomboIvoirienne",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00635",
    "kind": "food",
    "ja": "カバト",
    "en": "Kabato",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00636",
    "kind": "food",
    "ja": "ト・イヴォリアン",
    "en": "ToIvoirien",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00637",
    "kind": "food",
    "ja": "リ・グラ",
    "en": "RizGras",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00638",
    "kind": "food",
    "ja": "シュクヤ",
    "en": "Choukouya",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00639",
    "kind": "food",
    "ja": "ソソフル",
    "en": "Sossofrou",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00640",
    "kind": "food",
    "ja": "デゲ",
    "en": "Degue",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00194",
    "kind": "animal",
    "ja": "ボンゴ",
    "en": "BongoAntelope",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00641",
    "kind": "food",
    "ja": "ソース・ジュンブレ",
    "en": "SauceDjoumble",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00642",
    "kind": "food",
    "ja": "ソース・フイユ",
    "en": "SauceFeuillesIvoirienne",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00643",
    "kind": "food",
    "ja": "ソース・オーベルジーヌ",
    "en": "SauceAubergineIvoirienne",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00644",
    "kind": "food",
    "ja": "ソース・ピスターシュ",
    "en": "SaucePistacheIvoirienne",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00645",
    "kind": "food",
    "ja": "エスカルゴ・ブレゼ",
    "en": "EscargotsBraisses",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00646",
    "kind": "food",
    "ja": "バナヌ・ブレゼ・アラシード",
    "en": "BananeBraisseArachides",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00647",
    "kind": "food",
    "ja": "グボゾン",
    "en": "Gbozon",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00648",
    "kind": "food",
    "ja": "トラトラ",
    "en": "Tratra",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00649",
    "kind": "food",
    "ja": "パステル・イヴォワリアン",
    "en": "PastelsIvoiriens",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00650",
@@ -5916,616 +5916,616 @@
    "kind": "animal",
    "ja": "ヒメクーズー",
    "en": "LesserKudu",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00651",
    "kind": "food",
    "ja": "トゥオ・ザーフィ",
    "en": "TuoZaafi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00652",
    "kind": "food",
    "ja": "ガ・ケンケ",
    "en": "GaKenkey",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00653",
    "kind": "food",
    "ja": "ファンテ・ケンケ",
    "en": "FanteKenkey",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00654",
    "kind": "food",
    "ja": "クポクポイ",
    "en": "Kpokpoi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00655",
    "kind": "food",
    "ja": "アチェケ",
    "en": "Akyeke",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00656",
    "kind": "food",
    "ja": "トゥバーニ",
    "en": "Tubaani",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00657",
    "kind": "food",
    "ja": "アクプレとフェトリ・デツィ",
    "en": "AkpleFetriDetsi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00658",
    "kind": "food",
    "ja": "アボロ",
    "en": "Abolo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00659",
    "kind": "food",
    "ja": "ンポトンポト",
    "en": "Mpotompoto",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00660",
    "kind": "food",
    "ja": "エト",
    "en": "EtoGhanaian",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00196",
    "kind": "animal",
    "ja": "シタツンガ",
    "en": "Sitatunga",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00661",
    "kind": "food",
    "ja": "バンクーとオクラ",
    "en": "BankuOkro",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00662",
    "kind": "food",
    "ja": "レッドレッド",
    "en": "RedRedGhanaian",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00663",
    "kind": "food",
    "ja": "タタレ",
    "en": "Tatale",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00664",
    "kind": "food",
    "ja": "オモ・トゥオ",
    "en": "OmoTuo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00665",
    "kind": "food",
    "ja": "パームナッツスープ",
    "en": "PalmNutSoupGhanaian",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00666",
    "kind": "food",
    "ja": "ファンテ・ファンテ",
    "en": "FanteFante",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00667",
    "kind": "food",
    "ja": "コントミレ・シチュー",
    "en": "KontomireStew",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00668",
    "kind": "food",
    "ja": "アンペシとアボム",
    "en": "AmpesiAbomu",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00669",
    "kind": "food",
    "ja": "アサナ",
    "en": "AsanaDrink",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00670",
    "kind": "food",
    "ja": "コーセ",
    "en": "Koose",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00197",
    "kind": "animal",
    "ja": "アダックス",
    "en": "Addax",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00671",
    "kind": "food",
    "ja": "アパプランサ",
    "en": "Apapransa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00672",
    "kind": "food",
    "ja": "アブヌアブヌ・スープ",
    "en": "AbunuabunuSoup",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00673",
    "kind": "food",
    "ja": "ガーナ・ライトスープ",
    "en": "GhanaLightSoup",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00674",
    "kind": "food",
    "ja": "ハウサ・ココ",
    "en": "HausaKoko",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00675",
    "kind": "food",
    "ja": "フラ",
    "en": "FulaDrink",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00676",
    "kind": "food",
    "ja": "ブルキナ",
    "en": "BrukinaDrink",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00677",
    "kind": "food",
    "ja": "ビサーブ",
    "en": "BisaabDrink",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00678",
    "kind": "food",
    "ja": "ラムジン",
    "en": "LamuginDrink",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00679",
    "kind": "food",
    "ja": "ピト",
    "en": "PitoDrink",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00680",
    "kind": "food",
    "ja": "ソボロ",
    "en": "SoboloDrink",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00198",
    "kind": "animal",
    "ja": "ミナミプーズー",
    "en": "SouthernPudu",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00681",
    "kind": "food",
    "ja": "スープ・ジュム",
    "en": "SoupJoumou",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00682",
    "kind": "food",
    "ja": "グリヨ",
    "en": "HaitianGriot",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00683",
    "kind": "food",
    "ja": "ディリ・アク・ジョンジョン",
    "en": "DiriAkDjonDjon",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00684",
    "kind": "food",
    "ja": "ピクリズ",
    "en": "Pikliz",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00685",
    "kind": "food",
    "ja": "アカサン",
    "en": "Akasan",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00686",
    "kind": "food",
    "ja": "マイ・ムーレン",
    "en": "MayiMoulen",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00687",
    "kind": "food",
    "ja": "チャカ",
    "en": "Tchaka",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00688",
    "kind": "food",
    "ja": "ラロ",
    "en": "LaloStew",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00689",
    "kind": "food",
    "ja": "パン・パタット",
    "en": "PainPatate",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00690",
    "kind": "food",
    "ja": "ドゥース・マコス",
    "en": "DousMakos",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00199",
    "kind": "animal",
    "ja": "ジャコウウシ",
    "en": "MuskOx",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00691",
    "kind": "food",
    "ja": "クレマス",
    "en": "Kremas",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00692",
    "kind": "food",
    "ja": "タソ",
    "en": "HaitianTassot",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00693",
    "kind": "food",
    "ja": "レギム",
    "en": "HaitianLegim",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00694",
    "kind": "food",
    "ja": "ブイヨン・ハイチアン",
    "en": "HaitianBouyon",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00695",
    "kind": "food",
    "ja": "バナン・ペゼ",
    "en": "BannannPeze",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00696",
    "kind": "food",
    "ja": "パテ・コデ",
    "en": "PateKode",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00697",
    "kind": "food",
    "ja": "カサブ",
    "en": "HaitianKasav",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00698",
    "kind": "food",
    "ja": "ラブイ・バナン",
    "en": "LabouyiBannann",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00699",
    "kind": "food",
    "ja": "ディリ・コレ・アク・プワ",
    "en": "DiriKoleAkPwa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00700",
    "kind": "food",
    "ja": "マリナド",
    "en": "HaitianMarinad",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00200",
    "kind": "animal",
    "ja": "ローランドパカ",
    "en": "LowlandPaca",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00701",
    "kind": "food",
    "ja": "サルテーニャ",
    "en": "BolivianSaltena",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00702",
    "kind": "food",
    "ja": "シルパンチョ",
    "en": "Silpancho",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00703",
    "kind": "food",
    "ja": "ピケ・マチョ",
    "en": "PiqueMacho",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00704",
    "kind": "food",
    "ja": "ソパ・デ・マニ",
    "en": "SopaDeMani",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00705",
    "kind": "food",
    "ja": "ボリビア風アンティクーチョ",
    "en": "BolivianAnticucho",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00706",
    "kind": "food",
    "ja": "チャイロ",
    "en": "Chairo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00707",
    "kind": "food",
    "ja": "マハディート",
    "en": "Majadito",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00708",
    "kind": "food",
    "ja": "クニャペ",
    "en": "Cunape",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00709",
    "kind": "food",
    "ja": "アピ・モラード",
    "en": "ApiMorado",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00710",
    "kind": "food",
    "ja": "ボリビア風ブニュエロ",
    "en": "BolivianBunuelo",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00201",
    "kind": "animal",
    "ja": "ファラノーク",
    "en": "Falanouc",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00711",
    "kind": "food",
    "ja": "タム・マークフン",
    "en": "TamMakHoong",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00712",
    "kind": "food",
    "ja": "カオニャオ",
    "en": "KhaoNiao",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00713",
    "kind": "food",
    "ja": "オー・ラム",
    "en": "OrLam",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00714",
    "kind": "food",
    "ja": "モック・パー",
    "en": "MokPa",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00715",
    "kind": "food",
    "ja": "ナム・カオ",
    "en": "NamKhao",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00716",
    "kind": "food",
    "ja": "カオピヤック・セン",
    "en": "KhaoPiakSen",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00717",
    "kind": "food",
    "ja": "チェオ・ボーン",
    "en": "JeowBong",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00718",
    "kind": "food",
    "ja": "カオノムコック",
    "en": "KhaoNomKok",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00719",
    "kind": "food",
    "ja": "サイ・ゴーク・ラオ",
    "en": "SaiGokLao",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00720",
    "kind": "food",
    "ja": "ゲーン・ノーマイ",
    "en": "GaengNorMai",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "A00202",
    "kind": "animal",
    "ja": "ミズマメジカ",
    "en": "WaterChevrotain",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00721",
    "kind": "food",
    "ja": "タヴェ・コシ",
    "en": "TaveKosi",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00722",
    "kind": "food",
    "ja": "ブレク",
    "en": "Byrek",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00723",
    "kind": "food",
    "ja": "フェルゲセ",
    "en": "Fergese",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00724",
    "kind": "food",
    "ja": "チョフテ",
    "en": "Qofte",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00725",
    "kind": "food",
    "ja": "スペツァ・テ・ムブシュラ",
    "en": "SpecaTeMbushura",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00726",
    "kind": "food",
    "ja": "フリア",
    "en": "Flija",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00727",
    "kind": "food",
    "ja": "ペトゥラ",
    "en": "Petulla",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00728",
    "kind": "food",
    "ja": "バロクメ",
    "en": "Ballokume",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00729",
    "kind": "food",
    "ja": "トリレチェ",
    "en": "Trilece",
-   "status": "listed"
+   "status": "verified"
   },
   {
    "id": "F00730",
    "kind": "food",
    "ja": "ヤニ・メ・ファスレ",
    "en": "JaniMeFasule",
-   "status": "listed"
+   "status": "verified"
   }
  ]
 }

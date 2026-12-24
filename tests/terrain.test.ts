@@ -1,0 +1,47 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import { parseEarth } from '@et/earth/data';
+import { faceToDir, type Vec3 } from '@et/sim/cubesphere';
+import { parseGeo } from '../src/earth/geo-data';
+import { TERRAIN_VERSION, WorldTerrain } from '../src/terrain/terrain';
+import { MAX_LEVEL, SEG, buildGrove, buildNode, groundRadius } from '../src/terrain/node';
+import { comb, cross, flat, unit } from '../src/terrain/vec';
+import { toDir } from '../src/world/geo';
+import SITES from '../data/sites.json';
+const load = (p: string) => { const b = gunzipSync(readFileSync(p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
+const e = parseEarth(load('vendor/earth-terrarium/public/earth/earth-data.bin')), g = parseGeo(load('data/earth/earth-geo.bin'), e);
+const T = new WorldTerrain({ N: e.head.N, seed: e.head.seed, planetRadius: e.head.planetRadius, seaLevel: e.head.seaLevel, height: e.f.height, slope: e.f.slope, rock: g.rock, receiver: g.receiver, discharge: e.f.discharge }), G = T.grid, N = G.N;
+const cl = { tempC: e.f.tempC, precipMm: e.f.precipMm }, ctr = (c: number): Vec3 => [G.center[c * 3], G.center[c * 3 + 1], G.center[c * 3 + 2]];
+
+describe('継ぎ目のない地形', () => {
+  it('どのセルも、中心では科学計算と同じ陸・海', () => {
+    let bad = 0; for (let c = 0; c < G.cellCount; c++) if ((T.sample(ctr(c)).height < 0) !== (e.f.height[c] - e.head.seaLevel < 0)) bad++; expect(bad).toBe(0);
+  });
+  it('セルの境目・6つの面の境目・極で、段差が 1 cm もない', () => {
+    let worst = 0; const near = (a: Vec3, b: Vec3) => { worst = Math.max(worst, Math.abs(T.sample(a).height - T.sample(b).height)); }, q = 0.0005 / T.R;
+    for (let f = 0; f < 6; f++) for (let i = 0; i < N; i += 3) for (let k = 0; k < 4; k++) { const s = -1 + i * 2 / N, t = -1 + (i * 7.31 + k * 13.7) % N * 2 / N; for (const [a, b] of [[s, t], [t, s]]) { const d = faceToDir(f, a, b), u = flat([0.3, 0.5, 0.8], d); near(unit(comb([d, 1], [u, q])), unit(comb([d, 1], [u, -q]))); } }
+    for (const y of [1, -1]) for (let a = 0; a < 6.28; a += 0.1) near([Math.cos(a) * q, y, Math.sin(a) * q], [-Math.cos(a) * q, y, -Math.sin(a) * q]);
+    expect(worst).toBeLessThan(0.01);
+  });
+  it('川は逆流せず、区間のつなぎ目で水面の高さがそろう', () => {
+    let up = 0, n = 0; for (const l of T.segs) for (const s of l ?? []) { n++; if (s.zb > s.za + 1e-9) up++; } expect(n).toBeGreaterThan(3000); expect(up).toBe(0);
+    for (let c = 0; c < G.cellCount; c++) { const r = g.receiver[c]; if (r >= 0 && !Number.isNaN(T.river[c]) && !Number.isNaN(T.river[r])) expect(T.river[r]).toBeLessThan(T.river[c]); }
+  });
+  it('補った分を引くと、科学計算の標高に戻る', () => { for (let c = 0; c < G.cellCount; c += 97) { const d = unit(comb([ctr(c), 1], [[0.3, 0.2, 0.1], 0.004])), s = T.sample(d); expect(s.science + s.added).toBeCloseTo(s.height, 6); expect(s.science).toBeCloseTo(T.science(d), 9); } });
+  it('版1の高さは変わらない（変えるときは版を上げる）', () => { expect(TERRAIN_VERSION).toBe(1); expect(SITES.sites.map(s => Math.round(T.sample(toDir(s)).height * 100) / 100)).toMatchInlineSnapshot(`
+    [
+      23.2,
+      2.5,
+      2178.93,
+    ]
+  `); });
+});
+describe('地面の1枚', () => {
+  const at = (f: number, l: number, x: number, y: number) => buildNode(T, cl, f, l, x, y), P = (n: ReturnType<typeof at>, k: number) => [0, 1, 2].map(i => n.center[i] + n.pos[k * 3 + i]) as Vec3;
+  it('となりの1枚と、ふちの点が 1 mm 以内でそろう', () => { const d = toDir(SITES.sites[0]), q = (l: number) => 2 ** l; void d; for (const [f, x, y] of [[0, 100000, 90000], [3, 40000, 200000]]) { const a = at(f, MAX_LEVEL, x, y), b = at(f, MAX_LEVEL, x + 1, y); expect(x).toBeLessThan(q(MAX_LEVEL)); for (let j = 0; j <= SEG; j++) { const A = P(a, j * 17 + 16), B = P(b, j * 17); expect(Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2])).toBeLessThan(0.001); } } });
+  it('足元の高さは、描いている地面と 1 mm 以内で同じ', () => { const n = at(2, MAX_LEVEL, 131000, 70000); for (const k of [0, 20, 111, 200]) { const p = P(n, k); expect(Math.abs(groundRadius(T, unit(p)).r - Math.hypot(...p))).toBeLessThan(0.001); } });
+  it('GPU に渡す座標は、1枚の中心からの小さな値だけ', () => { const n = at(1, MAX_LEVEL, 50000, 60000); expect(Math.max(...n.pos.map(Math.abs))).toBeLessThan(100); });
+  it('草木は、いつ作っても同じ所にある', () => { expect(buildGrove(T, cl, 0, 16, 30000, 31000).list).toEqual(buildGrove(T, cl, 0, 16, 30000, 31000).list); });
+  it('北極をまっすぐ通っても、向きが急に変わらない', () => { let d = unit([0.00002, 1, 0]), look = flat([-1, 0, 0], d); for (let i = 0; i < 400; i++) { const b = look; d = unit(comb([d, 1], [look, 1e-7])); look = flat(look, d); expect(Math.hypot(...cross(b, look))).toBeLessThan(1e-5); } expect(d[0]).toBeLessThan(0); });
+});

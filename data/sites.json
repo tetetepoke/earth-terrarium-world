@@ -1,0 +1,31 @@
+{
+ "kind": "etw/sites",
+ "version": 1,
+ "terrain": 1,
+ "sites": [
+  {
+   "id": "river",
+   "name": "川のほとり",
+   "lat": -33.513959987,
+   "lon": 38.292885628,
+   "facing": 0,
+   "height": 23
+  },
+  {
+   "id": "coast",
+   "name": "海岸",
+   "lat": 57.026818089,
+   "lon": -37.568619581,
+   "facing": 0,
+   "height": 2
+  },
+  {
+   "id": "mountain",
+   "name": "山の斜面",
+   "lat": -29.959735458,
+   "lon": -7.73800439,
+   "facing": 210,
+   "height": 2179
+  }
+ ]
+}

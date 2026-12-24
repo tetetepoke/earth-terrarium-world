@@ -1,0 +1,67 @@
+// 主人公のまわりで暮らす動物。どの種がいるかは、その場所の気候から（図鑑と同じ決め方）。場所と歩き方は見た目だけ
+import * as THREE from 'three';
+import type { Vec3 } from '@et/sim/cubesphere';
+import { dirToFace, faceToDir } from '@et/sim/cubesphere';
+import type { FaunaSource, GroundAnimal } from '@et/render/ground-fauna';
+import { entryById } from '@et/atlas/entries';
+import type { WorldTerrain } from '../terrain/terrain';
+import { groundRadius } from '../terrain/node';
+import { cross, unit, comb } from '../terrain/vec';
+
+const LEVEL = 19, FAR = 70, MAX = 14;
+interface One { a: GroundAnimal; home: Vec3; e: Vec3; n: Vec3; roam: number; speed: number; phase: number; tall: number; long: number; obj: THREE.Group | null; dead: boolean; at: Vec3; high: number }
+const hash = (x: number, y: number, z: number, k: number) => { const v = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + k * 19.19) * 43758.5453; return v - Math.floor(v); };
+const SHADE = new THREE.CircleGeometry(0.42, 14).rotateX(-Math.PI / 2), SHADE_MAT = new THREE.MeshBasicMaterial({ color: '#0a1230', transparent: true, opacity: 0.25, depthWrite: false });
+
+export class Animals {
+  readonly group = new THREE.Group();
+  private all = new Map<string, One>(); private first: string | null; private tick = 0;
+  constructor(private T: WorldTerrain, private source: FaunaSource) { this.first = source.first(); }
+  get count() { return [...this.all.values()].filter(o => o.obj).length; }
+  update(foot: Vec3, look: Vec3, now: number) {
+    if (this.tick++ % 40 === 0) this.gather(foot, look);
+    const p = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3(), m = new THREE.Matrix4();
+    for (const o of this.all.values()) {
+      if (!o.obj) continue;
+      const a = o.phase + now * o.speed / o.roam, d = unit(comb([o.home, this.T.R], [o.e, Math.cos(a) * o.roam], [o.n, Math.sin(a) * o.roam])), g = groundRadius(this.T, d), s = Math.sign(o.speed);
+      // 海の動物は陸へ、陸の動物は水へ出ない
+      const bad = o.a.sea ? g.water === null || g.water - g.r < o.high * 0.7 : !o.a.fly && g.water !== null, use = bad ? o.home : d, h = bad ? groundRadius(this.T, use) : g;
+      const lift = o.a.fly ? 2.2 + Math.sin(now * 1.7 + o.phase) * 0.4 : 0, r = o.a.sea && h.water !== null ? Math.max(h.r, h.water - o.high * 0.75) : (o.a.fly && h.water !== null ? h.water : h.r) + lift;
+      o.at = comb([use, r]); p.set(o.at[0] - foot[0], o.at[1] - foot[1], o.at[2] - foot[2]); y.set(...use);
+      z.set(...comb([o.e, -Math.sin(a) * s], [o.n, Math.cos(a) * s])); x.crossVectors(y, z).normalize(); z.crossVectors(x, y).normalize();
+      o.obj.position.copy(p); o.obj.quaternion.setFromRotationMatrix(m.makeBasis(x, y, z));
+    }
+  }
+  private gather(foot: Vec3, look: Vec3) {
+    const T = this.T, up = unit(foot), E = unit(cross(look, up)), N = cross(up, E), M = 2 ** LEVEL, step = 9.5, n = Math.ceil(FAR / step), want: { key: string; d: Vec3; q: [number, number, number]; far: number }[] = [], seen = new Set<string>();
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+      const v = comb([foot, 1], [E, i * step], [N, j * step]), p = dirToFace(...v), q: [number, number, number] = [p.f, Math.floor((p.s + 1) / 2 * M), Math.floor((p.t + 1) / 2 * M)], key = q.join('/'); if (seen.has(key)) continue; seen.add(key);
+      if (hash(...q, 1) > 0.3) continue; const d = faceToDir(q[0], -1 + (q[1] + hash(...q, 2)) * 2 / M, -1 + (q[2] + hash(...q, 3)) * 2 / M), far = Math.hypot(d[0] * T.R - up[0] * T.R, d[1] * T.R - up[1] * T.R, d[2] * T.R - up[2] * T.R); if (far > 7) want.push({ key, d, q, far });
+    }
+    want.sort((a, b) => a.far - b.far);
+    // 図鑑で「会いに行く」を選んだ動物は、降りた所の正面で待っている
+    if (this.first) want.unshift({ key: 'first', d: unit(comb([foot, 1], [look, 9], [E, 2])), q: [0, 0, 0], far: 0 });
+    const keep = new Set(want.slice(0, MAX).map(w => w.key));
+    for (const [k, o] of this.all) if (!keep.has(k) && (k !== 'first' || Math.hypot(...comb([o.home, T.R], [up, -T.R])) > FAR)) { o.dead = true; if (o.obj) this.group.remove(o.obj); this.all.delete(k); }
+    for (const w of want.slice(0, MAX)) {
+      if (this.all.has(w.key)) continue;
+      const g = groundRadius(T, w.d), deep = g.water === null ? 0 : g.water - g.r, c = T.riverDir(w.d), list = this.source.at(T.grid.cellAt(...c)).filter(a => a.fly || (a.sea ? deep > 1.5 : deep === 0)).flatMap(a => (entryById(a.id)?.heightM ?? 0) >= 0.5 ? [a, a, a] : [a]); // 離れていても見つけやすい、大きめの動物を多めに出す
+      const a = w.key === 'first' ? this.source.at(T.grid.cellAt(...c)).find(x => x.id === this.first) : list[Math.floor(hash(...w.q, 4) * list.length)]; if (w.key === 'first') this.first = null; if (!a) continue;
+      const e = unit(cross(Math.abs(w.d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], w.d)), h = entryById(a.id)?.heightM ?? 0.5;
+      const o: One = { a, home: w.d, e, n: cross(w.d, e), roam: w.key === 'first' ? 1.5 : a.fly ? 9 : 2.5 + 5 * hash(...w.q, 5), speed: (hash(...w.q, 6) > 0.5 ? 1 : -1) * (a.fly ? 2.4 : 0.35 + 0.35 * hash(...w.q, 7)), phase: hash(...w.q, 8) * 6.28, tall: 0.4, long: 1, obj: null, dead: false, at: comb([w.d, g.r]), high: h };
+      this.all.set(w.key, o);
+      void this.source.model(a.id).then(m => {
+        if (o.dead) return; const y = new THREE.Box3().setFromObject(m).max.y; o.tall = Number.isFinite(y) && y > 0.05 ? y : 0.4;
+        // 図鑑の高さ [m] に合わせる。小さすぎると見つけられないので、いちばん長い所を 0.45 m 以上にする
+        o.long = Math.min(14, Math.max(0.45, h / o.tall)); o.high = o.long * o.tall;
+        const b = new THREE.Group(); b.add(m.clone()); if (!a.sea && !a.fly) { const s = new THREE.Mesh(SHADE, SHADE_MAT); s.position.y = 0.03; b.add(s); } b.scale.setScalar(o.long); o.obj = b; this.group.add(b);
+      }).catch(x => console.warn('動物の模型を読めませんでした', a.id, x));
+    }
+  }
+  /** 画面で押した所にいる動物の図鑑ID。小さな動物は、すぐ近くなら押したことにする */
+  pick(ray: THREE.Ray): string | null {
+    let best: string | null = null, bd = 1; const c = new THREE.Vector3();
+    for (const o of this.all.values()) { if (!o.obj) continue; c.set(...o.home).multiplyScalar(o.high * 0.5).add(o.obj.position); const far = ray.origin.distanceTo(c), d = ray.distanceToPoint(c) / (o.long * 0.45 + far * 0.03); if (d < bd) { bd = d; best = o.a.id; } }
+    return best;
+  }
+}
