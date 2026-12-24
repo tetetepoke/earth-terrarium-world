@@ -54,7 +54,7 @@ describe('新しい地球の記録', () => {
   });
   it('名前は16文字まで。空なら元の名前', () => { expect([...cleanName('あ'.repeat(30), 'x')].length).toBe(16); expect(cleanName(' \n ', '草原')).toBe('草原'); });
   it('控えから戻しても今の記録は消えず、帰る場所は1つのまま', async () => {
-    const a = await open(); await a.add({ lat: 1, lon: 1 }, '古い家'); const text = JSON.stringify(makeBackup(a.places, null));
+    const a = await open(); await a.add({ lat: 1, lon: 1 }, '古い家'); const text = JSON.stringify(makeBackup(a.places, [], null));
     (globalThis as { indexedDB: IDBFactory }).indexedDB = new IDBFactory(); const b = await open(); await b.add({ lat: 2, lon: 2 }, '今の家');
     expect(await b.merge(parseBackup(text).places)).toBe(1); expect(b.places.length).toBe(2); expect(b.home?.name).toBe('今の家'); expect(await b.merge(parseBackup(text).places)).toBe(0);
   });
@@ -68,9 +68,9 @@ describe('今までの冒険のセーブ', () => {
 });
 
 describe('控え', () => {
-  it('往復しても同じ', () => { const b = makeBackup([], oldSave, new Date(0)); expect(parseBackup(JSON.stringify(b))).toEqual(b); });
+  it('往復しても同じ', () => { const b = makeBackup([], [], oldSave, new Date(0)); expect(parseBackup(JSON.stringify(b))).toEqual(b); });
   it('違うファイル・別の地球・こわれた中身は断る', () => {
-    const b = makeBackup([], null);
+    const b = makeBackup([], [], null);
     for (const x of ['x', '{}', JSON.stringify({ ...b, version: 2 }), JSON.stringify({ ...b, world: 'OTHER@1' }), JSON.stringify({ ...b, places: [{ id: 'a' }] }), JSON.stringify({ ...b, oldGame: '{' })]) expect(() => parseBackup(x)).toThrow();
   });
   it('ファイル名に使えない文字が無い', () => { expect(backupName(new Date(2026, 11, 24, 9, 5))).toBe('earth-terrarium-world-20261224-0905.json'); });

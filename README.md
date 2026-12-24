@@ -2,7 +2,7 @@
 
 一つの地球を「地球・冒険・図鑑」の3つの視点から楽しむゲーム。既存の3つの成果を統合する新しいプロジェクトです。
 
-**現在：Phase 1(3つのメニューと画面)を実装済み。** 確認用：https://tetetepoke.github.io/earth-terrarium-world/
+**現在：Phase 2(地球・図鑑・ゲームのデータの接続)の途中。** 確認用：https://tetetepoke.github.io/earth-terrarium-world/
 
 | 読む順 | 文書 | 内容 |
 |---|---|---|

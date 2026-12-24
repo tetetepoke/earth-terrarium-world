@@ -5,6 +5,7 @@ import { $, TABS, sheet, hideSheet, toast, type Tab } from './ui';
 import { EarthScreen } from '../earth/earth';
 import { WorldStore } from '../world/store';
 import { openDetails } from './details';
+import { toGeo } from '../world/geo';
 import type { AtlasScreen } from '../atlas/atlas';
 
 const store = new WorldStore();
@@ -14,14 +15,22 @@ const earth: EarthScreen = new EarthScreen($<HTMLCanvasElement>('#planet'), $('#
   store,
   fauna: async () => { const a = await loadAtlas(); return a && { source: a.app.fauna, names: (c, n) => a.names(c, n), landed: c => a.app.setLanded(c) }; },
   atlasAt: (cell, name) => void open('atlas', { here: { cell, name } }),
-  atlasOf: id => void open('atlas', { id }),
+  atlasOf: id => void met(id),
   details: () => openDetails(earth, store),
   fail: toast
 });
 
+/** 降りた所で動物を押した：発見を記録して、図鑑を開く */
+async function met(id: string) {
+  const v = earth.view!.focusDir(); let first = false;
+  try { first = await store.discover(id, 'seen', toGeo([v.x, v.y, v.z])); } catch (e) { console.error(e); toast('発見を記録できませんでした'); }
+  await open('atlas', { id }); if (first) toast('冒険図鑑に記録しました');
+}
+
 /** 図鑑は、使うときに初めて読み込む */
 function loadAtlas(): Promise<AtlasScreen | null> {
-  return loading ??= import('../atlas/atlas').then(({ AtlasScreen }) => atlas = new AtlasScreen($('#atlas'), earth, {
+  return loading ??= import('../atlas/atlas').then(({ AtlasScreen }) => atlas = new AtlasScreen($('#atlas'), earth, store, {
+    visit: pos => { void open('earth'); earth.visitPos(pos); },
     earth: () => { if (tab !== 'earth') void open('earth'); },
     here: () => { const c = earth.focusCell(); if (c !== null) void open('atlas', { here: { cell: c, name: earth.placeName(c) } }); }
   })).catch(e => { console.error(e); loading = null; return null; });

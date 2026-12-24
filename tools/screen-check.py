@@ -25,10 +25,23 @@ with sync_playwright() as p:
         pg.click('nav [data-t=adventure]'); pg.wait_for_timeout(500); shot('3adventure'); fit('冒険'); ok(f'{name} 村の名前', 'はじまりの村' in pg.inner_text('#adventure'))
         pg.click('#adventure .go'); pg.wait_for_timeout(1600); shot('4home'); pg.click('[data-a=land]'); pg.wait_for_function("__world.earth.landed", timeout=20000); pg.wait_for_timeout(9000); shot('5land'); fit('降りた所')
         ok(f'{name} 動物がいる', pg.evaluate("__world.earth.view.faunaCount") > 0)
+        # 動物を実際に押して、発見として記録されるか
+        for _ in range(60):
+            hit = pg.evaluate('''()=>{const v=__world.earth.view,f=v.fauna;const o=[...f.all.values()].filter(a=>a.obj&&a.obj.parent&&!a.dead).map(a=>{const p=a.obj.getWorldPosition(a.home.clone());p.addScaledVector(v.focusDir(),a.a.size*a.tall*.5);p.project(v.cam.camera);return [(p.x+1)/2*innerWidth,(1-p.y)/2*innerHeight,p.z]}).filter(p=>p[2]<1&&p[0]>20&&p[0]<innerWidth-20&&p[1]>80&&p[1]<innerHeight-190);return o[Math.floor(Math.random()*o.length)]||null}''')
+            if hit: pg.mouse.click(hit[0], hit[1]); pg.wait_for_timeout(700)
+            else: pg.wait_for_timeout(300)
+            if pg.evaluate("__world.tab()") == 'atlas': break
+        ok(f'{name} 動物を押すと発見になる', pg.evaluate("__world.store.found.size") == 1, pg.evaluate("[...__world.store.found.keys()]")); pg.wait_for_timeout(1200); shot('5tap')
         pg.click('nav [data-t=atlas]'); pg.wait_for_selector('.at-card'); pg.wait_for_timeout(5000); shot('6watch'); fit('観察図鑑')
         pg.click('.at-card'); pg.wait_for_timeout(1500); shot('7detail'); fit('くわしい図鑑')
-        pg.click('[data-b=found]'); pg.wait_for_selector('#found .cards button'); pg.wait_for_timeout(4000); shot('8found'); fit('冒険図鑑')
+        pg.click('[data-b=found]'); pg.click('[data-k=animal]'); pg.wait_for_selector('#found .cards button'); pg.wait_for_timeout(4000); shot('8found'); fit('冒険図鑑')
         pg.click('#found .cards button'); pg.wait_for_timeout(1500); shot('9one')
+        pg.click('[data-b=watch]')
+        for k in ('plant', 'mineral', 'craft', 'food'): pg.click(f'[data-k={k}]'); pg.wait_for_timeout(3500 if k == 'mineral' else 1200); shot('8' + k); fit('図鑑 ' + k)
+        pg.click('[data-k=mineral]'); pg.wait_for_selector('[data-id=M00006]'); pg.click('[data-id=M00006]'); pg.wait_for_timeout(500); shot('8ore'); pg.click('[data-where]'); pg.wait_for_timeout(2500); shot('8where'); fit('鉱物の場所'); pg.click('#showing button')
+        for m in ('rock', 'resources', 'water'):
+            pg.evaluate(f"__world.earth.setMode('{m}')"); pg.wait_for_timeout(1200); shot('map-' + m)
+        pg.evaluate("__world.earth.setMode('normal')")
         pg.click('nav [data-t=earth]'); pg.wait_for_timeout(500); pg.evaluate("__world.earth.look()"); pg.wait_for_timeout(1500); pg.click('#details'); pg.wait_for_timeout(400); shot('10details'); fit('くわしく')
         pg.click('#sheet button[data-x]'); pg.go_back(); pg.wait_for_timeout(500); ok(f'{name} 戻るで図鑑', pg.evaluate("__world.tab()") == 'atlas')
         heap = []

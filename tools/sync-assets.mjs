@@ -5,4 +5,5 @@ if (!existsSync(`${from}earth/earth-data.bin`)) { console.error('vendor/earth-te
 rmSync(to, { recursive: true, force: true }); mkdirSync(to);
 cpSync(`${root}static`, to, { recursive: true });
 cpSync(`${from}earth`, `${to}earth`, { recursive: true });
+cpSync(`${root}data/earth`, `${to}earth`, { recursive: true });
 cpSync(`${from}play/atlas`, `${to}play/atlas`, { recursive: true });
