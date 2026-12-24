@@ -16,10 +16,11 @@ import { Ground, type Thing } from '../terrain/ground';
 import { ITEMS, CATEGORIES } from '@et/game/data';
 import type { WorldStore } from '../world/store';
 import { Nature, type Got, type Kind } from './nature';
-import { TOOLS_TO_MAKE, craft, hold, holdable, left, missing, usable } from './craft';
+import { GearRig } from '@et/game/gear';
+import { guard, warmth, wear, wearSlot, TOOLS_TO_MAKE, craft, hold, holdable, left, missing, usable } from './craft';
 import { Atlas } from '@et/game/atlas';
 import { buildMesh } from '@et/game/structures';
-import { Camp, FIRE_RECIPE, MAX_FUEL, SLOTS, WAYS, cookProblem, cookables, cookables1, resultOf, type Fire } from './camp';
+import { HOUSES, dayWarmth, hourAt, sunDir, type House, type HouseKind, Camp, FIRE_RECIPE, MAX_FUEL, SLOTS, WAYS, cookProblem, cookables, cookables1, resultOf, type Fire } from './camp';
 import { comb, cross, dot, flat, unit } from '../terrain/vec';
 import { toDir, toGeo, type GeoPos } from '../world/geo';
 import { $, esc, sheet, hideSheet, toast } from '../shell/ui';
@@ -34,6 +35,7 @@ export const terrainSource = (e: Earth, g: EarthGeo): TerrainSource => ({ N: e.h
 let made: { e: Earth; T: WorldTerrain; src: TerrainSource } | null = null;
 const terrainOf = (e: Earth, g: EarthGeo) => made?.e === e ? made : made = (src => ({ e, src, T: new WorldTerrain(src) }))(terrainSource(e, g));
 
+const NOON_LOW = new THREE.Color('#c4e0f7'), NOON_TOP = new THREE.Color('#3f86d8'), NOON_SKY = new THREE.Color('#cfe6ff'), DUSK = new THREE.Color('#f3a06c');
 const TALL = 1.6, HIGH = 5000, PITCH = 0.42, JUMP = 6.6, FALL = 22; // 高さ約1 m、0.6秒
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 export interface WalkHost { store: WorldStore; fauna(): Promise<FaunaSource | null>; met(id: string): void; leave(): void; moved(p: GeoPos): void }
@@ -50,29 +52,33 @@ export class Walk {
   private models = new Atlas('./play/atlas/'); private modelsReady: Promise<unknown> | null = null; private hand: THREE.Object3D | null = null; private tool: { id: string; obj: THREE.Group } | null = null; private falling: { m: THREE.Mesh; at: Vec3; q: THREE.Quaternion; axis: THREE.Vector3; t: number }[] = []; private heroReady = false;
   readonly camp: Camp; /** 体力 0〜100 */ get hp() { return this.camp.body.hp; } set hp(v: number) { this.camp.body.hp = v; }
   private hearth: Fire | null = null; private hearths = new Map<number, { obj: THREE.Group; at: Vec3 }>(); private glow = new THREE.PointLight('#ff9a3c', 0, 14, 1.6); private told1 = new Set<string>();
+  private asleep = false; private rig: GearRig | null = null; private built = new Map<number, { obj: THREE.Group; at: Vec3 }>(); private stars: THREE.Points; private light = 1;
   private hurtAt = -99; private crouch = false; private foe: (One & { b: Beast }) | null = null; private carcass: (One & { b: Beast }) | null = null; private near2: { item: string; lat: number; lon: number } | null = null; private flying: { obj: THREE.Object3D; from: Vec3; to: Vec3; t: number; dur: number; done: () => void }[] = []; private lying = new Map<string, { obj: THREE.Group; at: Vec3 }>(); private down = false; /** 降りた・目を覚ました時刻。10秒は襲われない */ private wokeAt = 0;
   private keys = new Set<string>(); private stick: { id: number; x: number; y: number; dx: number; dy: number } | null = null; private fingers = new Map<number, { x: number; y: number; sx: number; sy: number }>(); private pad: boolean[] = []; private padRun = false;
   private raf = 0; private last = 0; private frames = 0; private slow = 0; private off: (() => void)[] = []; private started = false; private closed = false; private clock = 0; private saveAt = 0;
   fps = 0;
 
   constructor(private root: HTMLElement, private earth: Earth, g: EarthGeo, readonly spot: Spot, private host: WalkHost) {
-    root.innerHTML = `<canvas aria-label="主人公が見ている景色"></canvas><button class="chip left" data-a="back">地球へ</button><button class="chip" data-a="high">上から見る</button><button class="where" data-a="info"></button><button class="chip bag" data-a="bag">持ち物</button><div class="acts"><button class="act hit" data-a="hit" hidden></button><button class="act" data-a="cut" hidden></button><button class="act" data-a="pick" hidden></button><button class="act" data-a="cook" hidden></button><button class="act" data-a="fire" hidden></button><button class="act" data-a="fill" hidden></button><button class="act" data-a="drink" hidden></button><button class="act" data-a="fell" hidden></button><button class="act" data-a="act" hidden></button></div><button class="jump" data-a="jump">ジャンプ</button><button class="sneak" data-a="sneak" aria-pressed="false">しゃがむ</button><div class="vitals"><div role="img" class="hp"><span>❤️</span><div><i></i></div></div><div role="img" class="food"><span>🍖</span><div><i></i></div></div><div role="img" class="water"><span>💧</span><div><i></i></div></div></div><div class="foe" hidden><b></b><div><i></i></div></div><div class="pain"></div><div class="stick" hidden><i></i></div><p class="tip">左をなぞると歩き、右をなぞると見回せます</p><div class="cover" role="status">降りています…</div>`;
+    root.innerHTML = `<canvas aria-label="主人公が見ている景色"></canvas><button class="chip left" data-a="back">地球へ</button><button class="chip" data-a="high">上から見る</button><button class="where" data-a="info"></button><button class="chip bag" data-a="bag">持ち物</button><div class="acts"><button class="act hit" data-a="hit" hidden></button><button class="act" data-a="cut" hidden></button><button class="act" data-a="pick" hidden></button><button class="act" data-a="cook" hidden></button><button class="act" data-a="fire" hidden></button><button class="act" data-a="fill" hidden></button><button class="act" data-a="drink" hidden></button><button class="act" data-a="sleep" hidden></button><button class="act" data-a="fell" hidden></button><button class="act" data-a="act" hidden></button></div><button class="jump" data-a="jump">ジャンプ</button><button class="sneak" data-a="sneak" aria-pressed="false">しゃがむ</button><div class="vitals"><div role="img" class="hp"><span>❤️</span><div><i></i></div></div><div role="img" class="food"><span>🍖</span><div><i></i></div></div><div role="img" class="water"><span>💧</span><div><i></i></div></div><div role="img" class="tired" hidden><span>😪</span><div><i></i></div></div><p class="temp" hidden></p></div><div class="foe" hidden><b></b><div><i></i></div></div><div class="pain"></div><div class="dream" hidden><b></b><button class="go" data-a="wake">起きる</button></div><div class="stick" hidden><i></i></div><p class="tip">左をなぞると歩き、右をなぞると見回せます</p><div class="cover" role="status">降りています…</div>`;
     const t = terrainOf(earth, g); this.T = t.T;
     this.gl = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('canvas', root), antialias: true, powerPreference: 'high-performance' });
     this.gl.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.ground = new Ground(this.T, t.src, { tempC: earth.f.tempC, precipMm: earth.f.precipMm }, m => { if (!this.started) this.fail(m); });
     this.camp = new Camp(host.store); this.scene.add(this.glow);
-    const N = this.nature = new Nature(this.T, earth, host.store);
+    const N = this.nature = new Nature(this.T, earth, host.store, () => this.camp.now());
     this.ground.dress = (id, grove, center, shape, r) => { const k = N.kindOf(id, grove, center, shape, r); if (!k) return null; if (N.felled(id)) return { can: false, stump: true }; const can = N.ready(id, k) || N.fellable(id, shape); return !can && shape > 6 && shape !== 9 ? null : { can, leaf: k.plant?.colors.leaf, fruit: N.fruiting(id, k) ? k.plant!.colors.fruit : null }; };
     this.dir = ashore(this.T, toDir(spot)); const north = flat(Math.abs(this.dir[1]) < 0.9999 ? [0, 1, 0] : [0, 0, -1], this.dir), east = cross(north, this.dir), a = (spot.facing ?? 0) * Math.PI / 180;
+    this.camp.begin(toGeo(this.dir).lon);
     this.look = unit(comb([north, Math.cos(a)], [east, Math.sin(a)])); this.face = this.look; this.radius = groundRadius(this.T, this.dir).r;
-    this.sun.position.set(...unit(comb([this.dir, 1], [this.look, -0.75], [cross(this.look, this.dir), 0.6]))); // 太陽は、はじめの向きの後ろから
+    // 星：地球のまわりの決まった向き。夜だけ見える
+    const sp = new Float32Array(500 * 3); for (let k = 0; k < 500; k++) { const y = 2 * ((k * 0.618034) % 1) - 1, a = k * 2.39996 + Math.sin(k * 12.9) * 0.7, q = Math.sqrt(1 - y * y); sp[k * 3] = Math.cos(a) * q; sp[k * 3 + 1] = y; sp[k * 3 + 2] = Math.sin(a) * q; }
+    this.stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(sp, 3)), new THREE.PointsMaterial({ color: '#ffffff', size: 2.2, sizeAttenuation: false, transparent: true, depthWrite: false, fog: false })); this.stars.frustumCulled = false; this.stars.renderOrder = -0.5;
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { up: { value: new THREE.Vector3() }, low: { value: new THREE.Color('#c4e0f7') }, top: { value: new THREE.Color('#3f86d8') } }, vertexShader: 'varying vec3 p; void main(){ p=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position*10.,1.); }', fragmentShader: 'uniform vec3 up,low,top; varying vec3 p; void main(){ gl_FragColor=vec4(mix(low,top,smoothstep(0.,.75,dot(normalize(p),up))),1.);\n#include <colorspace_fragment>\n}' }));
     this.dome.frustumCulled = false; this.dome.renderOrder = -1;
     this.shade = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), new THREE.MeshBasicMaterial({ color: '#0a1230', transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -20, polygonOffsetUnits: -200 }));
     this.pin = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.6, 8).rotateX(Math.PI).translate(0, 0.8, 0), new THREE.MeshBasicMaterial({ color: '#ffd34a', depthTest: false, transparent: true, fog: false })); this.pin.renderOrder = 5;
     this.mark = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.22, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#ffd34a' })); this.mark.visible = false;
-    this.scene.fog = this.fog; this.scene.add(this.dome, this.sky, this.sun, this.ground.group, this.hero, this.shade, this.pin, this.mark);
+    this.scene.fog = this.fog; this.scene.add(this.dome, this.stars, this.sky, this.sun, this.ground.group, this.hero, this.shade, this.pin, this.mark);
     this.controls(); void this.loadHero();
     void host.fauna().then(f => { if (f && !this.closed) { this.animals = new Animals(this.T, f); this.scene.add(this.animals.group); } }).catch(e => console.warn('動物を読めませんでした', e));
     this.raf = requestAnimationFrame(this.loop);
@@ -81,7 +87,7 @@ export class Walk {
   private async loadHero() {
     try {
       const g = await new GLTFLoader().loadAsync(new URL('./play/atlas/models/HERO_C_primitive.glb', location.href).href), m = g.scene; if (this.closed) return;
-      const b = new THREE.Box3().setFromObject(m), k = TALL / (b.max.y - b.min.y); m.scale.setScalar(k); m.position.y = -b.min.y * k; m.traverse(o => { o.frustumCulled = false; }); this.hero.add(m); this.hand = m.getObjectByName('RightHand') ?? null; this.showTool();
+      const b = new THREE.Box3().setFromObject(m), k = TALL / (b.max.y - b.min.y); m.scale.setScalar(k); m.position.y = -b.min.y * k; m.traverse(o => { o.frustumCulled = false; }); this.hero.add(m); this.hand = m.getObjectByName('RightHand') ?? null; this.showTool(); m.userData.animations = g.animations; this.rig = new GearRig(this.hero, m); this.dressUp();
       this.mixer = new THREE.AnimationMixer(m); for (const n of ['Idle', 'Walk', 'Run', 'Swim', 'Jump', 'PickUp', 'Swing', 'Sleep']) { const c = g.animations.find(a => a.name === n); if (c) this.acts[n] = this.mixer.clipAction(c); }
       if (this.acts.Jump) { this.acts.Jump.setLoop(THREE.LoopOnce, 1); this.acts.Jump.clampWhenFinished = true; } if (this.acts.PickUp) { this.acts.PickUp.setLoop(THREE.LoopOnce, 1); this.acts.PickUp.clampWhenFinished = true; } this.play('Idle');
     } catch (e) { console.error(e); const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1), new THREE.MeshLambertMaterial({ color: '#ffa93b' })); m.position.y = 0.8; this.hero.add(m); }
@@ -117,7 +123,7 @@ export class Walk {
     btn('back', () => this.host.leave()); btn('info', () => this.info()); btn('bag', () => this.openBag()); btn('high', () => this.setHigh(!this.high));
     $('[data-a=jump]', this.root).addEventListener('pointerdown', e => { e.preventDefault(); this.jump(); });
     $('[data-a=act]', this.root).addEventListener('pointerdown', e => { e.preventDefault(); this.act1(); }); $('[data-a=fell]', this.root).addEventListener('pointerdown', e => { e.preventDefault(); this.act1(true); });
-    for (const [a, f] of [['hit', () => this.attack()], ['cut', () => this.cut()], ['pick', () => this.pick()], ['sneak', () => this.sneak()], ['cook', () => this.openCook()], ['fire', () => void this.tend()], ['fill', () => void this.water(true)], ['drink', () => void this.water(false)]] as [string, () => void][]) $(`[data-a=${a}]`, this.root).addEventListener('pointerdown', e => { e.preventDefault(); f(); });
+    for (const [a, f] of [['hit', () => this.attack()], ['cut', () => this.cut()], ['pick', () => this.pick()], ['sneak', () => this.sneak()], ['cook', () => this.openCook()], ['fire', () => void this.tend()], ['fill', () => void this.water(true)], ['drink', () => void this.water(false)], ['sleep', () => this.sleep()], ['wake', () => this.wake('')]] as [string, () => void][]) $(`[data-a=${a}]`, this.root).addEventListener('pointerdown', e => { e.preventDefault(); f(); });
   }
   private tap(x: number, y: number) {
     if (!this.animals || this.high) return; const c = this.gl.domElement, r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(x / c.clientWidth * 2 - 1, 1 - y / c.clientHeight * 2), this.cam); const id = this.animals.pick(r.ray); if (id) this.host.met(id);
@@ -126,11 +132,11 @@ export class Walk {
   sneak(on = !this.crouch) { this.crouch = on && !this.swim; const b = $('[data-a=sneak]', this.root); b.setAttribute('aria-pressed', String(this.crouch)); b.textContent = this.crouch ? '立つ' : 'しゃがむ'; }
   /** いちばん手前のボタン：解体 → 拾う → 採る */
   private main() { if (this.carcass) this.cut(); else if (this.near2) this.pick(); else if (this.target?.pick) this.act1(); else if (this.hearth) { if (this.hearth.lit) this.openCook(); else void this.tend(); } else if (this.shore() !== null) void this.water(false); }
-  private free() { return this.started && !this.down && this.busy <= 0 && !this.swim && !this.high && $('#sheet').hidden; }
+  private free() { return this.started && !this.down && this.busy <= 0 && !this.asleep && !this.swim && !this.high && $('#sheet').hidden; }
   private gapTo(o: One & { b: Beast }) { return Math.max(0, Math.hypot(...comb([o.b.d, 1], [this.dir, -1])) * this.T.R - o.b.body); }
   /** ねらう相手・獲物・落ちている槍を探す */
   private aim1() {
-    const l = (this.animals?.beasts ?? []) as (One & { b: Beast })[], alive = l.filter(o => o.b.mood !== 'dead'), ok = !this.high && !this.swim && !this.down;
+    const l = (this.animals?.beasts ?? []) as (One & { b: Beast })[], alive = l.filter(o => o.b.mood !== 'dead'), ok = !this.high && !this.swim && !this.down && !this.asleep;
     if (!ok || (this.foe && (!alive.includes(this.foe) || this.gapTo(this.foe) > LOCK_KEEP))) this.foe = null;
     const score = (o: One & { b: Beast }) => { const to = comb([o.b.d, 1], [this.dir, -1]); return this.gapTo(o) * (o.b.mood === 'charge' ? 0.3 : 1) * (1.6 - 0.6 * dot(unit(flat(to, this.dir)), this.look)); };
     if (ok) { const best = alive.filter(o => this.gapTo(o) < LOCK).sort((a, b) => score(a) - score(b))[0]; if (best && (!this.foe || score(best) < score(this.foe) * 0.7)) this.foe = best; }
@@ -138,9 +144,52 @@ export class Walk {
     const here = comb([this.dir, this.T.R]); this.near2 = ok ? this.host.store.thrown.find(t => Math.hypot(...comb([toDir(t), this.T.R], [here, -1])) < 2.6) ?? null : null;
     const put = (a: string, s: string | null) => { const b = $(`[data-a=${a}]`, this.root); b.hidden = !s; if (s && b.textContent !== s) b.textContent = s; }, blow = this.foe && this.busy <= 0 ? blowFor(this.host.store.held, this.gapTo(this.foe)) : null, blade = ['flake', 'stone_axe', 'spear'].some(i => (this.host.store.bag[i] ?? 0) > 0);
     const hs = ok ? this.camp.fires.map(f => ({ f, d: Math.hypot(...comb([toDir(f), 1], [this.dir, -1])) * this.T.R })).filter(x => x.d < 3).sort((a, b) => a.d - b.d)[0]?.f ?? null : null; this.hearth = hs; const idle = this.busy <= 0, shore = ok && idle && this.shore() !== null, bag = this.host.store.bag;
+    const bedded = ok && idle && (this.near3('bed', 1.6) ? '🛏️ 眠る' : this.near3('shelter', 1.8) ? '💤 小屋で眠る' : this.camp.body.fatigue > 70 && !this.foe ? '💤 地面で眠る' : null); put('sleep', bedded || null);
     put('cook', hs?.lit && idle ? '🍖 料理する' : null); put('fire', !hs || !idle ? null : !hs.lit ? '🔥 火をおこす' : bag.dry_branch > 0 && hs.fuel < MAX_FUEL ? `🪵 くべる（あと${hs.fuel < 60 ? `${Math.ceil(hs.fuel)}秒` : `${Math.round(hs.fuel / 60)}分`}）` : null);
     put('drink', shore && this.camp.body.water < 2.8 ? '💧 水を飲む' : null); put('fill', shore && bag.bark_container > 0 ? '🥣 入れ物に水をくむ' : null);
     put('hit', blow?.label ?? null); put('cut', this.carcass && this.busy <= 0 ? blade ? `🔪 ${this.carcass.b.sp.name}を解体する` : '🔪 解体には石の刃がいります' : null); put('pick', this.near2 && this.busy <= 0 ? `${ITEMS[this.near2.item].icon} ${ITEMS[this.near2.item].name}を拾う` : null);
+  }
+  // ---------- 服・寝床・小屋・昼と夜 ----------
+  private dressUp() { this.rig?.sync(this.host.store.gear as Parameters<GearRig['sync']>[0]); }
+  private hour() { return hourAt(this.camp.clock.min, toGeo(this.dir).lon); }
+  /** 太陽の高さ −1〜1 */
+  private sunUp() { return dot(sunDir(this.camp.clock.min) as Vec3, this.dir); }
+  private near3(kind: HouseKind, r: number): House | null { return this.camp.houses.find(p => p.kind === kind && Math.hypot(...comb([toDir(p), 1], [this.dir, -1])) * this.T.R < r) ?? null; }
+  private around() { const heat = Math.max(0, ...this.camp.fires.filter(f => f.lit).map(f => 1 - Math.hypot(...comb([toDir(f), 1], [this.dir, -1])) * this.T.R / 6)); return { airC: this.env().tempC, fireHeat: heat, bed: !!this.near3('bed', 1.6), shelter: !!this.near3('shelter', 1.8), clothing: warmth(this.host.store.gear) }; }
+  private build(kind: HouseKind) {
+    const h = HOUSES[kind], R = this.T.R, far = Math.max(h.w, h.d) / 2 + (kind === 'bed' ? 0.7 : 1), at = unit(comb([this.dir, 1], [this.face, far / R])), g = groundRadius(this.T, at), side = cross(this.face, this.dir), rim = [0, 1, 2, 3, 4, 5, 6, 7].map(k => { const a = k * Math.PI / 4, q = groundRadius(this.T, unit(comb([at, 1], [this.face, Math.cos(a) * h.d / 2 / R], [side, Math.sin(a) * h.w / 2 / R]))); return { r: q.r, wet: q.water !== null }; });
+    const hs = rim.map(x => x.r), size = Math.max(h.w, h.d) / 2, hit = (l: { lat: number; lon: number }[], r: number) => l.some(o => Math.hypot(...comb([toDir(o), 1], [at, -1])) * R < r), crash = kind === 'bed' ? hit(this.camp.fires, 1.8) || hit(this.camp.houses.filter(p => p.kind === 'bed'), 1.6) : hit(this.camp.houses.filter(p => p.kind === 'shelter'), 3.4) || hit(this.camp.fires, 2.4);
+    if (this.swim || g.water !== null || rim.some(x => x.wet)) return toast('水の上には建てられません'); if (Math.max(...hs) - Math.min(...hs) > h.maxRise + 0.3) return toast('坂が急です。もう少し平らな所で建ててください'); if (this.ground.crowded(comb([at, g.r]), size)) return toast('木や岩が近すぎます。開けた所で建ててください'); if (crash) return toast('ほかの物に近すぎます');
+    const north = flat(Math.abs(at[1]) < 0.9999 ? [0, 1, 0] : [0, 0, -1], at), back = flat(comb([this.face, -1]), at), rot = Math.atan2(dot(back, cross(north, at)), dot(back, north)) * 180 / Math.PI, geo = toGeo(at);
+    hideSheet(); this.pose('PickUp', 1.4); void this.camp.raise(kind, geo, rot).then(async ok => { if (this.closed) return; if (!ok) return toast('材料が足りません'); if (kind === 'shelter' && !this.host.store.home) { await this.host.store.add(geo, 'わが家'); toast('小屋を建てました。ここが「帰る場所」になります'); } else toast(`${h.name}を作りました。${kind === 'bed' ? '上に乗ると眠れます' : '中に入ると暖かく、眠れます'}`); }).catch(this.oops);
+  }
+  private sleepWhy(): string | null { return this.camp.body.fatigue < 15 && this.sunUp() > -0.05 ? 'まだ眠くありません。疲れるか、夜になると眠れます' : null; }
+  private sleep() {
+    if (!this.free()) return; const w = this.sleepWhy(); if (w) return toast(w); const bed = this.near3('bed', 1.6); if (bed) { this.dir = toDir(bed); const n = flat(Math.abs(this.dir[1]) < 0.9999 ? [0, 1, 0] : [0, 0, -1], this.dir), a = bed.rot * Math.PI / 180; this.face = unit(comb([n, Math.cos(a)], [cross(n, this.dir), Math.sin(a)])); this.look = flat(this.look, this.dir); }
+    this.sneak(false); this.asleep = true; this.stick = null; $('.stick', this.root).hidden = true; const c = this.acts.Sleep; if (c) { c.setLoop(THREE.LoopOnce, 1); c.clampWhenFinished = true; this.play('Sleep'); } this.root.classList.add('sleeping'); $('.dream', this.root).hidden = false;
+  }
+  wake(why: string) { if (!this.asleep) return; this.asleep = false; this.root.classList.remove('sleeping'); $('.dream', this.root).hidden = true; this.act = ''; this.play('Idle'); this.ground.redress(); this.hurtAt = Math.min(this.hurtAt, this.clock); if (why) toast(why); void this.camp.save().catch(this.oops); }
+  /** 眠っている間：時間が30倍で進む */
+  private dream() {
+    const b = this.camp.body, t = `眠っています　${this.time()}`, e = $('.dream b', this.root); if (e.textContent !== t) e.textContent = t;
+    if (b.fatigue <= 2 && this.sunUp() > -0.05) this.wake('よく眠れました'); else if (b.temp < 35.2) this.wake('寒くて目が覚めました。火や服で暖まりましょう'); else if (b.water < 0.2 || b.kcal < 50) this.wake('のどのかわきと空腹で、目が覚めました');
+  }
+  private time() { const h = this.hour(); return `${Math.floor(h)}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}`; }
+  /** 寝床と小屋を地面に出す。中に入ったら、屋根をすかす */
+  private town(rel: (v: Vec3) => THREE.Vector3) {
+    for (const [id, h] of this.built) if (!this.camp.houses.some(p => p.id === id)) { this.scene.remove(h.obj); this.built.delete(id); }
+    for (const p of this.camp.houses) {
+      let h = this.built.get(p.id); if (!h) { const d = toDir(p) as Vec3, n = flat(Math.abs(d[1]) < 0.9999 ? [0, 1, 0] : [0, 0, -1], d), a = p.rot * Math.PI / 180, z = unit(comb([n, Math.cos(a)], [cross(n, d), Math.sin(a)])), obj = buildMesh(p.kind); if (p.kind === 'shelter') for (const c of obj.children.slice(1, 10)) c.rotation.set(-c.rotation.x, 0, -c.rotation.z); // 元の形は枝が外へ開いているので、屋根に沿わせる
+      obj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...cross(d, z)), new THREE.Vector3(...d), new THREE.Vector3(...z))); this.built.set(p.id, h = { obj, at: comb([d, groundRadius(this.T, d).r]) }); this.scene.add(obj); }
+      const q = rel(h.at), far = q.length(); h.obj.position.copy(q); h.obj.visible = far < 900 && this.dist < 900; if (p.kind === 'shelter') { const m = (h.obj.children[0] as THREE.Mesh).material as THREE.MeshLambertMaterial, o = far < 2.6 ? 0.22 : 1; if (m.opacity !== o) { m.transparent = o < 1; m.opacity = o; m.depthWrite = o === 1; m.needsUpdate = true; } }
+    }
+  }
+  /** 太陽の向きで、空と光の色を変える。夜は月明かりで、まわりが見える明るさにする */
+  private daylight(up: Vec3) {
+    const sd = sunDir(this.camp.clock.min) as Vec3, s = dot(sd, up), day = clamp(s * 3 + 0.3, 0, 1), dusk = Math.max(0, 1 - Math.abs(s - 0.03) / 0.22), u = (this.dome.material as THREE.ShaderMaterial).uniforms, low = u.low.value as THREE.Color, top = u.top.value as THREE.Color; this.light = day;
+    low.set('#1c2a52').lerp(NOON_LOW, day).lerp(DUSK, dusk * 0.6); top.set('#080f2c').lerp(NOON_TOP, day); this.fog.color.copy(low);
+    const moon = s < -0.05; this.sun.position.set(...(moon ? unit(comb([sd, -1], [up, 0.5])) : unit(comb([sd, 1], [up, 0.12])))); this.sun.color.set(moon ? '#a9c0ff' : '#fff1d6').lerp(DUSK, moon ? 0 : dusk * 0.5); this.sun.intensity = moon ? 0.95 : 0.5 + 1.8 * day; this.sky.intensity = 1.15 + 0.55 * day; this.sky.color.set('#8fa6e8').lerp(NOON_SKY, day);
+    const m = this.stars.material as THREE.PointsMaterial; m.opacity = clamp(1 - day * 2.2, 0, 1); this.stars.visible = m.opacity > 0.02;
   }
   // ---------- 焚き火・料理・食べる ----------
   /** 川の水に手が届くか */
@@ -167,6 +216,7 @@ export class Walk {
     if (!this.free() || this.shore() === null) return; this.pose('Eat', 1);
     try { if (fill) { if (await this.camp.fill()) toast('入れ物に水をくみました'); } else toast(await this.camp.drink() === 'sick' ? '水を飲んで、おなかをこわしました' : '水を飲みました'); } catch (e) { this.oops(e); }
   }
+  private wearText(id: string) { const w = ITEMS[id].wear!; return [w.insulation ? `暖かさ+${Math.round(w.insulation * 100)}` : '', w.defense ? `けがを${w.defense * 6}%へらす` : ''].filter(Boolean).join('・'); }
   private foodText(id: string) { const f = this.camp.foodOf(id); return f ? `${f.kcal ? `${Math.round(f.kcal)} kcal` : ''}${f.kcal >= 50 ? `・体力+${Math.round(f.kcal * 0.06)}` : ''}${f.water >= 0.05 ? `${f.kcal ? '・' : ''}水分+${f.water.toFixed(1)} L` : ''}${f.rawRisk ? '<br>生のままだと、おなかをこわすことがあります' : ''}` : ''; }
   private mix: string[] = []; private way = 0;
   /** 料理：作れる物から選ぶか、自由に組み合わせる */
@@ -225,24 +275,27 @@ export class Walk {
   /** 動物を動かし、起きたことを受け止める */
   private fight(dt: number, running: boolean, moving: boolean) {
     const byFire = this.camp.fires.some(f => f.lit && Math.hypot(...comb([toDir(f), 1], [this.dir, -1])) * this.T.R < 5.4); // 燃えている火のそばには、動物が近づかない
-    for (const { o, e } of this.animals?.live(dt, this.clock, { dir: this.dir, crouch: this.crouch, running, safe: byFire || this.down || this.swim || this.high || this.clock - this.wokeAt < 10, air: this.air }) ?? []) {
+    for (const { o, e } of this.animals?.live(dt, this.clock, { dir: this.dir, crouch: this.crouch, running, night: this.sunUp() < -0.05, safe: byFire || !!this.near3('shelter', 1.8) || this.down || this.swim || this.high || this.clock - this.wokeAt < 10, air: this.air }) ?? []) {
       const n = o.b!.sp.name; if (e.type === 'warn') toast(`${n}が怒っています。離れないと襲ってきます`); else if (e.type === 'stalk') toast(`${n}が、こちらをねらっています`); else if (e.type === 'attack') this.hurt(e.damage, n);
     }
     if (!this.down) {
-      for (const _ of this.camp.tick(dt, this.swim || running ? 'run' : this.crouch ? 'crouch' : moving ? 'walk' : this.busy > 0 ? 'work' : 'rest', this.env().tempC, this.clock - this.hurtAt > 8)) toast('焚き火が燃えつきました。枯れ草があれば、またおこせます');
+      for (const _ of this.camp.tick(dt, this.asleep ? 'sleep' : this.swim || running ? 'run' : this.crouch ? 'crouch' : moving ? 'walk' : this.busy > 0 ? 'work' : 'rest', this.around(), this.clock - this.hurtAt > 8)) toast('焚き火が燃えつきました。枯れ草があれば、またおこせます');
       const b = this.camp.body, once = (k: string, on: boolean, m: string) => { if (!on) this.told1.delete(k); else if (!this.told1.has(k)) { this.told1.add(k); toast(m); } };
-      once('kcal', b.kcal < 500, 'おなかがすいてきました。何か食べましょう'); once('water', b.water < 0.7, 'のどがかわきました。川の水や果物で水分をとりましょう'); if (b.hp <= 0) this.faint(b.water <= 0 ? '水が足りず、倒れました。' : b.kcal <= 0 ? 'おなかがすいて、倒れました。' : 'おなかをこわして、倒れました。');
+      once('cold', b.temp < 35.7, '体が冷えてきました。火のそばか、服や小屋で暖まりましょう'); once('hot', b.temp > 38.8, '体が熱くなっています。水を飲んで休みましょう'); once('tired', b.fatigue > 75, '疲れてきました。眠ると元気になります');
+      if (this.asleep) this.dream();
+      once('kcal', b.kcal < 500, 'おなかがすいてきました。何か食べましょう'); once('water', b.water < 0.7, 'のどがかわきました。川の水や果物で水分をとりましょう'); if (b.hp <= 0) this.faint(b.water <= 0 ? '水が足りず、倒れました。' : b.kcal <= 0 ? 'おなかがすいて、倒れました。' : b.temp < 35 ? '体が冷えきって、倒れました。' : b.temp > 39.5 ? '暑さで倒れました。' : b.fatigue >= 100 ? '疲れきって、倒れました。' : 'おなかをこわして、倒れました。');
     }
     this.vitals();
   }
   private vitals() {
-    const b = this.camp.body; for (const [c, name, v] of [['hp', '体力', b.hp / 100], ['food', 'おなか', b.kcal / 2500], ['water', '水分', b.water / 3]] as [string, string, number][]) { const e = $(`.vitals .${c}`, this.root), i = $('i', e), w = `${Math.ceil(v * 100)}%`; if (i.style.width !== w) { i.style.width = w; e.setAttribute('aria-label', `${name} ${w}`); e.classList.toggle('low', v < (c === 'hp' ? 0.35 : 0.22)); } } $('.vitals', this.root).classList.toggle('sick', b.sick > 0);
+    const b = this.camp.body; for (const [c, name, v] of [['hp', '体力', b.hp / 100], ['food', 'おなか', b.kcal / 2500], ['water', '水分', b.water / 3], ['tired', '疲れ', b.fatigue / 100]] as [string, string, number][]) { const e = $(`.vitals .${c}`, this.root), i = $('i', e), w = `${Math.ceil(v * 100)}%`; if (i.style.width !== w) { i.style.width = w; e.setAttribute('aria-label', `${name} ${w}`); e.classList.toggle('low', c === 'tired' ? v > 0.85 : v < (c === 'hp' ? 0.35 : 0.22)); } if (c === 'tired') e.hidden = v < 0.5; } $('.vitals', this.root).classList.toggle('sick', b.sick > 0); const tp = $('.temp', this.root), cold = b.temp < 36, hot = b.temp > 38.3; tp.hidden = !cold && !hot; const tt = `${cold ? '🥶' : '🥵'} ${b.temp.toFixed(1)}℃`; if (tp.textContent !== tt) tp.textContent = tt;
   }
   hurt(n: number, by: string) {
+    n *= 1 - guard(this.host.store.gear); if (this.asleep) this.wake(`${by}に襲われて、目が覚めました`);
     this.hp = Math.max(0, this.hp - n); this.hurtAt = this.clock; const p = $('.pain', this.root); p.classList.remove('on'); void p.offsetWidth; p.classList.add('on'); this.vitals(); if (this.hp <= 0) this.faint(`${by}にやられました。`);
   }
   private faint(why: string) {
-    if (this.down) return; this.down = true; this.sneak(false); this.stick = null; $('.stick', this.root).hidden = true; if (this.acts.Sleep) { this.acts.Sleep.setLoop(THREE.LoopOnce, 1); this.acts.Sleep.clampWhenFinished = true; this.play('Sleep'); }
+    if (this.down) return; this.wake(''); this.down = true; this.sneak(false); this.stick = null; $('.stick', this.root).hidden = true; if (this.acts.Sleep) { this.acts.Sleep.setLoop(THREE.LoopOnce, 1); this.acts.Sleep.clampWhenFinished = true; this.play('Sleep'); }
     const home = this.host.store.home; window.setTimeout(() => { if (this.closed) return; const c = $('.cover', this.root); c.hidden = false; c.classList.add('fainted'); c.innerHTML = `<div><h2>気を失いました</h2><p>${esc(why)}持ち物はそのままです。</p><button class="go">${home ? `${esc(home.name)}で目を覚ます` : 'はじめの場所で目を覚ます'}</button></div>`; $('button', c).onclick = () => this.revive(home ? home.pos : this.spot); }, 1300);
   }
   private revive(p: GeoPos) {
@@ -255,7 +308,7 @@ export class Walk {
   }
   /** 近くの木・草・石から採る。fell：木を切り倒す */
   private act1(fell = false) {
-    const g = this.target; if (!g || !this.started || this.down || this.busy > 0 || this.jumping || this.swim || this.high || !$('#sheet').hidden || (fell ? !g.fell : !g.pick)) return;
+    const g = this.target; if (!g || !this.started || this.down || this.asleep || this.busy > 0 || this.jumping || this.swim || this.high || !$('#sheet').hidden || (fell ? !g.fell : !g.pick)) return;
     const at = this.ground.where(g.t), to = comb([at, 1], [this.dir, -this.radius]); if (Math.hypot(...to) > 0.2) this.face = flat(to, this.dir);
     const swing = fell || (g.t.shape < 4 && this.host.store.held === 'stone_axe'), n = fell ? 2 : 1, name = swing ? 'Swing' : 'PickUp', c = this.acts[name]; this.busy = 0.8 * n;
     if (c) { c.setLoop(n > 1 ? THREE.LoopRepeat : THREE.LoopOnce, n); this.act = ''; this.play(name, c.getClip().duration / 0.8); }
@@ -282,7 +335,7 @@ export class Walk {
   }
   /** 手の届く物を探して、ボタンに出す */
   private look1() {
-    const a = $('[data-a=act]', this.root), f = $('[data-a=fell]', this.root), N = this.nature, t = this.busy > 0 || this.jumping || this.swim || this.high ? null : this.ground.reach(comb([this.dir, this.radius])), k = t && N.kindOf(t.id, t.grove, t.center, t.shape, t.r);
+    const a = $('[data-a=act]', this.root), f = $('[data-a=fell]', this.root), N = this.nature, t = this.asleep || this.busy > 0 || this.jumping || this.swim || this.high ? null : this.ground.reach(comb([this.dir, this.radius])), k = t && N.kindOf(t.id, t.grove, t.center, t.shape, t.r);
     this.target = t && k ? { t, k, pick: N.ready(t.id, k), fell: N.fellable(t.id, t.shape) } : null; const g = this.target, put = (b: HTMLElement, s: string) => { if (b.textContent !== s) b.textContent = s; };
     a.hidden = !g?.pick; f.hidden = !g?.fell; if (g) { put(a, g.fell ? '🪓 枝を切る' : `${g.k.icon} ${g.k.label}`); put(f, `🪵 切り倒す（丸太${N.logs(g.t.shape, g.t.size)}本）`); }
   }
@@ -290,19 +343,22 @@ export class Walk {
   openBag(tab: 'have' | 'make' = 'have') {
     const st = this.host.store, bag = st.bag, l = Object.entries(bag).filter(([i, n]) => n > 0 && ITEMS[i]), kg = l.reduce((a, [i, n]) => a + ITEMS[i].massKg * n, 0), can = TOOLS_TO_MAKE.filter(r => !missing(bag, r).length).length;
     const row = (i: string, sub: string, end: string) => `<li><span>${ITEMS[i].icon}</span><div><b>${esc(ITEMS[i].name)}</b><small>${sub}</small></div>${end}</li>`;
-    const have = () => l.length ? [...CATEGORIES].sort((a, b) => +(b.id === 'dish' || b.id === 'food') - +(a.id === 'dish' || a.id === 'food')).map(c => { const x = l.filter(([i]) => ITEMS[i].category === c.id); return x.length ? `<h3>${c.name}</h3><ul class="items">${x.map(([i, n]) => { const w = left(st.wear, i); return row(i, `${this.camp.foodOf(i) ? this.foodText(i) : esc(ITEMS[i].note)}${w === null ? '' : `<br>あと${Math.max(1, Math.round(w * 100))}%使えます`}`, `<b>×${n}</b>${this.camp.foodOf(i) ? `<button class="go" data-eat="${i}">${i === 'water_bark' ? '飲む' : '食べる'}</button>` : ''}${holdable(i) ? `<button data-hold="${i}" aria-pressed="${st.held === i}">${st.held === i ? 'しまう' : '持つ'}</button>` : ''}`); }).join('')}</ul>` : ''; }).join('') + `<p class="fine">全部で ${kg.toFixed(1)} kg</p>` : '<p>まだ何も持っていません。木・草・石に近づくと、採るボタンが出ます。</p>';
+    const have = () => l.length ? [...CATEGORIES].sort((a, b) => +(b.id === 'dish' || b.id === 'food') - +(a.id === 'dish' || a.id === 'food')).map(c => { const x = l.filter(([i]) => ITEMS[i].category === c.id); return x.length ? `<h3>${c.name}</h3><ul class="items">${x.map(([i, n]) => { const w = left(st.wear, i); return row(i, `${this.camp.foodOf(i) ? this.foodText(i) : wearSlot(i) ? this.wearText(i) : esc(ITEMS[i].note)}${w === null ? '' : `<br>あと${Math.max(1, Math.round(w * 100))}%使えます`}`, `<b>×${n}</b>${this.camp.foodOf(i) ? `<button class="go" data-eat="${i}">${i === 'water_bark' ? '飲む' : '食べる'}</button>` : ''}${wearSlot(i) ? `<button data-wear="${i}" aria-pressed="${st.gear[wearSlot(i)!] === i}">${st.gear[wearSlot(i)!] === i ? '脱ぐ' : '着る'}</button>` : ''}${holdable(i) ? `<button data-hold="${i}" aria-pressed="${st.held === i}">${st.held === i ? 'しまう' : '持つ'}</button>` : ''}`); }).join('')}</ul>` : ''; }).join('') + `<p class="fine">全部で ${kg.toFixed(1)} kg</p>` : '<p>まだ何も持っていません。木・草・石に近づくと、採るボタンが出ます。</p>';
     const need = (i: string, n: number, tool = false) => `<i class="${(bag[i] ?? 0) >= n ? 'ok' : 'lack'}">${ITEMS[i].name}${tool ? '（道具）' : ` ${Math.min(bag[i] ?? 0, n)}/${n}`}</i>`;
-    const fireLack = missing(bag, FIRE_RECIPE).length > 0, fireRow = `<li><span>🔥</span><div><b>焚き火</b><small>${Object.entries(FIRE_RECIPE.need).map(([i, n]) => need(i, n!)).join('')}<br>火をつけるには、火きり棒もいります</small></div><button class="go" data-fire ${fireLack ? 'disabled' : ''}>置く</button></li>`;
-    const make = () => `<ul class="items">${fireRow}${[...TOOLS_TO_MAKE].sort((a, b) => +!!missing(bag, a).length - +!!missing(bag, b).length || +usable(b.out) - +usable(a.out)).map(r => row(r.out, `${Object.entries(r.need).map(([i, n]) => need(i, n!)).join('')}${(r.tools ?? []).map(i => need(i, 1, true)).join('')}${usable(r.out) ? '' : '<br>使い道は、これからつなぎます'}`, `<button class="go" data-make="${r.id}" ${missing(bag, r).length ? 'disabled' : ''}>作る${r.n > 1 ? `（${r.n}）` : ''}</button>`)).join('')}</ul>`;
+    const fireLack = missing(bag, FIRE_RECIPE).length > 0, fireRow = `<li><span>🔥</span><div><b>焚き火</b><small>${Object.entries(FIRE_RECIPE.need).map(([i, n]) => need(i, n!)).join('')}<br>火をつけるには、火きり棒もいります</small></div><button class="go" data-fire ${fireLack ? 'disabled' : ''}>置く</button></li>${(['bed', 'shelter'] as const).map(k => { const h = HOUSES[k], q = h.recipe; return `<li><span>${h.icon}</span><div><b>${h.name}</b><small>${Object.entries(q.need).map(([i, n]) => need(i, n!)).join('')}${(q.tools ?? []).map(i => need(i, 1, true)).join('')}<br>${k === 'bed' ? '眠ると、疲れが早く取れます' : '中は暖かく、動物に襲われません'}</small></div><button class="go" data-house="${k}" ${missing(bag, q).length ? 'disabled' : ''}>建てる</button></li>`; }).join('')}${[this.near3('bed', 2.5), this.near3('shelter', 3.2)].filter(x => !!x).map(x => `<li><span>🧹</span><div><b>そばの${HOUSES[x!.kind].name}を片づける</b><small>材料の半分が戻ります</small></div><button data-down="${x!.id}">片づける</button></li>`).join('')}`;
+    const make = () => `<ul class="items">${fireRow}${[...TOOLS_TO_MAKE].sort((a, b) => +!!missing(bag, a).length - +!!missing(bag, b).length || +usable(b.out) - +usable(a.out)).map(r => row(r.out, `${Object.entries(r.need).map(([i, n]) => need(i, n!)).join('')}${(r.tools ?? []).map(i => need(i, 1, true)).join('')}${wearSlot(r.out) ? `<br>${this.wearText(r.out)}` : ''}${usable(r.out) ? '' : '<br>使い道は、これからつなぎます'}`, `<button class="go" data-make="${r.id}" ${missing(bag, r).length ? 'disabled' : ''}>作る${r.n > 1 ? `（${r.n}）` : ''}</button>`)).join('')}</ul>`;
     const box = sheet('持ち物', `<div class="two" role="tablist"><button role="tab" data-tab="have" aria-selected="${tab === 'have'}">持っている物</button><button role="tab" data-tab="make" aria-selected="${tab === 'make'}">作る${can ? `（${can}）` : ''}</button></div>${tab === 'have' ? have() : make()}`);
-    const again = (t = tab) => { const y = box.scrollTop; this.openBag(t); if (t === tab) $('#sheet .body').scrollTop = y; }, act = (f: () => Promise<unknown>) => async () => { try { await f(); } catch (e) { console.error(e); toast('保存できませんでした。空き容量を確かめてください'); } if (this.closed) return; this.showTool(); this.ground.redress(); if (!$('#sheet').hidden) again(); };
+    const again = (t = tab) => { const y = box.scrollTop; this.openBag(t); if (t === tab) $('#sheet .body').scrollTop = y; }, act = (f: () => Promise<unknown>) => async () => { try { await f(); } catch (e) { console.error(e); toast('保存できませんでした。空き容量を確かめてください'); } if (this.closed) return; this.showTool(); this.dressUp(); this.ground.redress(); if (!$('#sheet').hidden) again(); };
     box.querySelectorAll<HTMLElement>('[data-tab]').forEach(b => b.onclick = () => again(b.dataset.tab as 'have'));
     box.querySelectorAll<HTMLElement>('[data-hold]').forEach(b => b.onclick = act(() => hold(st, st.held === b.dataset.hold ? null : b.dataset.hold!)));
+    box.querySelectorAll<HTMLElement>('[data-house]').forEach(b => b.onclick = () => this.build(b.dataset.house as HouseKind));
+    box.querySelectorAll<HTMLElement>('[data-down]').forEach(b => b.onclick = act(() => this.camp.tearDown(+b.dataset.down!)));
+    box.querySelectorAll<HTMLElement>('[data-wear]').forEach(b => b.onclick = act(() => wear(st, b.dataset.wear!)));
     const fb = box.querySelector<HTMLElement>('[data-fire]'); if (fb) fb.onclick = () => this.buildFire();
     box.querySelectorAll<HTMLElement>('[data-eat]').forEach(b => b.onclick = act(async () => { const i = b.dataset.eat!, x = await this.camp.eat(i); this.vitals(); if (x) toast(x === 'sick' ? `${ITEMS[i].name}で、おなかをこわしました` : `${ITEMS[i].name}を${i === 'water_bark' ? '飲みました' : '食べました'}`); }));
     box.querySelectorAll<HTMLButtonElement>('[data-make]').forEach(b => b.onclick = () => { b.disabled = true; const q = TOOLS_TO_MAKE.find(x => x.id === b.dataset.make)!; void act(async () => { const d = await craft(st, q); if (d.ok) toast(`${ITEMS[q.out].icon}${ITEMS[q.out].name}${q.n > 1 ? `×${q.n}` : ''}を作りました${d.found ? '（新しい発見）' : ''}`); })(); });
   }
-  jump() { if (this.down) return; if (this.crouch) this.sneak(false); if (this.busy <= 0 && this.started && !this.air && !this.swim && !this.high && !this.jumping) { this.rise = JUMP; this.jumping = true; } }
+  jump() { if (this.down || this.asleep) return; if (this.crouch) this.sneak(false); if (this.busy <= 0 && this.started && !this.air && !this.swim && !this.high && !this.jumping) { this.rise = JUMP; this.jumping = true; } }
   setHigh(h: boolean) { this.high = h; this.pitch = h ? 0.95 : PITCH; $('[data-a=high]', this.root).textContent = h ? '地面に戻る' : '上から見る'; $('[data-a=jump]', this.root).hidden = h; $('[data-a=bag]', this.root).hidden = h; $('[data-a=sneak]', this.root).hidden = h; }
   turn(yaw: number, pitch: number) { const r = cross(this.look, this.dir); this.look = unit(comb([this.look, Math.cos(yaw)], [r, Math.sin(yaw)])); this.pitch = clamp(this.pitch + pitch, this.high ? 0.3 : -0.1, 1.2); }
   private fail(m: string) { const c = $('.cover', this.root); c.hidden = false; c.innerHTML = `<p>${esc(m)}</p>`; }
@@ -316,7 +372,7 @@ export class Walk {
   }
   /** dt 秒ぶん動く。x・y はカメラから見た右・前（倒し具合 0〜1） */
   step(dt: number, x: number, y: number) {
-    if (this.down) x = y = 0; if (this.busy > 0) { this.busy -= dt; if (this.act !== 'Swing' || this.busy > 0.6) x = y = 0; else { x *= 0.4; y *= 0.4; } } if (this.swim && this.crouch) this.sneak(false);
+    if (this.down || this.asleep) x = y = 0; if (this.busy > 0) { this.busy -= dt; if (this.act !== 'Swing' || this.busy > 0.6) x = y = 0; else { x *= 0.4; y *= 0.4; } } if (this.swim && this.crouch) this.sneak(false);
     const g0 = gaitFor(Math.min(1, Math.hypot(x, y)), true, this.crouch, this.swim, this.padRun), T = this.T;
     if (g0.gait !== 'idle') {
       const go = unit(comb([this.look, y], [cross(this.look, this.dir), x])), R = this.radius, move = g0.speed * dt; this.face = flat(comb([this.face, 1], [go, dt * 14]), this.dir);
@@ -329,7 +385,7 @@ export class Walk {
     if (this.jumping) { // 跳んでいる間は、地面とは別に高さを決める
       const top = this.radius + this.air + (this.rise - FALL * dt / 2) * dt; this.rise -= FALL * dt; this.radius = r; this.air = Math.max(0, top - r); if (this.rise < 0 && (this.air < 0.02 || this.swim)) { this.air = this.rise = 0; this.jumping = false; }
     } else { const d = r - this.radius; this.radius = Math.abs(d) < 1e-3 ? r : this.radius + d * Math.min(1, dt * 14); }
-    this.fight(dt, g0.speed > 3.2, g0.speed > 0); const v = g0.speed; if (this.down) return; if (this.jumping) this.play('Jump', (this.acts.Jump?.getClip().duration ?? 0.6) * FALL / (2 * JUMP)); else if (this.swim) this.play('Swim', v ? 1 : 0.5); else if (this.busy > 0) { /* 採る動きの途中 */ } else if (!v) this.play('Idle'); else if (v > 3.2) this.play('Run', clamp(v / 6 + 0.2, 0.7, 1.4)); else this.play('Walk', this.crouch ? 0.6 : clamp(v / 2.1, 0.45, 1.35));
+    this.fight(dt, g0.speed > 3.2, g0.speed > 0); const v = g0.speed; if (this.down || this.asleep) return; if (this.jumping) this.play('Jump', (this.acts.Jump?.getClip().duration ?? 0.6) * FALL / (2 * JUMP)); else if (this.swim) this.play('Swim', v ? 1 : 0.5); else if (this.busy > 0) { /* 採る動きの途中 */ } else if (!v) this.play('Idle'); else if (v > 3.2) this.play('Run', clamp(v / 6 + 0.2, 0.7, 1.4)); else this.play('Walk', this.crouch ? 0.6 : clamp(v / 2.1, 0.45, 1.35));
   }
   private loop = (t: number) => {
     this.raf = requestAnimationFrame(this.loop); const dt = Math.min(0.1, (t - this.last) / 1000 || 0.016); this.last = t; if (document.hidden) return;
@@ -352,30 +408,31 @@ export class Walk {
     const V = (v: Vec3) => new THREE.Vector3(...v), rel = (v: Vec3) => V(comb([v, 1], [foot, -1]));
     this.cam.near = Math.max(0.3, this.dist * 0.05); this.cam.far = reach * 1.3; this.cam.up.set(...up); this.cam.position.copy(rel(eye)); this.cam.lookAt(rel(aim)); this.cam.updateProjectionMatrix();
     this.fog.near = reach * 0.02; this.fog.far = reach * 0.85; this.sky.position.set(...up); (this.dome.material as THREE.ShaderMaterial).uniforms.up.value.set(...up);
-    this.hero.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(cross(up, this.face)), V(up), V(this.face))); this.hero.position.copy(V(up).multiplyScalar(this.crouch ? -0.14 : 0)); this.mixer?.update(dt);
-    if (this.tool && this.hand) { this.hero.updateMatrixWorld(true); this.hero.worldToLocal(this.hand.getWorldPosition(this.tool.obj.position)); this.tool.obj.rotation.set(this.act === 'Swing' ? 0.9 : this.act === 'Run' ? 0.25 : 0.12, 0, 0); this.tool.obj.visible = !this.swim; }
+    this.hero.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(cross(up, this.face)), V(up), V(this.face))); this.hero.position.copy(V(up).multiplyScalar(this.crouch ? -0.14 : this.asleep && this.near3('bed', 1.6) ? 0.2 : 0)); this.mixer?.update(dt);
+    this.rig?.update(0, true); this.daylight(up); this.stars.position.copy(this.cam.position); this.stars.scale.setScalar(this.cam.far * 0.9);
+    if (this.tool && this.hand) { this.hero.updateMatrixWorld(true); this.hero.worldToLocal(this.hand.getWorldPosition(this.tool.obj.position)); this.tool.obj.rotation.set(this.act === 'Swing' ? 0.9 : this.act === 'Run' ? 0.25 : 0.12, 0, 0); this.tool.obj.visible = !this.swim && !this.asleep; }
     for (const f of [...this.falling]) { f.t += dt; const k = Math.min(1, f.t / 1.1); f.m.position.copy(rel(f.at)); f.m.quaternion.setFromAxisAngle(f.axis, k * k * 1.5).multiply(f.q); if (f.t > 1.7) { this.scene.remove(f.m); (f.m.material as THREE.Material).dispose(); this.falling.splice(this.falling.indexOf(f), 1); } }
     this.shade.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), V(up)); this.shade.position.copy(V(up).multiplyScalar(0.06 - this.air)); this.shade.visible = !this.swim && this.dist < 60;
     this.pin.visible = this.dist > 60; this.pin.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), V(up)); this.pin.scale.setScalar(this.dist * 0.035);
-    if (this.started && this.frames % 6 === 0) { this.look1(); this.aim1(); } this.label(rel); this.hearth3(rel); if (this.started && this.frames % 60 === 3) this.layThrown();
+    if (this.started && this.frames % 6 === 0) { this.look1(); this.aim1(); } this.label(rel); this.hearth3(rel); this.town(rel); if (this.started && this.frames % 60 === 3) this.layThrown();
     for (const f of [...this.flying]) { f.t += dt; const k = Math.min(1, f.t / f.dur), a = comb([f.from, 1 - k], [f.to, k], [up, Math.sin(k * Math.PI) * 0.5]); f.obj.position.copy(rel(a)); f.obj.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), V(unit(comb([f.to, 1], [f.from, -1])))); if (k >= 1) { this.scene.remove(f.obj); this.flying.splice(this.flying.indexOf(f), 1); f.done(); } }
     for (const v of this.lying.values()) { v.obj.position.copy(rel(v.at)); v.obj.visible = v.obj.position.length() < 200 && this.dist < 60; }
     if (this.clock - this.dressed > 60) { this.dressed = this.clock; this.ground.redress(); } // 時間がたつと、また育つ
     const T = this.target; this.mark.visible = !!T && this.dist < 60; if (T) { this.mark.position.copy(rel(this.ground.where(T.t))).addScaledVector(V(up), (T.t.shape < 5 ? 2.5 : T.t.shape === 9 ? 1.45 : 1) + Math.sin(this.clock * 4) * 0.05); this.mark.quaternion.copy(this.pin.quaternion); }
-    if (this.frames % 20 === 1) { const t = `${esc(this.place())}<small>高さ ${Math.max(0, Math.round(this.radius - this.T.R)).toLocaleString()} m・${this.temp()}℃</small>`, b = $('.where', this.root); if (b.innerHTML !== t) b.innerHTML = t; }
+    if (this.frames % 20 === 1) { const t = `${esc(this.place())}<small>高さ ${Math.max(0, Math.round(this.radius - this.T.R)).toLocaleString()} m・${this.temp()}℃・${this.time()}</small>`, b = $('.where', this.root); if (b.innerHTML !== t) b.innerHTML = t; }
     this.gl.render(this.scene, this.cam);
   }
   private cell() { return this.T.grid.cellAt(...this.T.riverDir(this.dir)); }
-  private env() { const c = this.cell(), h = Math.max(0, this.radius - this.T.R); return { ...this.earth.env(c), tempC: this.earth.f.tempC[c] - 0.0065 * h, elevM: h, depthM: 0 }; }
+  private env() { const c = this.cell(), h = Math.max(0, this.radius - this.T.R); return { ...this.earth.env(c), tempC: this.earth.f.tempC[c] - 0.0065 * h + dayWarmth(this.hour(), this.earth.f.cloud[c]), elevM: h, depthM: 0 }; }
   private temp() { return Math.round(this.env().tempC); }
   /** 今いる所の呼び名 */
-  place() { const s = this.T.sample(this.dir); return s.kind === 'sea' ? '海' : s.kind === 'river' ? '川' : s.bank < 60 ? '川のほとり' : s.height < 4 ? '海岸' : floraAt(this.env())?.name ?? '荒れ地'; }
+  place() { const s = this.T.sample(this.dir); return s.kind === 'sea' ? '海' : s.kind === 'river' ? '川' : s.bank < 60 ? '川のほとり' : s.height < 4 ? '海岸' : floraAt({ ...this.env(), tempC: this.earth.f.tempC[this.cell()] - 0.0065 * Math.max(0, this.radius - this.T.R) })?.name ?? '荒れ地'; }
   /** 科学計算の値と、補った分を分けて見せる */
   info() {
     const s = this.T.sample(this.dir), p = toGeo(this.dir), e = this.env(), m = (x: number) => `${Math.round(x).toLocaleString()} m`, row = (k: string, v: string) => `<dt>${k}</dt><dd>${v}</dd>`;
-    sheet(esc(this.place()), `<dl class="data">${row('気温', `${Math.round(e.tempC)}℃`)}${row('雨', `${Math.round(e.precipMm ?? 0).toLocaleString()} mm/年`)}${row('高さ', m(s.height))}${s.bank < Infinity ? row('川まで', s.bank < 0 ? '川の中' : s.bank < 1000 ? m(s.bank) : `${(s.bank / 1000).toFixed(1)} km`) : ''}</dl><details><summary>地形のデータ</summary><dl class="data">${row('地球の計算の標高', m(s.science))}${row('補った起伏', `${s.added >= 0 ? '+' : '−'}${m(Math.abs(s.added))}`)}${row('場所', `${Math.abs(p.lat).toFixed(4)}°${p.lat < 0 ? '南' : '北'}　${Math.abs(p.lon).toFixed(4)}°${p.lon < 0 ? '西' : '東'}`)}${row('地形の版', `${TERRAIN_VERSION}`)}${row('動作', `1秒に${Math.round(this.fps)}回・解像度 ${this.gl.getPixelRatio()}・三角形 ${this.gl.info.render.triangles.toLocaleString()}`)}</dl><p class="fine">地球の計算は約150 km ごとの値です。その間の丘や谷は、傾斜と岩石に合わせて補っています。</p></details>`);
+    sheet(esc(this.place()), `<dl class="data">${row('時刻', this.time())}${row('気温', `${Math.round(e.tempC)}℃`)}${row('雨', `${Math.round(e.precipMm ?? 0).toLocaleString()} mm/年`)}${row('高さ', m(s.height))}${s.bank < Infinity ? row('川まで', s.bank < 0 ? '川の中' : s.bank < 1000 ? m(s.bank) : `${(s.bank / 1000).toFixed(1)} km`) : ''}</dl><details><summary>地形のデータ</summary><dl class="data">${row('地球の計算の標高', m(s.science))}${row('補った起伏', `${s.added >= 0 ? '+' : '−'}${m(Math.abs(s.added))}`)}${row('場所', `${Math.abs(p.lat).toFixed(4)}°${p.lat < 0 ? '南' : '北'}　${Math.abs(p.lon).toFixed(4)}°${p.lon < 0 ? '西' : '東'}`)}${row('地形の版', `${TERRAIN_VERSION}`)}${row('動作', `1秒に${Math.round(this.fps)}回・解像度 ${this.gl.getPixelRatio()}・三角形 ${this.gl.info.render.triangles.toLocaleString()}`)}</dl><p class="fine">地球の計算は約150 km ごとの値です。その間の丘や谷は、傾斜と岩石に合わせて補っています。</p></details>`);
   }
-  get stats() { return { ...this.ground.stats, tris: this.gl.info.render.triangles, calls: this.gl.info.render.calls, fps: this.fps, started: this.started, high: this.high, dist: this.dist, swim: this.swim, act: this.act, hp: this.hp, kcal: this.camp.body.kcal, water: this.camp.body.water, foe: this.foe?.b.sp.name ?? null, air: this.air, animals: this.animals?.count ?? 0, height: this.radius - this.T.R }; }
+  get stats() { return { ...this.ground.stats, tris: this.gl.info.render.triangles, calls: this.gl.info.render.calls, fps: this.fps, started: this.started, high: this.high, dist: this.dist, swim: this.swim, act: this.act, hp: this.hp, temp: this.camp.body.temp, fatigue: this.camp.body.fatigue, asleep: this.asleep, hour: this.hour(), light: this.light, kcal: this.camp.body.kcal, water: this.camp.body.water, foe: this.foe?.b.sp.name ?? null, air: this.air, animals: this.animals?.count ?? 0, height: this.radius - this.T.R }; }
   /** 自動確認用：動く物を止めて、同じ絵になるかを見る */
   freeze() { cancelAnimationFrame(this.raf); this.mixer?.stopAllAction(); this.mixer = null; }
   still() { this.draw(0); return this.gl.domElement.toDataURL('image/png'); }
