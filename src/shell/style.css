@@ -55,3 +55,5 @@ body:not([data-tab=earth]) #planet { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .card.new .fine { color: #dbe6ff; margin: 4px 0 0; }
+/* 2回タップで拡大させない（指でのスクロールは今までどおり） */
+html, body, button, a, summary, #sheet, #toast { touch-action: manipulation; }

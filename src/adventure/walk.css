@@ -29,3 +29,4 @@
 #walk .cover.fainted { background: #0b1640d9; pointer-events: auto; line-height: 1.8; } #walk .cover h2 { margin: 0; font-size: 22px; }
 @media (orientation: landscape) and (max-height: 520px) { #walk .where { left: 34%; } #walk .sneak { bottom: calc(var(--b) + 116px); right: calc(var(--r) + 34px); } }
 .ways { display: flex; flex-wrap: wrap; gap: 8px; } .ways button { min-height: 46px; padding: 0 16px; border-radius: 23px; background: #ffffff24; font-weight: 700; } .ways [aria-pressed=true] { background: #dfe8ff; color: var(--ink); }
+#walk * { touch-action: none; }
