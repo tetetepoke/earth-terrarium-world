@@ -11,14 +11,15 @@ export interface Discovery { id: string; rev: number; updatedAt: number; ownerId
 /** 採った木・草・石に残っている量。updatedAt からの時間で、また育つ */
 export interface Taken { id: string; rev: number; updatedAt: number; ownerId: string; world: string; stock: Record<string, number>; /** 切り倒した木 */ felled?: true }
 /** 持ち物。items の名前は、今までの冒険と同じゲーム内の番号 */
-export interface Bag { id: 'bag'; rev: number; updatedAt: number; ownerId: string; world: string; items: Record<string, number>; /** 道具を使った回数。items と同じ名前 */ wear?: Record<string, number>; /** 手に持っている道具 */ held?: string | null }
+export interface Bag { id: 'bag'; rev: number; updatedAt: number; ownerId: string; world: string; items: Record<string, number>; /** 道具を使った回数。items と同じ名前 */ wear?: Record<string, number>; /** 手に持っている道具 */ held?: string | null; /** 投げて、まだ拾っていない物 */ thrown?: Thrown[] }
+export interface Thrown { item: string; lat: number; lon: number }
 /** 道具の使える回数と、作り方の計算は、持ち物の外（src/adventure/craft.ts）で決める */
-export interface Hands { items: Record<string, number>; wear: Record<string, number>; held: string | null }
+export interface Hands { items: Record<string, number>; wear: Record<string, number>; held: string | null; thrown: Thrown[] }
 
 const DB = 'etWorld', STORE = 'places', FOUND = 'discoveries', TAKEN = 'resources', PLAYER = 'player', MAX_NAME = 16;
 const amounts = (o: unknown, whole: boolean) => !!o && typeof o === 'object' && !Array.isArray(o) && Object.entries(o).every(([k, n]) => /^[a-z][a-z0-9_]{0,40}$/.test(k) && Number.isFinite(n) && (n as number) >= 0 && (!whole || Number.isInteger(n)));
 export const validTaken = (p: unknown): p is Taken => { const v = p as Taken; return !!v && typeof v.id === 'string' && /^n\d+:[\d/]+:\d+$/.test(v.id) && Number.isInteger(v.rev) && Number.isFinite(v.updatedAt) && typeof v.ownerId === 'string' && v.world === WORLD_ID && amounts(v.stock, false) && (v.felled === undefined || v.felled === true); };
-export const validBag = (p: unknown): p is Bag => { const v = p as Bag; return !!v && v.id === 'bag' && Number.isInteger(v.rev) && Number.isFinite(v.updatedAt) && typeof v.ownerId === 'string' && v.world === WORLD_ID && amounts(v.items, true) && (v.wear === undefined || amounts(v.wear, true)) && (v.held == null || typeof v.held === 'string'); };
+export const validBag = (p: unknown): p is Bag => { const v = p as Bag; return !!v && v.id === 'bag' && Number.isInteger(v.rev) && Number.isFinite(v.updatedAt) && typeof v.ownerId === 'string' && v.world === WORLD_ID && amounts(v.items, true) && (v.wear === undefined || amounts(v.wear, true)) && (v.held == null || typeof v.held === 'string') && (v.thrown === undefined || (Array.isArray(v.thrown) && v.thrown.length <= 60 && v.thrown.every(t => validGeo(t) && /^[a-z][a-z0-9_]{0,40}$/.test((t as Thrown).item)))); };
 export const cleanName = (s: string, fallback: string) => [...s.replace(/[\u0000-\u001f]/g, '').trim()].slice(0, MAX_NAME).join('') || fallback;
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 export const validPlace = (p: unknown): p is Place => { const v = p as Place; return !!v && typeof v.id === 'string' && v.id.length > 0 && v.id.length <= 80 && Number.isInteger(v.rev) && Number.isFinite(v.updatedAt) && typeof v.ownerId === 'string' && v.world === WORLD_ID && validGeo(v.pos) && typeof v.name === 'string' && (v.kind === 'home' || v.kind === 'pin'); };
@@ -32,6 +33,7 @@ export class WorldStore {
   bagRecord: Bag | null = null;
   get bag(): Record<string, number> { return this.bagRecord?.items ?? {}; }
   get wear(): Record<string, number> { return this.bagRecord?.wear ?? {}; }
+  get thrown(): Thrown[] { return this.bagRecord?.thrown ?? []; }
   /** 手に持っている道具。無くなっていたら素手 */
   get held(): string | null { const h = this.bagRecord?.held; return h && (this.bag[h] ?? 0) > 0 ? h : null; }
   /** 端末に保存できているか（プライベートブラウズなどでは false。閉じると消える） */
@@ -75,9 +77,9 @@ export class WorldStore {
   private line: Promise<unknown> = Promise.resolve();
   change(f: (h: Hands) => { id: string; stock: Record<string, number>; felled?: true }[] | false, now = Date.now()): Promise<boolean> {
     const run = async () => {
-      const h: Hands = { items: { ...this.bag }, wear: { ...this.wear }, held: this.held }, t = f(h); if (!t) return false; const base = { updatedAt: now, ownerId: 'local', world: WORLD_ID };
+      const h: Hands = { items: { ...this.bag }, wear: { ...this.wear }, held: this.held, thrown: this.thrown }, t = f(h); if (!t) return false; const base = { updatedAt: now, ownerId: 'local', world: WORLD_ID };
       for (const k of Object.keys(h.items)) if (!h.items[k]) delete h.items[k]; for (const k of Object.keys(h.wear)) if (!h.wear[k] || !h.items[k]) delete h.wear[k];
-      await this.keep(t.map(x => ({ ...base, ...x, rev: (this.taken.get(x.id)?.rev ?? 0) + 1 })), { ...base, id: 'bag', rev: (this.bagRecord?.rev ?? 0) + 1, items: h.items, wear: h.wear, held: h.held && h.items[h.held] ? h.held : null }); return true;
+      await this.keep(t.map(x => ({ ...base, ...x, rev: (this.taken.get(x.id)?.rev ?? 0) + 1 })), { ...base, id: 'bag', rev: (this.bagRecord?.rev ?? 0) + 1, items: h.items, wear: h.wear, held: h.held && h.items[h.held] ? h.held : null, thrown: h.thrown }); return true;
     };
     const p = this.line.then(run); this.line = p.catch(() => {}); return p;
   }
