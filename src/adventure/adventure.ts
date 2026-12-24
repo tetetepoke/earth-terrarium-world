@@ -9,7 +9,7 @@ export function renderAdventure(root: HTMLElement, store: WorldStore, go: { choo
   const when = old?.savedAt ? new Intl.DateTimeFormat('ja-JP', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(old.savedAt) : null;
   root.innerHTML = `<div class="page"><h1>冒険</h1>
     <section class="card new"><h2>新しい地球</h2>
-      <p>好きな場所に降りて、歩いて回れます。物を集め、道具を作り、狩りや料理ができます。服・建築・仲間は、順につなげていきます。</p>
+      <p>好きな場所に降りて、歩いて回れます。物を集め、道具を作り、狩りや料理をして、小屋で眠れます。畑・家づくり・仲間は、順につなげていきます。</p>
       ${go.last ? `<button class="go wide" data-l>続きから歩く</button>` : ''}
       ${home ? `<button class="${go.last ? 'btn' : 'go'} wide" data-p="${esc(home.id)}">${esc(home.name)}へ帰る</button><div class="pair"><button data-a="choose">ほかの場所を選ぶ</button><button data-a="suggest">暮らしやすい場所を探す</button></div>`
       : `<button class="${go.last ? 'btn' : 'go'} wide" data-a="suggest">暮らしやすい場所を探す</button><div class="pair"><button data-a="choose">地球から自分で選ぶ</button></div>`}

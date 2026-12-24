@@ -30,3 +30,6 @@
 @media (orientation: landscape) and (max-height: 520px) { #walk .where { left: 34%; } #walk .sneak { bottom: calc(var(--b) + 116px); right: calc(var(--r) + 34px); } }
 .ways { display: flex; flex-wrap: wrap; gap: 8px; } .ways button { min-height: 46px; padding: 0 16px; border-radius: 23px; background: #ffffff24; font-weight: 700; } .ways [aria-pressed=true] { background: #dfe8ff; color: var(--ink); }
 #walk * { touch-action: none; }
+#walk .vitals .tired i { background: #c7a4ff; } #walk .temp { margin: 0; font-size: 13px; font-weight: 700; }
+#walk .dream { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 16px; padding-bottom: calc(var(--b) + 40px); background: linear-gradient(#060b24b0, #060b2470); font-size: 18px; } #walk .dream[hidden] { display: none; }
+#walk.sleeping .jump, #walk.sleeping .sneak, #walk.sleeping .chip, #walk.sleeping .acts, #walk.sleeping .where { visibility: hidden; }

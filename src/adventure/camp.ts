@@ -1,15 +1,23 @@
 // 体（体力・おなか・水分）、焚き火、料理、食べる・飲む（画面を使わない）。
-// 消費の速さ・料理・栄養・火のつきやすさは、今までの冒険のデータのまま。体温・疲れ・けがの出血は、服と寝床ができてからつなぐ
-import { ITEMS, RECIPES, type ItemId, type Nutrition } from '@et/game/data';
+// 消費の速さ・料理・栄養・火のつきやすさ・体温・疲れは、今までの冒険のデータのまま。けがの出血と雨は、まだ入れていない
+import { BUILDS, ITEMS, RECIPES, type ItemId, type Nutrition } from '@et/game/data';
 import { DISHES, INGREDIENTS, METHODS, cookNutrition, methodById, resolveDish, type Method } from '@et/game/cooking';
 import { KCAL_PER_MIN, MAX_KCAL, MAX_WATER, type Activity } from '@et/game/survival';
 import type { WorldStore } from '../world/store';
 import type { GeoPos } from '../world/geo';
 import { missing, use } from './craft';
 
-export interface BodyState { hp: number; kcal: number; water: number; /** おなかをこわしている残りの秒 */ sick: number; protein: number; fat: number; carb: number; vitC: number }
+export interface BodyState { hp: number; kcal: number; water: number; /** おなかをこわしている残りの秒 */ sick: number; protein: number; fat: number; carb: number; vitC: number; /** 体温 [℃] */ temp: number; /** 疲れ 0〜100 */ fatigue: number }
+/** まわりの様子。clothing：服の保温 0〜0.9、fireHeat：焚き火の暖かさ 0〜1 */
+export interface Around { airC: number; fireHeat: number; bed: boolean; shelter: boolean; clothing: number }
+export type HouseKind = 'bed' | 'shelter';
+export interface House { id: number; kind: HouseKind; lat: number; lon: number; /** 正面の向き。北から東まわりの度 */ rot: number }
+/** 遊びの時刻。min：経度0度の、はじまりからの分。skew：眠って先に進んだぶん [ms]（植物の育ちに足す） */
+export interface Clock { min: number; skew: number }
 export interface Fire { id: number; lat: number; lon: number; lit: boolean; /** 燃える残りの秒（遊んでいる間だけ減る） */ fuel: number }
-export const freshBody = (): BodyState => ({ hp: 100, kcal: 1800, water: 2.4, sick: 0, protein: 0.7, fat: 0.7, carb: 0.7, vitC: 0.7 });
+export const freshBody = (): BodyState => ({ hp: 100, kcal: 1800, water: 2.4, sick: 0, protein: 0.7, fat: 0.7, carb: 0.7, vitC: 0.7, temp: 37, fatigue: 10 });
+export const HOUSES = Object.fromEntries((['bed', 'shelter'] as const).map(k => [k, { recipe: RECIPES.find(r => r.id === k)!, ...BUILDS[k] }])) as unknown as Record<HouseKind, { recipe: typeof RECIPES[number]; name: string; icon: string; w: number; d: number; maxRise: number; note: string }>;
+export const MAX_HOUSES = 60, SLEEP_RATE = 30, DAY_MIN = 1440;
 export const MAX_FIRES = 20, MAX_FUEL = 180, SLOTS = 4;
 export const FIRE_RECIPE = RECIPES.find(r => r.id === 'campfire')!;
 /** いまの時代（石器）で使える調理方法 */
@@ -17,16 +25,26 @@ export const WAYS: Method[] = METHODS.filter(m => m.era === 'stone');
 const WATER_PER_SEC = 3 / 3600, NUTR = ['protein', 'fat', 'carb', 'vitC'] as const;
 const DAILY = { protein: 60, fat: 60, carb: 300, vitC: 100 };
 
-/** dt 秒（遊びの dt 分）進める。calm：しばらく襲われていない */
-export function tickBody(b: BodyState, dt: number, act: Activity, airC: number, calm: boolean) {
-  b.kcal = Math.max(0, b.kcal - KCAL_PER_MIN[act] * dt);
-  let w = WATER_PER_SEC * (act === 'run' ? 2 : act === 'walk' || act === 'work' ? 1.4 : 1); if (airC > 28) w *= 1 + (airC - 28) * 0.08; if (b.sick > 0) w *= 2.2;
+/** 遊びの dt 分（起きている間は1秒＝1分）進める。calm：しばらく襲われていない */
+export function tickBody(b: BodyState, dt: number, act: Activity, env: Around, calm: boolean) {
+  const airC = env.airC, sleep = act === 'sleep'; b.kcal = Math.max(0, b.kcal - (KCAL_PER_MIN[act] + (b.temp < 36.5 ? 0.3 * (36.5 - b.temp) : 0)) * dt); // 寒いと、震えて余分に使う
+  let w = WATER_PER_SEC * (act === 'run' ? 2 : act === 'walk' || act === 'work' ? 1.4 : sleep ? 0.6 : 1); if (airC > 28) w *= 1 + (airC - 28) * 0.08; if (b.sick > 0) w *= 2.2;
   b.water = Math.max(0, b.water - w * dt); b.sick = Math.max(0, b.sick - dt); for (const k of NUTR) b[k] = Math.max(0, b[k] - dt / (7 * 1440));
-  let hurt = 0; if (b.kcal <= 0) hurt += 100 / (4 * 1440); if (b.water <= 0) hurt += 100 / (1.5 * 1440); if (b.sick > 0) hurt += 0.01;
-  // 休むと少しずつ治る。食べた栄養がかたよると遅い
-  if (calm && b.kcal > 300 && b.water > 0.3 && !b.sick) b.hp = Math.min(100, b.hp + 0.3 * dt * Math.min(1, NUTR.reduce((a, k) => a + b[k], 0) / 3));
+  // 体温：37℃に戻ろうとするが、気温・動き・服・小屋・焚き火で変わる
+  const cloth = Math.min(0.9, env.clothing), cover = (env.shelter ? 0.35 : 0) + (env.bed && sleep ? 0.25 : 0), comfort = 28 - (act === 'run' ? 12 : act === 'walk' || act === 'work' ? 6 : 0) - cloth * 18 - cover * 10 - env.fireHeat * 16, k = 0.004 * (1 - Math.min(0.7, cloth + cover));
+  b.temp += (Math.min(41, Math.max(32, 37 + (airC - comfort) * 0.12)) - b.temp) * Math.min(1, k * dt * 6);
+  b.fatigue = sleep ? Math.max(0, b.fatigue - 100 / 480 * (env.shelter ? 1.25 : 1) * (env.bed ? 1.2 : 0.8) * (b.temp < 35.5 ? 0.4 : 1) * dt) : Math.min(100, b.fatigue + 100 / 960 * (act === 'run' ? 1.6 : 1) * dt);
+  let hurt = 0; if (b.kcal <= 0) hurt += 100 / (4 * 1440); if (b.water <= 0) hurt += 100 / (1.5 * 1440); if (b.sick > 0) hurt += 0.01; if (b.temp < 35) hurt += (35 - b.temp) * 0.08; if (b.temp > 39.5) hurt += (b.temp - 39.5) * 0.08; if (b.fatigue >= 100) hurt += 0.02;
+  // 休むと少しずつ治る。食べた栄養がかたよると遅い。寒すぎる・暑すぎるときは治らない
+  if (calm && b.kcal > 300 && b.water > 0.3 && !b.sick && b.temp > 35.5 && b.temp < 39) b.hp = Math.min(100, b.hp + (sleep ? 0.12 : 0.3) * dt * Math.min(1, NUTR.reduce((a, q) => a + b[q], 0) / 3));
   b.hp = Math.max(0, b.hp - hurt * dt);
 }
+/** その経度の時刻 0〜24 */
+export const hourAt = (min: number, lon: number) => ((min / 60 + lon / 15) % 24 + 24) % 24;
+/** 太陽が真上にある向き。季節は科学計算に無いので、春分・秋分の太陽（赤道の上）とする */
+export const sunDir = (min: number): [number, number, number] => { const a = (180 - min / DAY_MIN * 360) * Math.PI / 180; return [Math.sin(a), 0, Math.cos(a)]; };
+/** 1日の気温の変化。昼の2時ごろがいちばん暖かい。雲が多いほど小さい */
+export const dayWarmth = (hour: number, cloud: number) => 6 * (1 - 0.5 * cloud) * Math.sin((hour - 8) / 24 * Math.PI * 2);
 /** 食べる。体力は、エネルギー 100 kcal につき 6 戻る。sick：おなかをこわす */
 export function eatInto(b: BodyState, f: Nutrition, sick: boolean) {
   b.kcal = Math.min(MAX_KCAL, b.kcal + f.kcal); b.water = Math.min(MAX_WATER, b.water + f.water); for (const k of NUTR) b[k] = Math.min(1, b[k] + f[k] / DAILY[k] / 7 * 3);
@@ -48,18 +66,23 @@ export const cookables1 = (items: Record<string, number>) => (INGREDIENTS as str
 export const resultOf = (ing: string[], way: Method) => { const r = resolveDish(ing as ItemId[], way.id); return r && { dish: r.dish as string, named: r.named, food: cookNutrition(ing as ItemId[], way) }; };
 
 export class Camp {
-  body: BodyState; fires: Fire[]; private since = 0;
-  constructor(private store: Pick<WorldStore, 'change' | 'discover' | 'camp'>, private rnd: () => number = Math.random) { const c = store.camp; this.body = c.body ? { ...c.body } : freshBody(); this.fires = c.fires.map(f => ({ ...f })); }
+  body: BodyState; fires: Fire[]; houses: House[]; clock: Clock; private since = 0;
+  constructor(private store: Pick<WorldStore, 'change' | 'discover' | 'camp'>, private rnd: () => number = Math.random) { const c = store.camp; this.body = { ...freshBody(), ...c.body }; this.fires = c.fires.map(f => ({ ...f })); this.houses = c.houses.map(h => ({ ...h })); this.clock = { ...(c.clock ?? { min: -1, skew: 0 }) }; }
+  /** はじめて遊ぶときは、降りた所の朝9時から */
+  begin(lon: number) { if (this.clock.min < 0) this.clock.min = ((9 - lon / 15 + 24) % 24) * 60; }
+  /** 植物などが使う、今の時刻 [ms] */
+  now() { return Date.now() + this.clock.skew; }
   /** 体と火を dt 秒進める。燃えつきた火を返す */
-  tick(dt: number, act: Activity, airC: number, calm: boolean): Fire[] {
-    tickBody(this.body, dt, act, airC, calm); const out: Fire[] = []; for (const f of this.fires) if (f.lit) { f.fuel = Math.max(0, f.fuel - dt); if (!f.fuel) { f.lit = false; out.push(f); } }
+  tick(dt: number, act: Activity, env: Around, calm: boolean): Fire[] {
+    const min = act === 'sleep' ? dt * SLEEP_RATE : dt; for (let l = min; l > 0; l -= 1) tickBody(this.body, Math.min(1, l), act, env, calm); this.clock.min += min; this.clock.skew += (min - dt) * 1000;
+    const out: Fire[] = []; for (const f of this.fires) if (f.lit) { f.fuel = Math.max(0, f.fuel - min); if (!f.fuel) { f.lit = false; out.push(f); } }
     this.since += dt; if (this.since > 15 || out.length) void this.save().catch(e => console.error(e)); return out;
   }
   save() { this.since = 0; return this.op(() => true, () => {}); }
   /** 持ち物・体・火を、1回の書き込みで変える。書けたときだけ、今の体と火にも反映する */
-  private async op(items: (h: { items: Record<string, number>; wear: Record<string, number>; held: string | null; dish: Record<string, Nutrition> }) => boolean, live: (b: BodyState, f: Fire[]) => void): Promise<boolean> {
-    const ok = await this.store.change(h => { if (!items(h)) return false; const b = { ...this.body }, f = this.fires.map(x => ({ ...x })); live(b, f); h.body = b; h.fires = f; return []; });
-    if (ok) live(this.body, this.fires); return ok;
+  private async op(items: (h: { items: Record<string, number>; wear: Record<string, number>; held: string | null; dish: Record<string, Nutrition> }) => boolean, live: (b: BodyState, f: Fire[], p: House[]) => void): Promise<boolean> {
+    const ok = await this.store.change(h => { if (!items(h)) return false; const b = { ...this.body }, f = this.fires.map(x => ({ ...x })); const p = this.houses.map(x => ({ ...x })); live(b, f, p); h.body = b; h.fires = f; h.houses = p; if (this.clock.min >= 0) h.clock = { ...this.clock }; return []; }, this.now());
+    if (ok) live(this.body, this.fires, this.houses); return ok;
   }
   foodOf(id: string): (Nutrition & { rawRisk?: number }) | undefined { return this.store.camp.dish[id] ?? ITEMS[id]?.food; }
   build(at: GeoPos) {
@@ -68,6 +91,13 @@ export class Camp {
   }
   /** 片づける。石3つが戻る */
   clear(id: number) { return this.op(h => { if (!this.fires.some(f => f.id === id)) return false; h.items.stone = (h.items.stone ?? 0) + 3; return true; }, (_, f) => { const i = f.findIndex(x => x.id === id); if (i >= 0) f.splice(i, 1); }); }
+  /** 寝床・小屋を建てる */
+  raise(kind: HouseKind, at: GeoPos, rot: number) {
+    const id = Math.max(0, ...this.houses.map(f => f.id)) + 1, need = HOUSES[kind].recipe; if (this.houses.length >= MAX_HOUSES) return Promise.resolve(false);
+    return this.op(h => { if (missing(h.items, need).length) return false; for (const [i, n] of Object.entries(need.need)) h.items[i] -= n!; return true; }, (_, __, p) => { p.push({ id, kind, lat: at.lat, lon: at.lon, rot }); });
+  }
+  /** 片づける。材料の半分が戻る */
+  tearDown(id: number) { const o = this.houses.find(p => p.id === id); return o ? this.op(h => { for (const [i, n] of Object.entries(HOUSES[o.kind].recipe.need)) { const k = Math.floor(n! / 2); if (k) h.items[i] = (h.items[i] ?? 0) + k; } return true; }, (_, __, p) => { const i = p.findIndex(x => x.id === id); if (i >= 0) p.splice(i, 1); }) : Promise.resolve(false); }
   /** 火をおこす。55% でつく。燃えつきた炉は、枯れ草が1ついる */
   async ignite(id: number): Promise<'lit' | 'smoke' | 'no_drill' | 'no_grass'> {
     let why: 'no_drill' | 'no_grass' = 'no_drill'; const luck = this.rnd() < 0.55, spent = !(this.fires.find(f => f.id === id)?.fuel);
@@ -92,5 +122,5 @@ export class Camp {
   async drink(): Promise<'ok' | 'sick'> { const sick = this.rnd() < 0.05; await this.op(() => true, b => { b.water = Math.min(MAX_WATER, b.water + 0.5); if (sick) b.sick = Math.max(b.sick, 180); }); return sick ? 'sick' : 'ok'; }
   fill() { return this.op(h => { if (!(h.items.bark_container > 0)) return false; h.items.bark_container--; h.items.water_bark = (h.items.water_bark ?? 0) + 1; return true; }, () => {}); }
   /** 気を失ったあと */
-  recover() { const b = this.body; b.hp = 100; b.kcal = Math.max(b.kcal, 800); b.water = Math.max(b.water, 1.5); b.sick = 0; return this.save(); }
+  recover() { const b = this.body; b.hp = 100; b.kcal = Math.max(b.kcal, 800); b.water = Math.max(b.water, 1.5); b.sick = 0; b.temp = 37; b.fatigue = Math.min(b.fatigue, 40); return this.save(); }
 }

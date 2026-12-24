@@ -127,6 +127,8 @@ export class Ground {
   reach(foot: Vec3, far = 2.2): Thing | null {
     let best: Thing | null = null, bd = far; for (const t of this.things) { const d = Math.hypot(t.x + this.treeAt[0] - foot[0], t.y + this.treeAt[1] - foot[1], t.z + this.treeAt[2] - foot[2]) - (t.shape < 5 ? 0.25 * t.size : 0); if (d < bd) { bd = d; best = t; } } return best;
   }
+  /** その場所の近くに、木や大きな岩があるか */
+  crowded(p: Vec3, r: number) { const a = this.solid; for (let i = 0; i < a.length; i += 4) if (Math.hypot(a[i] + this.treeAt[0] - p[0], a[i + 1] + this.treeAt[1] - p[1], a[i + 2] + this.treeAt[2] - p[2]) < r + a[i + 3]) return true; return false; }
   where(t: Thing): Vec3 { return [t.x + this.treeAt[0], t.y + this.treeAt[1], t.z + this.treeAt[2]]; }
   /** 木や岩にめり込まないよう、外へ押し出した位置を返す */
   push(foot: Vec3, body = 0.3): Vec3 {

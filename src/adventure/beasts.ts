@@ -10,7 +10,7 @@ export interface Beast {
   angryUntil: number; attackCd: number; /** かみつく直前の構え。この時刻に当たるかが決まる */ bite: number; stunUntil: number; hitAt: number; deadAt: number;
   /** なわばりに入られてからの秒数 */ warned: number; /** おなかをすかせて、人をねらう */ hungry: boolean; stalking: boolean; /** 追い出すための怒り。外までは追わない */ drive: boolean;
 }
-export interface Person { dir: Vec3; crouch: boolean; running: boolean; /** 動物から手を出せない（倒れた・水の中） */ safe: boolean; /** 跳んでいる高さ [m] */ air: number }
+export interface Person { dir: Vec3; crouch: boolean; running: boolean; /** 動物から手を出せない（倒れた・水の中） */ safe: boolean; /** 跳んでいる高さ [m] */ air: number; night?: boolean }
 export type BeastEvent = { type: 'warn' | 'stalk' | 'miss' } | { type: 'attack'; damage: number };
 
 /** 戦える動物：陸を歩く、0.3 kg 以上の野生の種。家畜とペット・鳥・海の動物・小さな動物は、おだやかなまま */
@@ -22,7 +22,7 @@ const guards = (s: SpeciesDef) => !!s.attack && (s.temperament === 'predator' ||
 export const makeBeast = (sp: SpeciesDef, d: Vec3, h: Vec3, body: number, hungry: boolean): Beast => ({ sp, d, home: d, h, speed: 0, hp: sp.hp, mood: 'graze', timer: 3, body, angryUntil: 0, attackCd: 0, bite: 0, stunUntil: 0, hitAt: -9, deadAt: 0, warned: -1, hungry: hungry && sp.temperament === 'predator', stalking: false, drive: false });
 
 export function sight(b: Beast, p: Person, toP: Vec3) {
-  let r = b.sp.alert * SEE; if (p.crouch) r *= 0.3; if (p.running) r *= 1.4; if (b.mood === 'graze') r *= 0.7;
+  let r = b.sp.alert * SEE; if (p.crouch) r *= 0.3; if (p.running) r *= 1.4; if (p.night) r *= 0.7; if (b.mood === 'graze') r *= 0.7;
   if (dot(b.h, toP) < -0.5) r *= 0.6; return r; // 背中の側からは気づきにくい
 }
 const turn = (h: Vec3, to: Vec3, d: Vec3, k: number): Vec3 => { const a = Math.atan2(dot(cross(h, to), d), dot(h, to)), t = Math.max(-k, Math.min(k, a)); return unit(comb([h, Math.cos(t)], [cross(d, h), Math.sin(t)])); };
@@ -36,7 +36,7 @@ export function stepBeast(b: Beast, dt: number, now: number, p: Person, R: numbe
   if (guards(s) && !p.safe && !angry && far < terr && d < terr) { if (b.warned < 0) { b.warned = now; ev.push({ type: 'warn' }); } else if (now - b.warned > 5) { b.angryUntil = now + 15; b.drive = angry = true; } if (!angry) { b.mood = 'alert'; b.timer = 2; } }
   else if (far > terr * 1.6) b.warned = -1;
   // おなかをすかせた肉食の動物：忍び寄り、12 m で飛びかかる
-  const hunt = b.hungry && !!s.attack && !p.safe && d < 45; if (hunt && !b.stalking) ev.push({ type: 'stalk' }); b.stalking = hunt; if (hunt && !angry && d < 12) { b.angryUntil = now + 20; b.drive = false; angry = true; }
+  const hunt = b.hungry && !!s.attack && !p.safe && d < (p.night ? 63 : 45); if (hunt && !b.stalking) ev.push({ type: 'stalk' }); b.stalking = hunt; if (hunt && !angry && d < 12) { b.angryUntil = now + 20; b.drive = false; angry = true; }
   if (angry && b.drive && far > terr * 1.5) { b.angryUntil = 0; b.drive = angry = false; b.mood = 'wander'; b.timer = 2; b.h = flat(comb([b.home, 1], [b.d, -1], [b.h, 1e-9]), b.d); }
   if (angry && s.temperament !== 'shy' && s.attack) b.mood = 'charge';
   else if (b.stalking) b.mood = 'wander';
