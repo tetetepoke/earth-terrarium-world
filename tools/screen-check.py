@@ -33,6 +33,14 @@ with sync_playwright() as p:
         pg.wait_for_selector('[data-a=act]:not([hidden])', timeout=20000); pg.wait_for_timeout(1500); shot('5act'); fit('採るボタン'); pg.click('[data-a=act]'); pg.wait_for_function("Object.keys(__world.store.bag).length>0", timeout=15000); pg.wait_for_timeout(500); shot('5got')
         hit = pg.evaluate('''()=>{const t=document.querySelector('#toast').getBoundingClientRect();return [...document.querySelectorAll('#walk button:not([hidden])')].filter(b=>{const q=b.getBoundingClientRect();return q.left<t.right&&q.right>t.left&&q.top<t.bottom&&q.bottom>t.top}).map(b=>b.innerText)}'''); ok(f'{name} 知らせがボタンに重ならない', not hit, hit)
         pg.click('[data-a=bag]'); pg.wait_for_timeout(500); shot('5bag'); fit('持ち物'); ok(f'{name} 採った物が持ち物に入る', '×' in pg.inner_text('#sheet')); pg.click('#sheet button[data-x]')
+        # 道具を作り、石斧で木を切り倒す
+        pg.evaluate("__world.store.change(h=>{Object.assign(h.items,{stone:2,flint:1,branch:2,fiber:6});return[]})"); pg.click('[data-a=bag]'); pg.click('[data-tab=make]'); pg.wait_for_timeout(300); shot('5make'); fit('道具を作る')
+        for r in ('flake', 'cord', 'cord', 'axe'): pg.click(f'[data-make={r}]'); pg.wait_for_timeout(500)
+        ok(f'{name} 石斧を作って手に持つ', pg.evaluate("__world.store.held") == 'stone_axe', pg.evaluate("JSON.stringify(__world.store.bag)")); pg.click('[data-tab=have]'); pg.wait_for_timeout(300); shot('5have'); fit('持っている物'); pg.click('#sheet button[data-x]')
+        pg.wait_for_function("__world.walk().ground.things.some(t=>t.shape<4)", timeout=20000)
+        pg.evaluate('''()=>{const w=__world.walk(),G=w.ground,D=t=>Math.hypot(...G.where(t).map((v,i)=>v-w.dir[i]*w.radius)),t=G.things.filter(t=>t.shape<4).sort((a,b)=>D(a)-D(b))[0],p=G.where(t),l=Math.hypot(...p),d=p.map((x,i)=>x/l-w.look[i]*1.5/l),m=Math.hypot(...d);w.dir=d.map(x=>x/m)}''')
+        pg.wait_for_selector('[data-a=fell]:not([hidden])', timeout=20000); pg.wait_for_timeout(2500); shot('5axe'); fit('木のそば'); pg.click('[data-a=fell]'); pg.wait_for_function("__world.store.bag.log>0", timeout=20000); pg.wait_for_timeout(500); shot('5fall'); pg.wait_for_timeout(4000); shot('5stump')
+        ok(f'{name} 木を切り倒すと切り株になる', pg.evaluate("[...__world.store.taken.values()].some(t=>t.felled)"))
         ok(f'{name} 動物がいる', pg.evaluate("__world.walk().stats.animals") > 0)
         # 動物を実際に押して、発見として記録されるか
         for _ in range(60):

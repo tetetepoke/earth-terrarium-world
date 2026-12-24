@@ -6,10 +6,11 @@ import { BUSH, GRASS, NATURE_VERSION, SMALL_LEVEL, STRIDE, GRASS_LEVEL, MAX_LEVE
 import { comb, cross, unit } from './vec';
 
 const MIN = 6, SPLIT = 1.6, KEEP = 700, FLIGHT = 6, TREE_FAR = 380, GRASS_FAR = 45, SMALL_FAR = 110, MANY = 2600;
+const STUMP = 15;
 /** 実の形の番号（木の形ごと） */
 const FRUIT: Record<number, number> = { [BUSH]: 12, 0: 13, 2: 14 };
 /** 木・草・石の1つの見せ方。null なら出さない */
-export interface Look { leaf?: string | null; fruit?: string | null; can: boolean }
+export interface Look { leaf?: string | null; fruit?: string | null; can: boolean; /** 切り株 */ stump?: boolean }
 export interface Thing { id: string; grove: string; center: Vec3; shape: number; r: number; /** treeAt からの位置 */ x: number; y: number; z: number; size: number }
 interface Tile { land: THREE.Mesh; water: THREE.Mesh | null; center: Vec3; used: number }
 type Key = [number, number, number, number];
@@ -109,13 +110,16 @@ export class Ground {
       const kind = t[i + 4], k = t[i + 3], num = t[i + 6]; if (count[kind] >= MANY) continue; let look: Look | null = null;
       p.set(c[0] - foot[0] + t[i], c[1] - foot[1] + t[i + 1], c[2] - foot[2] + t[i + 2]); color.setHex(t[i + 5]);
       if (num >= 0) { const node = `n${NATURE_VERSION}:${id.slice(1)}:${num}`; look = this.dress(node, id, c, kind, t[i + 7]); if (!look) continue; if (look.can) this.things.push({ id: node, grove: id, center: c, shape: kind, r: t[i + 7], x: p.x, y: p.y, z: p.z, size: k }); if (kind > GRASS && look.leaf) color.set(look.leaf); }
-      turn.setFromAxisAngle(Y, k * 40).premultiply(q); m.compose(p, turn, s.setScalar(k)); this.trees[kind].setMatrixAt(count[kind], m); this.trees[kind].setColorAt(count[kind]++, color);
+      turn.setFromAxisAngle(Y, k * 40).premultiply(q); m.compose(p, turn, s.setScalar(k)); if (look?.stump) { if (count[STUMP] < MANY) { this.trees[STUMP].setMatrixAt(count[STUMP], m); this.trees[STUMP].setColorAt(count[STUMP]++, color.set('#ffffff')); } continue; }
+      this.trees[kind].setMatrixAt(count[kind], m); this.trees[kind].setColorAt(count[kind]++, color);
       const f = look?.fruit ? FRUIT[kind] : 0; if (f && count[f] < MANY) { this.trees[f].setMatrixAt(count[f], m); this.trees[f].setColorAt(count[f]++, color.set(look!.fruit!)); }
       if (kind < 5) this.solid.push(p.x, p.y, p.z, 0.25 * k); else if (kind === 6 && k > 0.55) this.solid.push(p.x, p.y, p.z, 0.75 * k);
     } }
     this.trees.forEach((t, i) => { t.count = count[i]; t.instanceMatrix.needsUpdate = true; t.instanceColor!.needsUpdate = true; });
     if (this.groves.size > 500) for (const id of this.groves.keys()) if (!need.has(id)) this.groves.delete(id);
   }
+  /** 倒れる木を見せるための、同じ形の1本 */
+  copy(t: Thing) { const m = new THREE.Mesh(this.trees[t.shape].geometry, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })); m.scale.setScalar(t.size); return m; }
   private sowing = 0;
   /** 採ったあと、見た目を作り直す */
   redress() { this.treeKey = ''; }
@@ -166,6 +170,7 @@ function treeShapes(): THREE.BufferGeometry[] {
     join(tuft(), part(ball(0.2), '#ffffff', 0.95), part(ball(0.15), '#e4ead8', 0.7, 1, 0.3, 0.1)), join(tuft(), tuft().rotateY(0.6).scale(0.7, 1.25, 0.7)),
     dots(0.09, [[0.35, 0.95, 0.35], [-0.3, 0.9, 0.4], [0.75, 0.75, 0.35], [0.1, 1.08, -0.2], [-0.7, 0.6, -0.1], [0.2, 0.6, 0.62], [0.45, 0.8, -0.45], [-0.35, 0.8, -0.5]]),
     dots(0.17, [[1.2, 3.4, 0.9], [-1.1, 3.3, 1], [0.2, 3, 1.55], [1.5, 4.2, -0.5], [-1.5, 4.1, -0.4], [0.3, 3.1, -1.5], [-0.6, 4.6, 1.3], [1, 5.6, 0.9]]),
-    dots(0.2, [[0.4, 5.8, 0.1], [-0.3, 5.7, 0.3], [0.05, 5.5, -0.4], [0.25, 5.45, 0.35], [-0.35, 5.5, -0.15]])
+    dots(0.2, [[0.4, 5.8, 0.1], [-0.3, 5.7, 0.3], [0.05, 5.5, -0.4], [0.25, 5.45, 0.35], [-0.35, 5.5, -0.15]]),
+    join(part(cyl(0.24, 0.3, 0.45, 7), '#7a5638', 0.15), part(new THREE.CircleGeometry(0.24, 7).rotateX(-Math.PI / 2), '#e2bd86', 0.375))
   ];
 }
