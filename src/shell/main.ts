@@ -5,7 +5,9 @@ import { $, TABS, esc, sheet, hideSheet, toast, type Tab } from './ui';
 import { EarthScreen } from '../earth/earth';
 import { WorldStore } from '../world/store';
 import { openDetails } from './details';
-import { toGeo, validGeo } from '../world/geo';
+import { drawMap, openTrail } from './trail';
+import { pastPlaces } from '../world/trail';
+import { toDir, toGeo, validGeo } from '../world/geo';
 import { sites } from '../adventure/sites';
 import type { AtlasScreen } from '../atlas/atlas';
 import { stopZoom } from './no-zoom';
@@ -20,6 +22,7 @@ const earth: EarthScreen = new EarthScreen($<HTMLCanvasElement>('#planet'), $('#
   atlasAt: (cell, name) => void open('atlas', { here: { cell, name } }),
   walk: goWalk,
   details: () => openDetails(earth, store),
+  trail: () => showTrail(),
   fail: toast
 });
 
@@ -46,7 +49,7 @@ async function open(t: Tab, o?: AtlasOpen, fromUrl = false) {
   $('#earthUi').hidden = t !== 'earth';
   earth.setActive(t === 'earth');
   if (!fromUrl && location.hash !== `#${t}`) history.pushState(null, '', `#${t}`);
-  if (t === 'adventure') { const { renderAdventure } = await import('../adventure/adventure'); if (my === moves) renderAdventure($('#adventure'), store, { last: lastSpot(), walk: s => goWalk(s), choose: () => void open('earth'), suggest: () => { void open('earth'); earth.suggest(); }, visit: id => { const p = store.places.find(x => x.id === id); void open('earth'); if (p) earth.visit(p); } }); }
+  if (t === 'adventure') { const { renderAdventure } = await import('../adventure/adventure'); if (my === moves) renderAdventure($('#adventure'), store, { last: lastSpot(), walk: s => goWalk(s), choose: () => void open('earth'), suggest: () => { void open('earth'); earth.suggest(); }, trail: () => { void open('earth'); showTrail(); }, visit: id => { const p = store.places.find(x => x.id === id); void open('earth'); if (p) earth.visit(p); } }); }
   if (t === 'atlas') {
     const r = $('#atlas'); if (!atlas) r.innerHTML = '<p class="wait" role="status">図鑑を読み込んでいます…</p>';
     const a = await loadAtlas(); if (my !== moves) return;
@@ -62,8 +65,17 @@ const keepSpot = (s: Spot) => { try { localStorage.setItem(SPOT, JSON.stringify(
 const walkId = () => /^#walk(?:-(\w+))?$/.exec(location.hash);
 const endWalk = () => { walks++; walk?.close(); walk = null; $('#walk').hidden = true; };
 /** 選んだ場所に主人公が降り立つ */
-function goWalk(s: Spot) { hideSheet(); keepSpot(s); if (location.hash !== '#walk') history.pushState(null, '', '#walk'); void startWalk(s); }
-async function startWalk(s: Spot | null) {
+function goWalk(s: Spot) { hideSheet(); keepSpot(s); if (location.hash !== '#walk') history.pushState(null, '', '#walk'); void startWalk(s, true); }
+/** 地球で：行った所を選ぶと、そこを見せる */
+const showTrail = () => openTrail(earth.earth, store, lastSpot(), '見る', p => earth.visit(p));
+/** 降りた所を残す。残せなくても、歩くことはできる */
+async function mark(s: Spot) { try { const { place, first } = await store.visit(s, s.name ?? earth.placeName(earth.cell(dirOf(s)))); toast(first ? `はじめての土地です。「${place.name}」として残しました` : `「${place.name}」に来ました`); } catch (e) { console.error(e); } }
+const dirOf = (p: { lat: number; lon: number }) => { const [x, y, z] = toDir(p); return { x, y, z }; };
+/** 記録を始める前に行った所を、一度だけ探して入れる */
+async function recall() {
+  const KEY = 'etWorld.trail.v1'; try { if (localStorage.getItem(KEY)) return; if (!store.places.some(p => p.kind === 'trail')) for (const x of pastPlaces(store, lastSpot(), Date.now())) await store.visit(x.pos, earth.placeName(earth.cell(dirOf(x.pos))), x.at); localStorage.setItem(KEY, '1'); } catch (e) { console.error(e); }
+}
+async function startWalk(s: Spot | null, fresh = false) {
   endWalk(); const my = walks, box = $('#walk'), leave = () => { endWalk(); const p = lastSpot(); void open('earth'); if (p) earth.visitPos(p); }; box.hidden = false; earth.setActive(false);
   box.innerHTML = '<div class="cover" role="status">降りています…</div>';
   const stop = (m: string) => { box.innerHTML = `<div class="empty"><p>${m}</p><button class="go">もどる</button></div>`; $('button', box).onclick = () => { endWalk(); void open('earth'); }; };
@@ -71,7 +83,8 @@ async function startWalk(s: Spot | null) {
     const m = await import('../adventure/walk'); await ready; if (my !== walks) return; earth.setActive(false);
     if (!s) return stop('降りる場所が決まっていません。地球で場所を選んでください');
     if (!earth.earth || !earth.geo) return stop('地球のデータを読み込めませんでした。通信を確かめてください');
-    walk = new m.Walk(box, earth.earth, earth.geo, s, { store, fauna: async () => (await loadAtlas())?.app.fauna ?? null, met: id => void meet(id), leave, moved: p => keepSpot({ ...s, ...p }) });
+    if (fresh) void mark(s);
+    walk = new m.Walk(box, earth.earth, earth.geo, s, { store, fauna: async () => (await loadAtlas())?.app.fauna ?? null, met: id => void meet(id), leave, moved: p => keepSpot({ ...s, ...p }), map: (c, p) => drawMap(c, earth.earth, store.spots, p), trail: p => openTrail(earth.earth, store, p, '行く', q => goWalk({ ...q.pos, name: q.name })) });
   } catch (e) { console.error(e); if (my === walks) stop('この端末では立体の表示を始められませんでした'); }
 }
 /** 歩いている所で動物を押した：発見を記録して、何の動物かを見せる */
@@ -90,7 +103,7 @@ void (async () => {
   const first = fromHash();
   await store.open();
   void open(first, undefined, true); { const w = walkId(); if (w) void startWalk(spotOf(w)); }
-  await earth.start(); begun();
+  await earth.start(); if (earth.earth) await recall(); begun();
   // 地球を待っていた図鑑は、読み込みが終わったら書き直す
   if ((tab as Tab) === 'atlas') (atlas as AtlasScreen | null)?.show();
 })();

@@ -10,6 +10,7 @@ import { $, esc, sheet, hideSheet, toast } from '../shell/ui';
 import { toDir, toGeo, type Dir, type GeoPos } from '../world/geo';
 import { comfort, goodCells } from '../world/places';
 import type { Place, WorldStore } from '../world/store';
+import { whatsAt } from '../world/trail';
 import { Marks } from './marks';
 import { parseGeo, type EarthGeo } from './geo-data';
 import { findsAt, ROCK_SHORT } from '../world/minerals';
@@ -24,6 +25,8 @@ export interface EarthHost {
   /** 選んだ場所に主人公が降りる */
   walk(s: { lat: number; lon: number; name?: string }): void;
   details(): void;
+  /** 行った所の一覧 */
+  trail(): void;
   fail(message: string): void;
 }
 
@@ -41,9 +44,9 @@ export class EarthScreen {
   private loading = false;
 
   constructor(private canvas: HTMLCanvasElement, private ui: HTMLElement, private host: EarthHost) {
-    ui.innerHTML = `<button class="chip" id="details">くわしく</button><div id="showing" hidden><b></b><button>消す</button></div><p id="hint">地球を回して、行きたい場所を押してください</p><div id="load" role="status">地球を読み込んでいます…</div>`;
-    $('#details', ui).onclick = () => host.details();
-    host.store.onChange = () => this.marks?.set(host.store.places);
+    ui.innerHTML = `<button class="chip" id="details">くわしく</button><button class="chip left" id="trail" hidden>行った所</button><div id="showing" hidden><b></b><button>消す</button></div><p id="hint">地球を回して、行きたい場所を押してください</p><div id="load" role="status">地球を読み込んでいます…</div>`;
+    $('#details', ui).onclick = () => host.details(); $('#trail', ui).onclick = () => host.trail();
+    host.store.onChange = () => { this.marks?.set(host.store.spots); $('#trail', ui).hidden = !host.store.spots.length; };
   }
 
   async start() {
@@ -85,7 +88,7 @@ export class EarthScreen {
     const flora = Array.from({ length: n }, (_, c) => floraAt(e.env(c)));
     view.setFlora(c => flora[c]);
     this.good = goodCells(n, c => e.env(c));
-    this.marks ??= new Marks(view); this.marks.set(this.host.store.places);
+    this.marks ??= new Marks(view); this.marks.set(this.host.store.spots);
     view.onPick = d => this.picked(d);
     // 地上の景色は、主人公の足元を原点にした「冒険」で見せる（この画面の近景は、地面の細かさが切り替わり続けて震えるため使わない）
     view.onStage = s => { if (s >= 4 && this.active) { const p = toGeo(view.focusDir().toArray() as Dir); view.flyToStage(3); this.land(p); } };
@@ -117,7 +120,7 @@ export class EarthScreen {
     const e0 = this.earth!, dir = this.vec(toDir(pos)), c = this.cell(dir), e = e0.env(c), sea = e.depthM > 0, name = this.placeName(c), my = ++this.pickId, store = this.host.store;
     const fact = (k: string, v: string) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
     const box = sheet(esc(place?.name ?? name), `
-      <p class="lead">${place ? `${name}。` : ''}${comfort(e).text}</p>
+      ${place && whatsAt(store, place.pos).length ? `<p class="lead">${whatsAt(store, place.pos).map(esc).join('・')}</p>` : ''}<p class="lead">${place ? `${name}。` : ''}${comfort(e).text}</p>
       <dl class="facts">${fact(sea ? '水温' : '気温', `${Math.round(e.tempC)}℃`)}${sea ? fact('深さ', `${Math.round(e.depthM).toLocaleString()} m`) : fact('雨', `${Math.round(e.precipMm ?? 0).toLocaleString()} mm/年`) + fact('高さ', `${Math.round(e.elevM).toLocaleString()} m`)}</dl>
       ${this.ground(c, sea)}<p class="live" aria-live="polite">会えそうな動物を調べています…</p>
       <button class="go wide" data-a="land">${sea ? '海に降りて泳ぐ' : 'ここに降りる'}</button>
@@ -155,7 +158,7 @@ export class EarthScreen {
     $('button', s).onclick = () => { s.hidden = true; document.body.classList.remove('showing'); off(); };
   }
   endShowing() { $('#showing', this.ui).hidden = true; document.body.classList.remove('showing'); }
-  visitPos(pos: GeoPos) { if (!this.earth) return; this.view!.flyToStage(1, this.vec(toDir(pos))); this.card(pos); }
+  visitPos(pos: GeoPos) { if (!this.earth) return; this.view!.flyToStage(1, this.vec(toDir(pos))); this.card(pos, this.host.store.spotAt(pos)); }
   /** 暮らしやすい場所を1つ選んで見せる */
   suggest() {
     if (!this.earth || !this.good.length) { toast('地球を読み込んでいます。少し待ってください'); return; }

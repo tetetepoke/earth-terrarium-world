@@ -57,3 +57,8 @@ body:not([data-tab=earth]) #planet { visibility: hidden; }
 .card.new .fine { color: #dbe6ff; margin: 4px 0 0; }
 /* 2回タップで拡大させない（指でのスクロールは今までどおり） */
 html, body, button, a, summary, #sheet, #toast { touch-action: manipulation; }
+.chip.left { right: auto; left: calc(var(--l) + 14px); }
+.atlasmap { display: block; width: 100%; aspect-ratio: 2; border-radius: 16px; margin: 4px 0 12px; } .atlasmap ~ .data { margin-top: 14px; }
+.spots { list-style: none; margin: 0; padding: 0; } .spots li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #ffffff24; } .spots li:first-child { border: 0; } .spots div { flex: 1; min-width: 0; } .spots b { overflow-wrap: anywhere; } .spots small { display: block; font-size: 13px; color: var(--muted); line-height: 1.5; }
+.spots i { flex: none; width: 30px; height: 30px; border-radius: 15px; display: grid; place-content: center; font: 800 15px system-ui; color: var(--ink); background: #4fe0d0; } .spots i.home { background: var(--go); } .spots i.pin { background: var(--yellow); } .spots button { flex: none; min-height: 48px; padding: 0 18px; border-radius: 24px; font-weight: 700; background: #ffffff24; }
+#earthUi .chip { box-shadow: inset 0 0 0 1.5px #ffffff3d; }
