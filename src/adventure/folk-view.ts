@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { Vec3 } from '@et/sim/cubesphere';
-import { CLOTHS, HAIRS, SKINS, topNeed } from '@et/game/people';
+import { JOB_ICON, CLOTHS, HAIRS, SKINS, topNeed } from '@et/game/people';
 import { buildMesh } from '@et/game/structures';
 import type { WorldTerrain } from '../terrain/terrain';
 import { groundRadius } from '../terrain/node';
@@ -29,13 +29,13 @@ export class FolkView {
   /** foot：主人公の足元（原点） */
   update(P: People, foot: Vec3, me: Vec3, dt: number, now: number, clock: number, dark: boolean) {
     const R = this.T.R, V = (v: Vec3) => new THREE.Vector3(...v), gap = (d: Vec3) => Math.hypot(d[0] - me[0], d[1] - me[1], d[2] - me[2]) * R, seen = new Set<string>();
-    if (this.hero) for (const f of P.all.filter(f => gap(f.d) < SEE).sort((a, b) => gap(a.d) - gap(b.d)).slice(0, 6)) {
+    if (this.hero) for (const f of P.all.filter(f => gap(f.d) < SEE).sort((a, b) => gap(a.d) - gap(b.d)).slice(0, 8)) {
       seen.add(f.key); let b = this.bodies.get(f.key); if (!b) { this.bodies.set(f.key, b = this.body(f)); this.group.add(b.o); b.y = groundRadius(this.T, f.d).r; }
       const g = groundRadius(this.T, f.d), swim = g.water !== null && g.water - g.r > 1.1, y = swim ? g.water! - 1 : g.r; b.y = Math.abs(y - b.y) > 3 ? y : b.y + (y - b.y) * Math.min(1, dt * 14);
       b.o.position.copy(V(comb([f.d, b.y], [foot, -1]))); b.o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(cross(f.d, f.h)), V(f.d), V(f.h)));
       const clip = now < f.animUntil && f.anim ? f.anim : swim ? 'Swim' : f.speed > 3.2 ? 'Run' : f.speed > 0.15 ? 'Walk' : f.p.doing === 'sleep' ? 'Sleep' : f.p.role === 'wild' && dark && gap(f.home) < 200 && gap(f.d) > 5 ? 'Sit' : 'Idle';
       if (clip !== b.cur) { const n = b.acts.get(clip), old = b.acts.get(b.cur); if (n) { n.reset(); const once = clip === 'Sleep' || clip === 'Sit'; n.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity); n.clampWhenFinished = once; n.play(); if (old) old.crossFadeTo(n, 0.2, false); } b.cur = clip; }
-      b.mixer.update(dt); const need = f.p.met ? topNeed(f.p) : null; b.tag.visible = gap(f.d) < 28; this.label(b, `${f.p.met ? f.p.name : '？'}${need ? ` ${need.icon}` : ''}`);
+      b.mixer.update(dt); const need = f.p.met ? topNeed(f.p) : null; b.tag.visible = gap(f.d) < 28; this.label(b, `${f.p.met ? f.p.name : '？'}${need ? ` ${need.icon}` : ''}${f.p.role === 'resident' && f.p.job ? ` ${JOB_ICON[f.p.job]}` : ''}`);
     }
     for (const [k, b] of this.bodies) if (!seen.has(k)) { this.free(b); this.bodies.delete(k); }
     // 野営地：焚き火と、遠くから見える煙

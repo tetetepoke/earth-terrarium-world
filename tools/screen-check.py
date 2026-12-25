@@ -43,10 +43,10 @@ with sync_playwright() as p:
         ok(f'{name} 木を切り倒すと切り株になる', pg.evaluate("[...__world.store.taken.values()].some(t=>t.felled)"))
         # 焚き火を作り、火をつけ、肉を焼いて食べる
         pg.evaluate("__world.store.change(h=>{Object.assign(h.items,{stone:4,dry_grass:3,dry_branch:5,hand_drill:1,raw_meat:3,berries:2,branch:2,bark_container:1});return[]})"); pg.evaluate("__world.walk().camp.body.kcal=700"); pg.click('[data-a=bag]'); pg.click('[data-tab=make]'); pg.wait_for_timeout(300); pg.click('[data-fire]')
-        for _ in range(8):
+        for _ in range(25):
             pg.wait_for_timeout(1500)
             if pg.evaluate("__world.walk().camp.fires.length"): break
-            pg.keyboard.down('KeyW'); pg.wait_for_timeout(1500); pg.keyboard.up('KeyW'); pg.wait_for_timeout(500); pg.click('[data-a=bag]'); pg.click('[data-tab=make]'); pg.click('[data-fire]')
+            print('   焚き火', pg.inner_text('#toast')); pg.evaluate("(()=>{const w=__world.walk();w.turn(1.1,0);w.face=w.look;const m=[0,1,2].map(i=>w.dir[i]+w.look[i]*30/w.T.R),n=Math.hypot(...m);w.dir=m.map(x=>x/n);w.busy=0})()"); pg.wait_for_timeout(1500); pg.click('#sheet button[data-x]') if pg.is_visible('#sheet button[data-x]') else None; pg.click('[data-a=bag]'); pg.click('[data-tab=make]'); pg.click('[data-fire]')
         for _ in range(15):
             if pg.evaluate("__world.walk().camp.fires[0].lit"): break
             pg.wait_for_selector('[data-a=fire]:not([hidden])', timeout=20000); pg.click('[data-a=fire]'); pg.wait_for_timeout(2200)
@@ -101,6 +101,16 @@ with sync_playwright() as p:
         pg.evaluate("(()=>{const f=__world.walk().people.all.find(f=>f.p.met);f.p.trust=80;f.p.mood=.6})()"); pg.click('[data-t=invite]'); pg.wait_for_timeout(600); shot('8mate'); ok(f'{name} 仲間になる', pg.evaluate("__world.walk().stats.mates===1&&__world.store.folk[0].p.role==='follow'"), who); pg.click('#sheet button[data-x]')
         pg.evaluate("__world.walk().turn(1.6,0)"); pg.keyboard.down('KeyW'); pg.wait_for_timeout(5000); pg.keyboard.up('KeyW'); pg.wait_for_timeout(2500); pg.evaluate("__world.walk().turn(3.1,0)"); pg.wait_for_timeout(700); shot('8follow'); fit('仲間と歩く')
         gap = pg.evaluate("(()=>{const w=__world.walk(),f=w.people.mates[0];return Math.hypot(...f.d.map((x,i)=>x-w.dir[i]))*w.T.R})()"); ok(f'{name} 仲間がついて来る', gap < 8, gap)
+        # 村：物置へ戻り、村をつくって住んでもらい、仕事を頼む
+        pg.evaluate(AT, ['storage', 0, 4.5]); pg.evaluate("(()=>{const w=__world.walk();w.wokeAt=1e9;w.camp.clock.min+=((10-w.hour()+24)%24)*60;w.camp.body.temp=37;w.people.mates.forEach(f=>{f.p.kcal=2200;f.p.energy=100;f.p.doing='follow'})})()"); pg.wait_for_timeout(3500)
+        pg.evaluate("(()=>{const w=__world.walk();w.openTalk('',false,w.people.mates[0])})()"); pg.wait_for_selector('[data-t=live]'); shot('6ask'); fit('住んでもらう'); pg.click('[data-t=live]'); pg.wait_for_selector('#sheet form'); shot('6name'); fit('村の名前'); pg.click('#sheet form .go'); pg.wait_for_selector('[data-w=gather]'); shot('6work'); fit('仕事を頼む'); pg.click('[data-w=gather]'); pg.wait_for_selector('[data-t=village]'); pg.wait_for_timeout(300); fit('住民と話す'); ok(f'{name} 村に住む', pg.evaluate("__world.store.camp.village!==null&&__world.store.folk.some(f=>f.p.role==='resident'&&f.p.job==='gather')"))
+        SUM = "Object.values(__world.walk().hamlet.stock()).reduce((a,b)=>a+b,0)"; b0 = pg.evaluate(SUM); pg.click('[data-t=village]'); pg.wait_for_selector('.spots li'); pg.wait_for_timeout(300); shot('6village'); fit('村のようす'); pg.click('#sheet button[data-x]')
+        try: pg.wait_for_function(f"{SUM}>{b0}", timeout=150000); done = True
+        except Exception: done = False
+        shot('6stock'); ok(f'{name} 住民が集めて物置に入れる', done, pg.evaluate("(()=>{const w=__world.walk(),f=w.people.residents[0];return [f.p.doing,f.p.job,!!f.task,w.hamlet.stock()]})()"))
+        b0 = pg.evaluate(SUM); pg.evaluate("(()=>{const w=__world.walk();w.camp.village.seen-=6e5})()"); pg.wait_for_timeout(9000); shot('6away'); ok(f'{name} 留守の間の仕事', pg.evaluate(SUM) >= b0 + 5, [b0, pg.evaluate(SUM)])
+        pg.evaluate("(()=>{const w=__world.walk();w.people.residents[0].p.job='hunt';const o=w.animals.beasts.filter(o=>o.b.sp.huntable&&o.b.sp.temperament==='shy');window.h0=o.length})()"); print('   狩れる動物', pg.evaluate("h0")); pg.wait_for_timeout(6000); shot('6hunt'); pg.evaluate("__world.walk().people.residents[0].p.job='gather'")
+        pg.click('[data-a=info]'); pg.wait_for_selector('#sheet [data-a=village]'); shot('6info'); fit('地図から村へ'); pg.click('#sheet button[data-x]')
         # 戦う：近くの動物を前に連れてきて、槍を投げ、しとめて解体し、槍を拾う。そのあと、やられて目を覚ます
         BRING = '''(k)=>{const w=__world.walk(),l=w.animals.beasts.filter(o=>o.b.mood!=='dead');if(!l.length)return null;const o=l.sort((a,b)=>(b.b.sp.attack?1:0)-(a.b.sp.attack?1:0))[0],m=[0,1,2].map(i=>w.dir[i]+w.look[i]*k/w.T.R),n=Math.hypot(...m);o.b.d=o.b.home=m.map(x=>x/n);o.b.stunUntil=w.clock+3;o.b.angryUntil=0;o.b.mood='graze';w.foe=null;return o.b.sp.name}'''
         pg.wait_for_function("__world.walk().animals.beasts.length>0", timeout=30000)
@@ -150,7 +160,7 @@ with sync_playwright() as p:
             if i in (4, 19): c.new_cdp_session(pg).send('HeapProfiler.collectGarbage'); heap.append(pg.evaluate("performance.memory.usedJSHeapSize/1e6"))
         ok(f'{name} 20往復でメモリが増え続けない', heap[1] - heap[0] < 8, [round(x, 1) for x in heap])
         ok(f'{name} 今までの冒険のセーブが同じ', pg.evaluate("localStorage.getItem('earthTerrarium.g1.play.v1')") == SAVE)
-        pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); ok(f'{name} 開き直しても印・持ち物・仲間が残る', pg.evaluate("__world.store.places.length===4&&__world.store.home!==null&&Object.keys(__world.store.bag).length>0&&__world.store.folk.some(f=>f.p.role==='follow')"))
+        pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); ok(f'{name} 開き直しても印・持ち物・仲間が残る', pg.evaluate("__world.store.places.length===4&&__world.store.home!==null&&Object.keys(__world.store.bag).length>0&&__world.store.folk.some(f=>f.p.role==='resident')&&__world.store.camp.village!==null"))
         ok(f'{name} エラーなし', not errs, errs[:3]); c.close()
     c = b.new_context(viewport={'width': 390, 'height': 844}); pg = c.new_page(); pg.route('**/earth-data.bin', lambda r: r.abort()); pg.goto(URL); pg.wait_for_selector('#load button'); ok('通信できないときの案内', True); pg.unroute('**/earth-data.bin'); pg.click('#load button'); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); ok('もう一度で表示', True); c.close()
     b.close()

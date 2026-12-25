@@ -71,9 +71,11 @@ export const cookables = (items: Record<string, number>): Cookable[] => DISHES.f
 export const cookables1 = (items: Record<string, number>) => (INGREDIENTS as string[]).filter(i => items[i] > 0);
 export const resultOf = (ing: string[], way: Method) => { const r = resolveDish(ing as ItemId[], way.id); return r && { dish: r.dish as string, named: r.named, food: cookNutrition(ing as ItemId[], way) }; };
 
+/** 村。中心と名前。seen：最後に村の仕事を進めた時刻 [ms] */
+export interface Village { name: string; lat: number; lon: number; founded: number; seen: number }
 export class Camp {
-  body: BodyState; fires: Fire[]; houses: House[]; clock: Clock; private since = 0;
-  constructor(private store: Pick<WorldStore, 'change' | 'discover' | 'camp'>, private rnd: () => number = Math.random) { const c = store.camp; this.body = { ...freshBody(), ...c.body }; this.fires = c.fires.map(f => ({ ...f })); this.houses = c.houses.map(h => { const o = { ...h }; if (o.crop && !CROPS[o.crop.kind]) delete o.crop; return o; }); this.clock = { ...(c.clock ?? { min: -1, skew: 0 }) }; }
+  village: Village | null; body: BodyState; fires: Fire[]; houses: House[]; clock: Clock; private since = 0;
+  constructor(private store: Pick<WorldStore, 'change' | 'discover' | 'camp'>, private rnd: () => number = Math.random) { const c = store.camp; this.village = c.village ? { ...c.village } : null; this.body = { ...freshBody(), ...c.body }; this.fires = c.fires.map(f => ({ ...f })); this.houses = c.houses.map(h => { const o = { ...h }; if (o.crop && !CROPS[o.crop.kind]) delete o.crop; return o; }); this.clock = { ...(c.clock ?? { min: -1, skew: 0 }) }; }
   /** はじめて遊ぶときは、降りた所の朝9時から */
   begin(lon: number) { if (this.clock.min < 0) this.clock.min = ((9 - lon / 15 + 24) % 24) * 60; }
   /** 植物などが使う、今の時刻 [ms] */
@@ -86,10 +88,14 @@ export class Camp {
   }
   save() { this.since = 0; return this.op(() => true, () => {}); }
   /** 持ち物・体・火を、1回の書き込みで変える。書けたときだけ、今の体と火にも反映する */
-  private async op(items: (h: { items: Record<string, number>; wear: Record<string, number>; held: string | null; dish: Record<string, Nutrition> }) => boolean, live: (b: BodyState, f: Fire[], p: House[]) => void): Promise<boolean> {
-    const ok = await this.store.change(h => { if (!items(h)) return false; const b = { ...this.body }, f = this.fires.map(x => ({ ...x })); const p = this.houses.map(x => ({ ...x })); live(b, f, p); h.body = b; h.fires = f; h.houses = p; if (this.clock.min >= 0) h.clock = { ...this.clock }; return []; }, this.now());
+  async op(items: (h: { items: Record<string, number>; wear: Record<string, number>; held: string | null; dish: Record<string, Nutrition> }) => boolean | { id: string; stock: Record<string, number> }[], live: (b: BodyState, f: Fire[], p: House[]) => void): Promise<boolean> {
+    const ok = await this.store.change(h => { const t = items(h); if (!t) return false; const b = { ...this.body }, f = this.fires.map(x => ({ ...x })); const p = this.houses.map(x => ({ ...x })); live(b, f, p); h.body = b; h.fires = f; h.houses = p; if (this.clock.min >= 0) h.clock = { ...this.clock }; if (this.village) h.village = { ...this.village }; return Array.isArray(t) ? t : []; }, this.now());
     if (ok) live(this.body, this.fires, this.houses); return ok;
   }
+  /** 村をつくる（移す）。名前だけ変えることもできる */
+  async found(name: string, at: GeoPos | null) { const old = this.village, n = [...name.replace(/[\u0000-\u001f<>]/g, '').trim()].slice(0, 16).join(''); if (!n || (!old && !at)) return false; this.village = at ? { name: n, lat: at.lat, lon: at.lon, founded: this.now(), seen: this.now() } : { ...old!, name: n }; try { return await this.save(); } catch (e) { this.village = old; throw e; } }
+  /** 村の仕事を、今まで進めたことにする。後戻りはしない */
+  watch() { if (this.village) this.village.seen = Math.max(this.village.seen, this.now()); return this.save(); }
   foodOf(id: string): (Nutrition & { rawRisk?: number }) | undefined { return this.store.camp.dish[id] ?? ITEMS[id]?.food; }
   build(at: GeoPos) {
     const id = Math.max(0, ...this.fires.map(f => f.id)) + 1; if (this.fires.length >= MAX_FIRES) return Promise.resolve(false);
