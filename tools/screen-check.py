@@ -64,6 +64,32 @@ with sync_playwright() as p:
             pg.wait_for_timeout(900); shot(f'8{kind}')
         ok(f'{name} 寝床と小屋を建てる', pg.evaluate("__world.walk().camp.houses.map(h=>h.kind).sort().join()") == 'bed,shelter')
         pg.evaluate("(()=>{const w=__world.walk(),h=w.camp.houses.find(h=>h.kind==='bed'),a=h.lat*Math.PI/180,o=h.lon*Math.PI/180;w.dir=[Math.sin(o)*Math.cos(a),Math.sin(a),Math.cos(o)*Math.cos(a)];w.camp.clock.min+=((21.5-w.hour()+24)%24)*60;w.camp.body.fatigue=60;w.camp.body.temp=37})()"); pg.wait_for_selector('[data-a=sleep]:not([hidden])', timeout=20000); pg.wait_for_timeout(900); shot('8night'); fit('夜'); pg.click('[data-a=sleep]'); pg.wait_for_timeout(2500); shot('8sleep'); fit('眠る'); pg.wait_for_function("!__world.walk().stats.asleep", timeout=120000); st = pg.evaluate("(()=>{const s=__world.walk().stats;return [s.hour,s.fatigue]})()"); ok(f'{name} 眠ると朝になり、疲れが取れる', 5 < st[0] < 12 and st[1] < 20, st); pg.wait_for_timeout(500); shot('8morning'); pg.evaluate("(()=>{const w=__world.walk();w.camp.clock.min+=((11-w.hour()+24)%24)*60;w.camp.body.temp=37})()")
+        # 物置・柵・畑・丸太の家：開けた所で順に建てる
+        pg.evaluate("(()=>{const w=__world.walk();w.camp.body.kcal=2000;w.camp.body.water=2.5;w.wokeAt=1e9})()"); pg.evaluate("__world.store.change(h=>{Object.assign(h.items,{branch:60,bark:8,cord:12,flake:3,stone:9,log:30,dry_grass:14,berries:9,wild_yam:3,amaranth:4,water_bark:2,bark_container:1});return[]})")
+        def raise_(kind, step=1.6):
+            for k in range(40):
+                n1 = pg.evaluate("__world.walk().camp.houses.length"); pg.evaluate("__world.walk().busy=0"); pg.click('[data-a=bag]'); pg.click('[data-tab=make]'); pg.click(f'[data-house={kind}]'); pg.wait_for_timeout(1700)
+                if pg.evaluate("__world.walk().camp.houses.length") > n1: return True
+                if k % 8 == 7: print('   ', kind, k, pg.inner_text('#toast'))
+                if pg.is_visible('#sheet button[data-x]'): pg.click('#sheet button[data-x]')
+                pg.evaluate(f"(()=>{{const w=__world.walk();w.turn(0.9,0);w.face=w.look;const m=[0,1,2].map(i=>w.dir[i]+w.look[i]*{step*2+k*0.6}/w.T.R),n=Math.hypot(...m);w.dir=m.map(x=>x/n)}})()"); pg.wait_for_timeout(1200)
+            return False
+        AT = """(a)=>{const [kind,x,z]=a,w=__world.walk(),l=w.camp.houses.filter(h=>h.kind===kind),f=w.yard.frame(l[l.length-1]),R=w.T.R,m=[0,1,2].map(i=>f.d[i]+f.x[i]*x/R+f.z[i]*z/R),n=Math.hypot(...m);w.dir=m.map(v=>v/n);w.look=f.z.map(v=>-v);w.face=w.look}"""
+        ok(f'{name} 物置を作る', raise_('storage')); pg.evaluate(AT, ['storage', 0, 1.4]); pg.wait_for_selector('[data-a=store]:not([hidden])', timeout=20000); pg.wait_for_timeout(600); shot('7storage'); fit('物置のそば'); pg.click('[data-a=store]'); pg.wait_for_selector('[data-mv=stone]'); shot('7store'); fit('物置'); pg.click('[data-mv=stone][data-n="1"]'); pg.wait_for_timeout(400); pg.click('[data-o="1"]'); pg.wait_for_timeout(300); shot('7out'); fit('物置から出す'); ok(f'{name} 物置にしまう', pg.evaluate("__world.store.camp.houses.some(h=>h.items&&h.items.stone===1)")); pg.click('#sheet button[data-x]')
+        ok(f'{name} 畑を作る', raise_('farm', 2.2)); pg.evaluate(AT, ['farm', 0, 2.1]); pg.wait_for_selector('[data-a=farm]:not([hidden])', timeout=20000); pg.click('[data-a=farm]'); pg.wait_for_timeout(500); shot('7sow'); fit('植える物'); sow = pg.query_selector('[data-sow]:not([disabled])')
+        if sow:
+            sow.click(); pg.wait_for_timeout(1800); shot('7planted'); pg.click('[data-a=farm]'); pg.wait_for_timeout(500); shot('7farm'); fit('畑のようす'); 
+            if pg.is_visible('#sheet button[data-x]'): pg.click('#sheet button[data-x]')
+            pg.evaluate("__world.walk().camp.houses.find(h=>h.crop).crop.growth=1"); pg.wait_for_timeout(3000); shot('7ripe'); pg.click('[data-a=farm]'); pg.wait_for_timeout(1500); ok(f'{name} 収穫する', pg.evaluate("__world.store.camp.houses.every(h=>!h.crop)"))
+        else: print('   この土地では、手持ちの種が育たない'); pg.click('#sheet button[data-x]')
+        ok(f'{name} 柵を立てる', raise_('fence')); pg.evaluate("(()=>{const w=__world.walk(),s=w.yard.frame(w.camp.houses.at(-1)).x,m=[0,1,2].map(i=>w.dir[i]+s[i]*2.1/w.T.R),n=Math.hypot(...m);w.dir=m.map(x=>x/n)})()"); pg.click('[data-a=bag]'); pg.click('[data-tab=make]'); pg.click('[data-house=fence]'); pg.wait_for_timeout(1500); shot('7fence')
+        ok(f'{name} 家の場所を決める', raise_('cabin', 3)); pg.evaluate(AT, ['cabin', 0, 3.0])
+        for k in range(60):
+            if pg.evaluate("__world.walk().camp.houses.find(h=>h.kind==='cabin').stage") >= 25: break
+            pg.evaluate("__world.walk().busy=0"); pg.wait_for_timeout(120)
+            if pg.is_visible('[data-a=stack]'): pg.click('[data-a=stack]')
+            if k == 9: pg.wait_for_timeout(500); shot('7walls'); fit('丸太を積む')
+        ok(f'{name} 丸太の家ができる', pg.evaluate("__world.store.camp.houses.some(h=>h.stage===25)")); pg.evaluate(AT, ['cabin', 0.8, 8]); pg.wait_for_timeout(2500); shot('7cabin'); pg.evaluate(AT, ['cabin', 0, 0]); pg.wait_for_timeout(2500); shot('7inside'); ok(f'{name} 家の中は屋内になる', pg.evaluate("__world.walk().indoors()")); fit('家の中'); pg.evaluate(AT, ['cabin', 0, 9]); pg.wait_for_timeout(1500)
         # 人：野営地へ行き、話し、食べ物をあげて、仲間にする
         TO = '''()=>{const w=__world.walk(),f=w.people.all.find(f=>f.p.role==='wild')||w.people.all[0],k=2.4/w.T.R,m=[0,1,2].map(i=>f.d[i]+w.look[i]*-k),n=Math.hypot(...m);w.dir=m.map(x=>x/n);w.face=w.look;w.wokeAt=1e9;return f.p.name}'''
         ok(f'{name} 近くにだれかの野営地がある', pg.evaluate("__world.walk().people.camps().size") > 0)

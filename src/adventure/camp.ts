@@ -3,6 +3,7 @@
 import { BUILDS, ITEMS, RECIPES, type ItemId, type Nutrition } from '@et/game/data';
 import { DISHES, INGREDIENTS, METHODS, cookNutrition, methodById, resolveDish, type Method } from '@et/game/cooking';
 import { KCAL_PER_MIN, MAX_KCAL, MAX_WATER, type Activity } from '@et/game/survival';
+import { CROPS, growCrop } from '@et/game/village';
 import type { WorldStore } from '../world/store';
 import type { GeoPos } from '../world/geo';
 import { missing, use } from './craft';
@@ -10,14 +11,19 @@ import { missing, use } from './craft';
 export interface BodyState { hp: number; kcal: number; water: number; /** おなかをこわしている残りの秒 */ sick: number; protein: number; fat: number; carb: number; vitC: number; /** 体温 [℃] */ temp: number; /** 疲れ 0〜100 */ fatigue: number }
 /** まわりの様子。clothing：服の保温 0〜0.9、fireHeat：焚き火の暖かさ 0〜1 */
 export interface Around { airC: number; fireHeat: number; bed: boolean; shelter: boolean; clothing: number }
-export type HouseKind = 'bed' | 'shelter';
-export interface House { id: number; kind: HouseKind; lat: number; lon: number; /** 正面の向き。北から東まわりの度 */ rot: number }
+export const HOUSE_KINDS = ['bed', 'shelter', 'storage', 'fence', 'farm', 'cabin'] as const;
+export type HouseKind = typeof HOUSE_KINDS[number];
+/** 畑の作物。at：最後に育ち具合を計算した時刻 [ms]。閉じている間のぶんは、次に開いたときに進める */
+export interface Sown { kind: string; growth: number; moist: number; at: number }
+export interface House { id: number; kind: HouseKind; lat: number; lon: number; /** 正面の向き。北から東まわりの度 */ rot: number; /** 物置の中身 */ items?: Record<string, number>; /** 畑 */ crop?: Sown; /** 丸太の家：積んだ本数。最後の1は屋根 */ stage?: number }
 /** 遊びの時刻。min：経度0度の、はじまりからの分。skew：眠って先に進んだぶん [ms]（植物の育ちに足す） */
 export interface Clock { min: number; skew: number }
 export interface Fire { id: number; lat: number; lon: number; lit: boolean; /** 燃える残りの秒（遊んでいる間だけ減る） */ fuel: number }
 export const freshBody = (): BodyState => ({ hp: 100, kcal: 1800, water: 2.4, sick: 0, protein: 0.7, fat: 0.7, carb: 0.7, vitC: 0.7, temp: 37, fatigue: 10 });
-export const HOUSES = Object.fromEntries((['bed', 'shelter'] as const).map(k => [k, { recipe: RECIPES.find(r => r.id === k)!, ...BUILDS[k] }])) as unknown as Record<HouseKind, { recipe: typeof RECIPES[number]; name: string; icon: string; w: number; d: number; maxRise: number; note: string }>;
-export const MAX_HOUSES = 60, SLEEP_RATE = 30, DAY_MIN = 1440;
+/** 丸太の家：丸太24本を積み、枯れ草と枝で屋根をふく */
+export const CABIN_LOGS = 24, CABIN_STAGES = 25, ROOF: Partial<Record<ItemId, number>> = { dry_grass: 12, branch: 4 };
+export const HOUSES = Object.fromEntries(HOUSE_KINDS.map(k => [k, k === 'cabin' ? { ...BUILDS.cabin, recipe: { id: 'cabin', out: 'cabin', n: 1, need: { log: 1 }, minutes: 10, place: true, note: '' }, w: 3.6, d: 3.6, maxRise: 0.9 } : { recipe: RECIPES.find(r => r.id === k)!, ...BUILDS[k], ...(k === 'farm' && { maxRise: 1 }) }])) /* 畑は坂に沿わせるので、今までより急な坂にも作れる */ as unknown as Record<HouseKind, { recipe: typeof RECIPES[number]; name: string; icon: string; w: number; d: number; maxRise: number; note: string }>;
+export const MAX_HOUSES = 200, SLEEP_RATE = 30, DAY_MIN = 1440;
 export const MAX_FIRES = 20, MAX_FUEL = 180, SLOTS = 4;
 export const FIRE_RECIPE = RECIPES.find(r => r.id === 'campfire')!;
 /** いまの時代（石器）で使える調理方法 */
@@ -67,7 +73,7 @@ export const resultOf = (ing: string[], way: Method) => { const r = resolveDish(
 
 export class Camp {
   body: BodyState; fires: Fire[]; houses: House[]; clock: Clock; private since = 0;
-  constructor(private store: Pick<WorldStore, 'change' | 'discover' | 'camp'>, private rnd: () => number = Math.random) { const c = store.camp; this.body = { ...freshBody(), ...c.body }; this.fires = c.fires.map(f => ({ ...f })); this.houses = c.houses.map(h => ({ ...h })); this.clock = { ...(c.clock ?? { min: -1, skew: 0 }) }; }
+  constructor(private store: Pick<WorldStore, 'change' | 'discover' | 'camp'>, private rnd: () => number = Math.random) { const c = store.camp; this.body = { ...freshBody(), ...c.body }; this.fires = c.fires.map(f => ({ ...f })); this.houses = c.houses.map(h => { const o = { ...h }; if (o.crop && !CROPS[o.crop.kind]) delete o.crop; return o; }); this.clock = { ...(c.clock ?? { min: -1, skew: 0 }) }; }
   /** はじめて遊ぶときは、降りた所の朝9時から */
   begin(lon: number) { if (this.clock.min < 0) this.clock.min = ((9 - lon / 15 + 24) % 24) * 60; }
   /** 植物などが使う、今の時刻 [ms] */
@@ -94,10 +100,29 @@ export class Camp {
   /** 寝床・小屋を建てる */
   raise(kind: HouseKind, at: GeoPos, rot: number) {
     const id = Math.max(0, ...this.houses.map(f => f.id)) + 1, need = HOUSES[kind].recipe; if (this.houses.length >= MAX_HOUSES) return Promise.resolve(false);
-    return this.op(h => { if (missing(h.items, need).length) return false; for (const [i, n] of Object.entries(need.need)) h.items[i] -= n!; return true; }, (_, __, p) => { p.push({ id, kind, lat: at.lat, lon: at.lon, rot }); });
+    return this.op(h => { if (missing(h.items, need).length) return false; for (const [i, n] of Object.entries(need.need)) h.items[i] -= n!; return true; }, (_, __, p) => { p.push({ id, kind, lat: at.lat, lon: at.lon, rot, ...(kind === 'storage' && { items: {} }), ...(kind === 'cabin' && { stage: 1 }) }); });
   }
-  /** 片づける。材料の半分が戻る */
-  tearDown(id: number) { const o = this.houses.find(p => p.id === id); return o ? this.op(h => { for (const [i, n] of Object.entries(HOUSES[o.kind].recipe.need)) { const k = Math.floor(n! / 2); if (k) h.items[i] = (h.items[i] ?? 0) + k; } return true; }, (_, __, p) => { const i = p.findIndex(x => x.id === id); if (i >= 0) p.splice(i, 1); }) : Promise.resolve(false); }
+  private one(id: number, kind: HouseKind) { return this.houses.find(p => p.id === id && p.kind === kind); }
+  /** 1つの建物を変える */
+  private edit(id: number, items: Parameters<Camp['op']>[0], f: (o: House) => void) { return this.op(items, (_, __, p) => { const o = p.find(x => x.id === id); if (o) f(o); }); }
+  /** 物置：n が正ならしまう、負なら出す。動いた数を返す */
+  async stow(id: number, item: string, n: number): Promise<number> {
+    let m = 0; const ok = await this.edit(id, h => { const o = this.one(id, 'storage'), have = (n > 0 ? h.items[item] : o?.items?.[item]) ?? 0; m = Math.min(Math.abs(n), have); if (!o || !m || !ITEMS[item]) return false; h.items[item] = (h.items[item] ?? 0) + (n > 0 ? -m : m); return true; }, o => { const l = { ...o.items }; l[item] = (l[item] ?? 0) + (n > 0 ? m : -m); if (!l[item]) delete l[item]; o.items = l; }); return ok ? m : 0;
+  }
+  /** 家を1つ進める：丸太を1本積む。24本積んだら、屋根をふく */
+  stack(id: number) { return this.edit(id, h => { const o = this.one(id, 'cabin'), s = o?.stage ?? 0; if (!o || s >= CABIN_STAGES) return false; const need = s < CABIN_LOGS ? { log: 1 } : ROOF; if (Object.entries(need).some(([i, n]) => (h.items[i] ?? 0) < n!)) return false; for (const [i, n] of Object.entries(need)) h.items[i] -= n!; return true; }, o => { o.stage = (o.stage ?? 0) + 1; }); }
+  /** 畑に植える。suit：その土地の気候で育つか 0〜1 */
+  plant(id: number, kind: string, suit: number) { const c = CROPS[kind]; return this.edit(id, h => { const o = this.one(id, 'farm'); if (!o || o.crop || !c || suit <= 0 || (h.items[c.seed] ?? 0) < c.seedN) return false; h.items[c.seed] -= c.seedN; return true; }, o => { o.crop = { kind, growth: 0, moist: 0.6, at: this.now() }; }); }
+  /** 水をやる。入れ物は手もとに残る */
+  water(id: number) { return this.edit(id, h => { if (!this.one(id, 'farm')?.crop || !(h.items.water_bark > 0)) return false; h.items.water_bark--; h.items.bark_container = (h.items.bark_container ?? 0) + 1; return true; }, o => { if (o.crop) o.crop = { ...o.crop, moist: 1 }; }); }
+  /** 収穫する。取れた数を返す */
+  async harvest(id: number): Promise<{ item: string; n: number } | null> { let got: { item: string; n: number } | null = null; const ok = await this.edit(id, h => { const c = this.one(id, 'farm')?.crop; if (!c || c.growth < 1) return false; const q = CROPS[c.kind]; got = { item: q.seed, n: q.yieldN }; h.items[q.seed] = (h.items[q.seed] ?? 0) + q.yieldN; return true; }, o => { delete o.crop; }); return ok ? got : null; }
+  /** 畑を今の時刻まで育てる。land：その土地の年の平均気温と、作物ごとの育ちやすさ */
+  grow(land: (o: House, kind: string) => { tempC: number; suit: number }) {
+    const now = this.now(); for (const o of this.houses) { const c = o.crop; if (!c) continue; let min = Math.max(0, now - c.at) / 1000; if (min < 1) { if (now < c.at) c.at = now; continue; } const n = { ...c, at: now }; if (n.growth < 1) { const l = land(o, c.kind); for (min = Math.min(min, 200 * DAY_MIN); min > 0 && n.growth < 1; min -= 30) growCrop(n, Math.min(30, min), l.tempC, false, l.suit); } o.crop = n; }
+  }
+  /** 片づける。材料の半分と、物置の中身が戻る */
+  tearDown(id: number) { const o = this.houses.find(p => p.id === id); return o ? this.op(h => { for (const [i, n] of Object.entries(o.items ?? {})) h.items[i] = (h.items[i] ?? 0) + n; for (const [i, n] of Object.entries(o.kind === 'cabin' ? { log: Math.min(CABIN_LOGS, o.stage ?? 0) } : HOUSES[o.kind].recipe.need)) { const k = Math.floor(n! / 2); if (k) h.items[i] = (h.items[i] ?? 0) + k; } return true; }, (_, __, p) => { const i = p.findIndex(x => x.id === id); if (i >= 0) p.splice(i, 1); }) : Promise.resolve(false); }
   /** 火をおこす。55% でつく。燃えつきた炉は、枯れ草が1ついる */
   async ignite(id: number): Promise<'lit' | 'smoke' | 'no_drill' | 'no_grass'> {
     let why: 'no_drill' | 'no_grass' = 'no_drill'; const luck = this.rnd() < 0.55, spent = !(this.fires.find(f => f.id === id)?.fuel);

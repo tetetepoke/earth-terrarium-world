@@ -28,7 +28,8 @@ export class Nature {
   private climate = new Map<string, { form: Partial<Record<PlantForm, { p: PlantDef; w: number }[]>>; at: ReturnType<Nature['env']> }>();
   private kinds = new Map<string, Kind | null>();
   constructor(private T: WorldTerrain, private e: Earth, private store: Pick<WorldStore, 'taken' | 'bag' | 'held' | 'change' | 'discover'>, private now: () => number = Date.now) {}
-  private env(center: Vec3) {
+  /** その土地の年の気候 */
+  env(center: Vec3) {
     const d = unit(center), w = this.T.riverDir(d), c = this.T.grid.cellAt(...w), h = Math.max(0, groundRadius(this.T, d).r - this.T.R), p = toGeo(d);
     // 生物地理区は、今までの冒険と同じ推定（現実の地球の同じ緯度・経度の区分を代わりに使う）
     return { tempC: this.e.f.tempC[c] - LAPSE * h, precipMm: this.e.f.precipMm[c], elevM: h, realm: realmAt(p.lat, p.lon), forest: 0 };

@@ -22,8 +22,8 @@ export class Animals {
   constructor(private T: WorldTerrain, private source: FaunaSource) { this.first = source.first(); }
   get count() { return [...this.all.values()].filter(o => o.obj).length; }
   /** 動物を dt 秒動かす。起きたことを返す */
-  live(dt: number, now: number, who: Person): { o: One; e: BeastEvent }[] {
-    this.clock = now; const out: { o: One; e: BeastEvent }[] = [], wet = (d: Vec3) => { const g = groundRadius(this.T, d); return g.water !== null && g.water - g.r > 0.5; };
+  live(dt: number, now: number, who: Person, blocked: (d: Vec3) => boolean = () => false): { o: One; e: BeastEvent }[] {
+    this.clock = now; const out: { o: One; e: BeastEvent }[] = [], wet = (d: Vec3) => { if (blocked(d)) return true; const g = groundRadius(this.T, d); return g.water !== null && g.water - g.r > 0.5; };
     for (const o of this.all.values()) if (o.b && o.obj) { for (const e of stepBeast(o.b, dt, now, who, this.T.R, wet, Math.random)) out.push({ o, e }); }
     return out;
   }
