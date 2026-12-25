@@ -12,7 +12,7 @@ import { floraAt } from '@et/earth/flora';
 import { MOVE, gaitFor } from '@et/game/movement';
 import type { EarthGeo } from '../earth/geo-data';
 import { WorldTerrain, TERRAIN_VERSION, type TerrainSource } from '../terrain/terrain';
-import { ashore, groundRadius } from '../terrain/node';
+import { ashore, gentle, groundRadius } from '../terrain/node';
 import { Ground, type Thing } from '../terrain/ground';
 import { ITEMS, CATEGORIES } from '@et/game/data';
 import type { WorldStore } from '../world/store';
@@ -48,6 +48,8 @@ export const terrainSource = (e: Earth, g: EarthGeo): TerrainSource => ({ N: e.h
 let made: { e: Earth; T: WorldTerrain; src: TerrainSource } | null = null;
 const terrainOf = (e: Earth, g: EarthGeo) => made?.e === e ? made : made = (src => ({ e, src, T: new WorldTerrain(src) }))(terrainSource(e, g));
 
+/** 「暮らしやすい場所」に出してよい、ゆるやかな土地か */
+export const easyLand = (e: Earth, g: EarthGeo, d: Vec3) => gentle(terrainOf(e, g).T, d) >= 0.4;
 const NOON_LOW = new THREE.Color('#c4e0f7'), NOON_TOP = new THREE.Color('#3f86d8'), NOON_SKY = new THREE.Color('#cfe6ff'), DUSK = new THREE.Color('#f3a06c');
 const TALL = 1.6, HIGH = 5000, PITCH = 0.42, JUMP = 6.6, FALL = 22; // 高さ約1 m、0.6秒
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));

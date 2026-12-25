@@ -5,9 +5,10 @@ import { parseEarth } from '@et/earth/data';
 import { faceToDir, type Vec3 } from '@et/sim/cubesphere';
 import { parseGeo } from '../src/earth/geo-data';
 import { TERRAIN_VERSION, WorldTerrain } from '../src/terrain/terrain';
-import { MAX_LEVEL, SEG, ashore, buildGrove, buildNode, groundRadius } from '../src/terrain/node';
+import { MAX_LEVEL, SEG, ashore, gentle, buildGrove, buildNode, groundRadius } from '../src/terrain/node';
 import { comb, cross, flat, unit } from '../src/terrain/vec';
 import { toDir } from '../src/world/geo';
+import { goodCells } from '../src/world/places';
 import * as THREE from 'three';
 import { Animals } from '../src/adventure/animals';
 import SITES from '../data/sites.json';
@@ -26,6 +27,7 @@ describe('継ぎ目のない地形', () => {
     for (const y of [1, -1]) for (let a = 0; a < 6.28; a += 0.1) near([Math.cos(a) * q, y, Math.sin(a) * q], [-Math.cos(a) * q, y, -Math.sin(a) * q]);
     expect(worst).toBeLessThan(0.01);
   });
+  it('おすすめの場所には、家や焚き火を作れる平らな所がある', () => { const l = goodCells(e.cells, c => e.env(c)), r = l.map(c => gentle(T, unit(ctr(c)))); expect(r.filter(x => x >= 0.4).length).toBeGreaterThan(l.length * 0.9); expect(r.some(x => x < 0.1)).toBe(true); });
   it('川は逆流せず、区間のつなぎ目で水面の高さがそろう', () => {
     let up = 0, n = 0; for (const l of T.segs) for (const s of l ?? []) { n++; if (s.zb > s.za + 1e-9) up++; } expect(n).toBeGreaterThan(3000); expect(up).toBe(0);
     for (let c = 0; c < G.cellCount; c++) { const r = g.receiver[c]; if (r >= 0 && !Number.isNaN(T.river[c]) && !Number.isNaN(T.river[r])) expect(T.river[r]).toBeLessThan(T.river[c]); }

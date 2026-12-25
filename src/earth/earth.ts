@@ -160,9 +160,12 @@ export class EarthScreen {
   endShowing() { $('#showing', this.ui).hidden = true; document.body.classList.remove('showing'); }
   visitPos(pos: GeoPos) { if (!this.earth) return; this.view!.flyToStage(1, this.vec(toDir(pos))); this.card(pos, this.host.store.spotAt(pos)); }
   /** 暮らしやすい場所を1つ選んで見せる */
-  suggest() {
+  async suggest() {
     if (!this.earth || !this.good.length) { toast('地球を読み込んでいます。少し待ってください'); return; }
-    const c = this.good[Math.floor(Math.random() * this.good.length)];
+    let c = this.good[Math.floor(Math.random() * this.good.length)];
+    // 気候がよくても、焚き火も置けない急な山は選ばない。地形を読めないときは、そのまま出す
+    try { const { easyLand } = await import('../adventure/walk'); for (let i = 0; this.geo && i < 30 && !easyLand(this.earth, this.geo, this.dirOf(c)); i++) c = this.good[Math.floor(Math.random() * this.good.length)]; } catch (e) { console.warn(e); }
+    if (!this.active) return;
     this.view!.flyToStage(1, this.vec(this.dirOf(c))); this.card(toGeo(this.dirOf(c)));
   }
   setMode(m: MapMode) { this.mode = m; this.view?.setMode(m); }

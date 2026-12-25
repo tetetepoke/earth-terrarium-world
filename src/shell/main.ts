@@ -49,7 +49,7 @@ async function open(t: Tab, o?: AtlasOpen, fromUrl = false) {
   $('#earthUi').hidden = t !== 'earth';
   earth.setActive(t === 'earth');
   if (!fromUrl && location.hash !== `#${t}`) history.pushState(null, '', `#${t}`);
-  if (t === 'adventure') { const { renderAdventure } = await import('../adventure/adventure'); if (my === moves) renderAdventure($('#adventure'), store, { last: lastSpot(), walk: s => goWalk(s), choose: () => void open('earth'), suggest: () => { void open('earth'); earth.suggest(); }, trail: () => { void open('earth'); showTrail(); }, visit: id => { const p = store.places.find(x => x.id === id); void open('earth'); if (p) earth.visit(p); } }); }
+  if (t === 'adventure') { const { renderAdventure } = await import('../adventure/adventure'); if (my === moves) renderAdventure($('#adventure'), store, { last: lastSpot(), walk: s => goWalk(s), choose: () => void open('earth'), suggest: () => { void open('earth'); void earth.suggest(); }, trail: () => { void open('earth'); showTrail(); }, visit: id => { const p = store.places.find(x => x.id === id); void open('earth'); if (p) earth.visit(p); } }); }
   if (t === 'atlas') {
     const r = $('#atlas'); if (!atlas) r.innerHTML = '<p class="wait" role="status">図鑑を読み込んでいます…</p>';
     const a = await loadAtlas(); if (my !== moves) return;
