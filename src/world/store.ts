@@ -3,10 +3,11 @@ import type { Nutrition } from '@et/game/data';
 import { validFolk, type SavedFolk } from '../adventure/folk-save';
 import type { BodyState, Clock, Fire, House } from '../adventure/camp';
 import { validGeo, type GeoPos } from './geo';
+import { MAX_TRAIL, SAME_KM, apartKm } from './trail';
 import { canonical, isId } from './ids';
 
 export const WORLD_ID = 'TERRARIUM-1@1';
-export interface Place { id: string; rev: number; updatedAt: number; ownerId: string; world: string; pos: GeoPos; name: string; kind: 'home' | 'pin' }
+export interface Place { id: string; rev: number; updatedAt: number; ownerId: string; world: string; pos: GeoPos; name: string; /** trail：降りた所の自動の記録 */ kind: 'home' | 'pin' | 'trail' }
 
 /** 見つけた記録。id は共通番号 */
 export interface Discovery { id: string; rev: number; updatedAt: number; ownerId: string; world: string; how: 'seen' | 'got' | 'made'; firstAt: number; pos: GeoPos | null }
@@ -29,7 +30,7 @@ const validCamp = (v: Bag) => validHome(v) && (v.body === undefined || nums(v.bo
 export const validBag = (p: unknown): p is Bag => { const v = p as Bag; return !!v && v.id === 'bag' && Number.isInteger(v.rev) && Number.isFinite(v.updatedAt) && typeof v.ownerId === 'string' && v.world === WORLD_ID && amounts(v.items, true) && (v.wear === undefined || amounts(v.wear, true)) && (v.held == null || typeof v.held === 'string') && validCamp(v) && (v.thrown === undefined || (Array.isArray(v.thrown) && v.thrown.length <= 60 && v.thrown.every(t => validGeo(t) && /^[a-z][a-z0-9_]{0,40}$/.test((t as Thrown).item)))); };
 export const cleanName = (s: string, fallback: string) => [...s.replace(/[\u0000-\u001f]/g, '').trim()].slice(0, MAX_NAME).join('') || fallback;
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-export const validPlace = (p: unknown): p is Place => { const v = p as Place; return !!v && typeof v.id === 'string' && v.id.length > 0 && v.id.length <= 80 && Number.isInteger(v.rev) && Number.isFinite(v.updatedAt) && typeof v.ownerId === 'string' && v.world === WORLD_ID && validGeo(v.pos) && typeof v.name === 'string' && (v.kind === 'home' || v.kind === 'pin'); };
+export const validPlace = (p: unknown): p is Place => { const v = p as Place; return !!v && typeof v.id === 'string' && v.id.length > 0 && v.id.length <= 80 && Number.isInteger(v.rev) && Number.isFinite(v.updatedAt) && typeof v.ownerId === 'string' && v.world === WORLD_ID && validGeo(v.pos) && typeof v.name === 'string' && ['home', 'pin', 'trail'].includes(v.kind); };
 
 export const validDiscovery = (p: unknown): p is Discovery => { const v = p as Discovery; return !!v && isId(v.id) && Number.isInteger(v.rev) && Number.isFinite(v.updatedAt) && typeof v.ownerId === 'string' && v.world === WORLD_ID && ['seen', 'got', 'made'].includes(v.how) && Number.isFinite(v.firstAt) && (v.pos === null || validGeo(v.pos)); };
 
@@ -71,6 +72,17 @@ export class WorldStore {
     this.onChange();
   }
   get home() { return this.places.find(p => p.kind === 'home') ?? null; }
+  /** 一覧と地球に出す所：帰る場所、あとは新しい順。印のすぐそばの自動の記録は、印にまとめる */
+  get spots(): Place[] { const own = this.places.filter(p => p.kind !== 'trail'), l = [...own, ...this.places.filter(p => p.kind === 'trail' && !own.some(o => apartKm(o.pos, p.pos) < SAME_KM))]; return l.sort((a, b) => +(b.kind === 'home') - +(a.kind === 'home') || b.updatedAt - a.updatedAt); }
+  /** この場所にあたる印か記録 */
+  spotAt(pos: GeoPos): Place | null { return this.spots.map(p => ({ p, d: apartKm(p.pos, pos) })).filter(x => x.d < SAME_KM).sort((a, b) => a.d - b.d)[0]?.p ?? null; }
+  /** 降りた所を記録する。前に来た所なら、日時だけ新しくする。同じ名前には番号を付ける */
+  async visit(pos: GeoPos, name: string, at = Date.now()): Promise<{ place: Place; first: boolean }> {
+    const o = this.spotAt(pos); if (o) { const p = { ...o, rev: o.rev + 1, updatedAt: Math.max(o.updatedAt, at) }; await this.commit(this.places.map(x => x.id === p.id ? p : x), [p]); return { place: p, first: false }; }
+    const base = cleanName(name, '知らない土地'), used = new Set(this.places.map(p => p.name)); let n = base; for (let i = 2; used.has(n); i++) n = `${[...base].slice(0, MAX_NAME - 4).join('')} ${i}`;
+    const place: Place = { id: uid(), rev: 1, updatedAt: at, ownerId: 'local', world: WORLD_ID, pos: { lat: pos.lat, lon: pos.lon }, name: n, kind: 'trail' }, old = this.places.filter(p => p.kind === 'trail').sort((a, b) => b.updatedAt - a.updatedAt).slice(MAX_TRAIL - 1).map(p => p.id);
+    await this.commit([...this.places.filter(p => !old.includes(p.id)), place], [place], old); return { place, first: true };
+  }
 
   /** 見つけた物を記録する。初めてなら true。2回目からは最初の記録を残す */
   async discover(id: string, how: Discovery['how'], pos: GeoPos | null): Promise<boolean> {
@@ -128,7 +140,7 @@ export class WorldStore {
   /** 帰る場所は1つだけ */
   async setHome(id: string) {
     if (!this.places.some(p => p.id === id)) return;
-    const put: Place[] = [], next = this.places.map(p => { const kind = p.id === id ? 'home' as const : 'pin' as const; if (kind === p.kind) return p; const q = { ...p, kind, rev: p.rev + 1, updatedAt: Date.now() }; put.push(q); return q; });
+    const put: Place[] = [], next = this.places.map(p => { const kind = p.id === id ? 'home' as const : p.kind === 'trail' ? 'trail' as const : 'pin' as const; if (kind === p.kind) return p; const q = { ...p, kind, rev: p.rev + 1, updatedAt: Date.now() }; put.push(q); return q; });
     await this.commit(next, put);
   }
   async remove(id: string) { await this.commit(this.places.filter(p => p.id !== id), [], [id]); }
@@ -138,7 +150,7 @@ export class WorldStore {
     let home = !!this.home;
     for (const p of list) {
       const o = m.get(p.id); if (o && o.rev >= p.rev) continue;
-      const q = { ...p, name: cleanName(p.name, '印'), kind: p.kind === 'home' && (!home || o?.kind === 'home') ? 'home' as const : 'pin' as const };
+      const q = { ...p, name: cleanName(p.name, '印'), kind: p.kind === 'home' && (!home || o?.kind === 'home') ? 'home' as const : p.kind === 'trail' && o?.kind !== 'home' ? 'trail' as const : 'pin' as const };
       if (q.kind === 'home') home = true;
       m.set(q.id, q); put.push(q);
     }

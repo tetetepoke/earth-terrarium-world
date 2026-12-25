@@ -4,8 +4,8 @@ import { OLD_BASE, parseOldGame, readRaw } from '../world/old-game';
 import { sites } from './sites';
 import type { Spot } from './walk';
 import type { WorldStore } from '../world/store';
-export function renderAdventure(root: HTMLElement, store: WorldStore, go: { choose(): void; suggest(): void; visit(id: string): void; walk(s: Spot): void; last: Spot | null }) {
-  const raw = readRaw(), old = parseOldGame(raw), home = store.home, pins = store.places.filter(p => p.kind === 'pin');
+export function renderAdventure(root: HTMLElement, store: WorldStore, go: { trail(): void; choose(): void; suggest(): void; visit(id: string): void; walk(s: Spot): void; last: Spot | null }) {
+  const raw = readRaw(), old = parseOldGame(raw), home = store.home, pins = store.spots.filter(p => p.kind !== 'home');
   const when = old?.savedAt ? new Intl.DateTimeFormat('ja-JP', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(old.savedAt) : null;
   root.innerHTML = `<div class="page"><h1>冒険</h1>
     <section class="card new"><h2>新しい地球</h2>
@@ -13,7 +13,7 @@ export function renderAdventure(root: HTMLElement, store: WorldStore, go: { choo
       ${go.last ? `<button class="go wide" data-l>続きから歩く</button>` : ''}
       ${home ? `<button class="${go.last ? 'btn' : 'go'} wide" data-p="${esc(home.id)}">${esc(home.name)}へ帰る</button><div class="pair"><button data-a="choose">ほかの場所を選ぶ</button><button data-a="suggest">暮らしやすい場所を探す</button></div>`
       : `<button class="${go.last ? 'btn' : 'go'} wide" data-a="suggest">暮らしやすい場所を探す</button><div class="pair"><button data-a="choose">地球から自分で選ぶ</button></div>`}
-      ${pins.length ? `<h3>つけた印</h3><div class="pair wrap">${pins.map(p => `<button data-p="${esc(p.id)}">${esc(p.name)}</button>`).join('')}</div>` : ''}
+      ${pins.length ? `<h3>行った所</h3><div class="pair wrap">${pins.slice(0, 5).map(p => `<button data-p="${esc(p.id)}">${esc(p.name)}</button>`).join('')}<button data-a="trail">🗺 地図と一覧で見る</button></div>` : ''}
       <h3>おすすめの場所</h3><div class="pair">${sites.map(s => `<button data-w="${s.id}">${s.name}</button>`).join('')}</div>
     </section>
     <section class="card old"><h2>今までの冒険</h2>
@@ -24,6 +24,7 @@ export function renderAdventure(root: HTMLElement, store: WorldStore, go: { choo
   root.querySelectorAll<HTMLElement>('[data-p]').forEach(b => b.onclick = () => go.visit(b.dataset.p!));
   root.querySelectorAll<HTMLElement>('[data-w]').forEach(b => b.onclick = () => go.walk(sites.find(x => x.id === b.dataset.w)!));
   const l = $('[data-l]', root); if (l) l.onclick = () => go.walk(go.last!);
+  const t = $('[data-a=trail]', root); if (t) t.onclick = go.trail;
   const c = $('[data-a=choose]', root); if (c) c.onclick = go.choose;
   const s = $('[data-a=suggest]', root); if (s) s.onclick = go.suggest;
 }

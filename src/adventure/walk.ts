@@ -47,7 +47,7 @@ const terrainOf = (e: Earth, g: EarthGeo) => made?.e === e ? made : made = (src 
 const NOON_LOW = new THREE.Color('#c4e0f7'), NOON_TOP = new THREE.Color('#3f86d8'), NOON_SKY = new THREE.Color('#cfe6ff'), DUSK = new THREE.Color('#f3a06c');
 const TALL = 1.6, HIGH = 5000, PITCH = 0.42, JUMP = 6.6, FALL = 22; // 高さ約1 m、0.6秒
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
-export interface WalkHost { store: WorldStore; fauna(): Promise<FaunaSource | null>; met(id: string): void; leave(): void; moved(p: GeoPos): void }
+export interface WalkHost { store: WorldStore; fauna(): Promise<FaunaSource | null>; met(id: string): void; leave(): void; moved(p: GeoPos): void; /** 世界地図に今いる所を描く */ map(c: HTMLCanvasElement, here: GeoPos): void; /** 行った所の一覧 */ trail(here: GeoPos): void }
 
 export class Walk {
   readonly T: WorldTerrain; readonly ground: Ground;
@@ -509,7 +509,7 @@ export class Walk {
     for (const v of this.lying.values()) { v.obj.position.copy(rel(v.at)); v.obj.visible = v.obj.position.length() < 200 && this.dist < 60; }
     if (this.clock - this.dressed > 60) { this.dressed = this.clock; this.ground.redress(); } // 時間がたつと、また育つ
     const T = this.target; this.mark.visible = !!T && this.dist < 60; if (T) { this.mark.position.copy(rel(this.ground.where(T.t))).addScaledVector(V(up), (T.t.shape < 5 ? 2.5 : T.t.shape === 9 ? 1.45 : 1) + Math.sin(this.clock * 4) * 0.05); this.mark.quaternion.copy(this.pin.quaternion); }
-    if (this.frames % 20 === 1) { const t = `${esc(this.place())}<small>高さ ${Math.max(0, Math.round(this.radius - this.T.R)).toLocaleString()} m・${this.temp()}℃・${this.time()}</small>`, b = $('.where', this.root); if (b.innerHTML !== t) b.innerHTML = t; }
+    if (this.frames % 20 === 1) { const t = `🗺 ${esc(this.place())}<small>高さ ${Math.max(0, Math.round(this.radius - this.T.R)).toLocaleString()} m・${this.temp()}℃・${this.time()}</small>`, b = $('.where', this.root); if (b.innerHTML !== t) b.innerHTML = t; }
     this.gl.render(this.scene, this.cam);
   }
   private cell() { return this.cellOf(this.dir); }
@@ -521,7 +521,7 @@ export class Walk {
   /** 科学計算の値と、補った分を分けて見せる */
   info() {
     const s = this.T.sample(this.dir), p = toGeo(this.dir), e = this.env(), m = (x: number) => `${Math.round(x).toLocaleString()} m`, row = (k: string, v: string) => `<dt>${k}</dt><dd>${v}</dd>`;
-    sheet(esc(this.place()), `<dl class="data">${row('時刻', this.time())}${row('気温', `${Math.round(e.tempC)}℃`)}${row('雨', `${Math.round(e.precipMm ?? 0).toLocaleString()} mm/年`)}${row('高さ', m(s.height))}${s.bank < Infinity ? row('川まで', s.bank < 0 ? '川の中' : s.bank < 1000 ? m(s.bank) : `${(s.bank / 1000).toFixed(1)} km`) : ''}</dl><details><summary>地形のデータ</summary><dl class="data">${row('地球の計算の標高', m(s.science))}${row('補った起伏', `${s.added >= 0 ? '+' : '−'}${m(Math.abs(s.added))}`)}${row('場所', `${Math.abs(p.lat).toFixed(4)}°${p.lat < 0 ? '南' : '北'}　${Math.abs(p.lon).toFixed(4)}°${p.lon < 0 ? '西' : '東'}`)}${row('地形の版', `${TERRAIN_VERSION}`)}${row('動作', `1秒に${Math.round(this.fps)}回・解像度 ${this.gl.getPixelRatio()}・三角形 ${this.gl.info.render.triangles.toLocaleString()}`)}</dl><p class="fine">地球の計算は約150 km ごとの値です。その間の丘や谷は、傾斜と岩石に合わせて補っています。</p></details>`);
+    const spot = this.host.store.spotAt(p), box = sheet(esc(spot?.name ?? this.place()), `<canvas class="atlasmap" role="img" aria-label="世界地図。赤い丸が今いる所"></canvas><button class="btn wide" data-a="trail">行った所の一覧</button><dl class="data">${row('ここは', this.place())}${row('時刻', this.time())}${row('気温', `${Math.round(e.tempC)}℃`)}${row('雨', `${Math.round(e.precipMm ?? 0).toLocaleString()} mm/年`)}${row('高さ', m(s.height))}${s.bank < Infinity ? row('川まで', s.bank < 0 ? '川の中' : s.bank < 1000 ? m(s.bank) : `${(s.bank / 1000).toFixed(1)} km`) : ''}</dl><details><summary>地形のデータ</summary><dl class="data">${row('地球の計算の標高', m(s.science))}${row('補った起伏', `${s.added >= 0 ? '+' : '−'}${m(Math.abs(s.added))}`)}${row('場所', `${Math.abs(p.lat).toFixed(4)}°${p.lat < 0 ? '南' : '北'}　${Math.abs(p.lon).toFixed(4)}°${p.lon < 0 ? '西' : '東'}`)}${row('地形の版', `${TERRAIN_VERSION}`)}${row('動作', `1秒に${Math.round(this.fps)}回・解像度 ${this.gl.getPixelRatio()}・三角形 ${this.gl.info.render.triangles.toLocaleString()}`)}</dl><p class="fine">地球の計算は約150 km ごとの値です。その間の丘や谷は、傾斜と岩石に合わせて補っています。</p></details>`); this.host.map($<HTMLCanvasElement>('canvas', box), p); $('[data-a=trail]', box).onclick = () => this.host.trail(p);
   }
   get stats() { return { ...this.ground.stats, tris: this.gl.info.render.triangles, calls: this.gl.info.render.calls, fps: this.fps, started: this.started, high: this.high, dist: this.dist, mates: this.people.mates.length, folk: this.crowd.count, swim: this.swim, act: this.act, hp: this.hp, temp: this.camp.body.temp, fatigue: this.camp.body.fatigue, asleep: this.asleep, hour: this.hour(), light: this.light, kcal: this.camp.body.kcal, water: this.camp.body.water, foe: this.foe?.b.sp.name ?? null, air: this.air, animals: this.animals?.count ?? 0, height: this.radius - this.T.R }; }
   /** 自動確認用：動く物を止めて、同じ絵になるかを見る */
