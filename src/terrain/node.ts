@@ -87,6 +87,11 @@ export function ashore(T: WorldTerrain, d: Vec3): Vec3 {
   for (let r = 10; r < 5000; r *= 1.12) for (let a = 0; a < 16; a++) { const x = Math.cos(a * Math.PI / 8) * r / T.R, y = Math.sin(a * Math.PI / 8) * r / T.R, p = [0, 1, 2].map(i => d[i] + E[i] * x + N[i] * y), m = Math.hypot(...p), q = p.map(v => v / m) as Vec3, s = T.sample(q); if (s.kind === 'land' && s.bank > 8 && groundRadius(T, q).slope < 0.5) return q; }
   return d;
 }
+/** まわり100 m に、家や焚き火を作れる平らな地面がどのくらいあるか 0〜1 */
+export function gentle(T: WorldTerrain, d: Vec3): number {
+  const l = Math.hypot(d[0], d[2]) || 1, E: Vec3 = [d[2] / l, 0, -d[0] / l], N: Vec3 = [-d[1] * d[0] / l, l, -d[1] * d[2] / l]; let ok = 0, n = 0;
+  for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const p = [0, 1, 2].map(k => d[k] + (E[k] * i + N[k] * j) * 25 / T.R), m = Math.hypot(...p), q = groundRadius(T, p.map(v => v / m) as Vec3); n++; if (q.water === null && q.slope < 0.3) ok++; } return ok / n;
+}
 /** 足元：いちばん細かい格子の三角形の上の高さ。描いている地面と同じ */
 export function groundRadius(T: WorldTerrain, d: Vec3): { r: number; water: number | null; slope: number } {
   const p = dirToFace(d[0], d[1], d[2]), M = 2 ** MAX_LEVEL * SEG, x = (p.s + 1) / 2 * M, y = (p.t + 1) / 2 * M, i = Math.min(M - 1, Math.floor(x)), j = Math.min(M - 1, Math.floor(y)), u = x - i, v = y - j, st = nodeSize(T.R, MAX_LEVEL) / SEG;

@@ -9,7 +9,7 @@ const NAMES: [House['kind'], string][] = [['cabin', '🏠 丸太の家'], ['shel
 /** その場所に残してきた物と、待っている仲間 */
 export function whatsAt(store: Pick<WorldStore, 'camp' | 'folk'>, pos: GeoPos): string[] {
   const near = (p: GeoPos) => apartKm(p, pos) < SAME_KM, h = store.camp.houses.filter(near), out = NAMES.filter(([k]) => h.some(x => x.kind === k)).map(([k, n]) => k === 'cabin' && !h.some(x => x.kind === k && x.stage === 25) ? `${n}（作りかけ）` : n);
-  const wait = store.folk.filter(f => f.p.role === 'wait' && near(f)).map(f => f.p.name); if (wait.length) out.push(`🤝 ${wait.join('・')}が待っている`); return out;
+  const live = store.folk.filter(f => f.p.role === 'resident' && near({ lat: f.homeLat, lon: f.homeLon })).map(f => f.p.name), v = store.camp.village; if (v && near(v)) out.unshift(`🏘 ${v.name}${live.length ? `（${live.slice(0, 3).join('・')}${live.length > 3 ? `ほか${live.length - 3}人` : ''}が暮らす）` : ''}`); const wait = store.folk.filter(f => f.p.role === 'wait' && near(f)).map(f => f.p.name); if (wait.length) out.push(`🤝 ${wait.join('・')}が待っている`); return out;
 }
 /** 記録を始める前に行った所：建てた物・焚き火・会った人・発見の場所から探す。古い順 */
 export function pastPlaces(store: Pick<WorldStore, 'camp' | 'folk' | 'found'>, last: GeoPos | null, now: number): { pos: GeoPos; at: number }[] {

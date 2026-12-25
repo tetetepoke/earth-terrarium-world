@@ -12,7 +12,7 @@ import { floraAt } from '@et/earth/flora';
 import { MOVE, gaitFor } from '@et/game/movement';
 import type { EarthGeo } from '../earth/geo-data';
 import { WorldTerrain, TERRAIN_VERSION, type TerrainSource } from '../terrain/terrain';
-import { ashore, groundRadius } from '../terrain/node';
+import { ashore, gentle, groundRadius } from '../terrain/node';
 import { Ground, type Thing } from '../terrain/ground';
 import { ITEMS, CATEGORIES } from '@et/game/data';
 import type { WorldStore } from '../world/store';
@@ -26,13 +26,16 @@ import { cropMesh } from '@et/game/structures';
 import { plantSuitability } from '@et/game/catalog';
 import { cabinMesh } from './cabin-view';
 import { Blend } from './blend';
+import { DEFAULT_VILLAGE_NAME, VILLAGE_R } from '@et/game/village';
+import { MAX_RESIDENTS, VillageWork, WORKS, lootText, type Loot, type Spring, type Work } from './village';
+import { skillOf } from '@et/game/people';
 import { Yard, cabinText, tooClose } from './yard';
 import { CABIN_LOGS, CABIN_STAGES, HOUSE_KINDS, ROOF, HOUSES, dayWarmth, hourAt, sunDir, type House, type HouseKind, Camp, FIRE_RECIPE, MAX_FUEL, SLOTS, WAYS, cookProblem, cookables, cookables1, resultOf, type Fire } from './camp';
 import { comb, cross, dot, flat, unit } from '../terrain/vec';
 import { toDir, toGeo, type GeoPos } from '../world/geo';
 import { $, esc, sheet, hideSheet, toast } from '../shell/ui';
 import { foodKcal, greeting, moodIcon, topNeed, traitIcons, trustLabel } from '@et/game/people';
-import { People, tipFor, type Folk } from './people';
+import { People, tipFor, type Folk, type Task } from './people';
 import { FolkView } from './folk-view';
 import { Animals, type One } from './animals';
 import { strike, type Beast } from './beasts';
@@ -45,6 +48,8 @@ export const terrainSource = (e: Earth, g: EarthGeo): TerrainSource => ({ N: e.h
 let made: { e: Earth; T: WorldTerrain; src: TerrainSource } | null = null;
 const terrainOf = (e: Earth, g: EarthGeo) => made?.e === e ? made : made = (src => ({ e, src, T: new WorldTerrain(src) }))(terrainSource(e, g));
 
+/** 「暮らしやすい場所」に出してよい、ゆるやかな土地か */
+export const easyLand = (e: Earth, g: EarthGeo, d: Vec3) => gentle(terrainOf(e, g).T, d) >= 0.4;
 const NOON_LOW = new THREE.Color('#c4e0f7'), NOON_TOP = new THREE.Color('#3f86d8'), NOON_SKY = new THREE.Color('#cfe6ff'), DUSK = new THREE.Color('#f3a06c');
 const TALL = 1.6, HIGH = 5000, PITCH = 0.42, JUMP = 6.6, FALL = 22; // 高さ約1 m、0.6秒
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
@@ -60,7 +65,7 @@ export class Walk {
   private hero = new THREE.Group(); private shade: THREE.Mesh; private pin: THREE.Mesh; private mixer: THREE.AnimationMixer | null = null; private acts: Record<string, THREE.AnimationAction> = {}; private blend = new Blend(this.acts);
   private animals: Animals | null = null; private nature: Nature; private target: { t: Thing; k: Kind; pick: boolean; fell: boolean } | null = null; private mark: THREE.Mesh; private busy = 0; private dressed = 0;
   private models = new Atlas('./play/atlas/'); private modelsReady: Promise<unknown> | null = null; private hand: THREE.Object3D | null = null; private tool: { id: string; obj: THREE.Group } | null = null; private falling: { m: THREE.Mesh; at: Vec3; q: THREE.Quaternion; axis: THREE.Vector3; t: number }[] = []; private heroReady = false;
-  yard!: Yard; private plot: House | null = null; private box: House | null = null; private site: House | null = null; private grewAt = -9;
+  yard!: Yard; hamlet!: VillageWork; private prey = new Map<string, string>(); private catching = false; /** 住民のお知らせは、1分に1回まで */ private toldAt = 0; private beds = ''; private plot: House | null = null; private box: House | null = null; private site: House | null = null; private grewAt = -9;
   readonly camp: Camp; /** 体力 0〜100 */ get hp() { return this.camp.body.hp; } set hp(v: number) { this.camp.body.hp = v; }
   private hearth: Fire | null = null; private hearths = new Map<number, { obj: THREE.Group; at: Vec3 }>(); private glow = new THREE.PointLight('#ff9a3c', 0, 14, 1.6); private told1 = new Set<string>();
   readonly people: People; private crowd: FolkView; private mate: Folk | null = null;
@@ -85,6 +90,7 @@ export class Walk {
     // 星：地球のまわりの決まった向き。夜だけ見える
     const sp = new Float32Array(500 * 3); for (let k = 0; k < 500; k++) { const y = 2 * ((k * 0.618034) % 1) - 1, a = k * 2.39996 + Math.sin(k * 12.9) * 0.7, q = Math.sqrt(1 - y * y); sp[k * 3] = Math.cos(a) * q; sp[k * 3 + 1] = y; sp[k * 3 + 2] = Math.sin(a) * q; }
     this.stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(sp, 3)), new THREE.PointsMaterial({ color: '#ffffff', size: 2.2, sizeAttenuation: false, transparent: true, depthWrite: false, fog: false })); this.stars.frustumCulled = false; this.stars.renderOrder = -0.5;
+    this.hamlet = new VillageWork(this.camp, this.nature, this.T.R);
     this.people = new People(this.T, host.store, Math.random, d => earth.f.tempC[this.cellOf(d)] - 0.0065 * Math.max(0, this.T.sample(d).height)); this.crowd = new FolkView(this.T); this.people.around(this.dir); this.people.first(this.dir, this.look); this.people.gather(this.dir, this.look);
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { up: { value: new THREE.Vector3() }, low: { value: new THREE.Color('#c4e0f7') }, top: { value: new THREE.Color('#3f86d8') } }, vertexShader: 'varying vec3 p; void main(){ p=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position*10.,1.); }', fragmentShader: 'uniform vec3 up,low,top; varying vec3 p; void main(){ gl_FragColor=vec4(mix(low,top,smoothstep(0.,.75,dot(normalize(p),up))),1.);\n#include <colorspace_fragment>\n}' }));
     this.dome.frustumCulled = false; this.dome.renderOrder = -1;
@@ -173,7 +179,8 @@ export class Walk {
         const l = G.things.filter(t => t !== this.target?.t && Math.hypot(...comb([G.where(t), 1], [from, -this.radius])) < 14).map(t => ({ t, k: this.nature.kindOf(t.id, t.grove, t.center, t.shape, t.r) })).filter(x => x.k && this.nature.ready(x.t.id, x.k)), x = l[Math.floor(Math.random() * l.length)]; if (!x) return null; const at = unit(G.where(x.t));
         return { at, take: async () => { if (this.closed) return null; const g = await this.nature.gather(x.t.id, x.k!, at); if (this.closed) return null; G.redress(); return g.items.length ? g.items.map(([i, n]) => `${ITEMS[i].name}×${n}`).join('・') : null; } };
       },
-    }, p => this.solid(p, false));
+      work: f => this.workFor(f), eat: f => { void this.hamlet.eat(f.p).then(i => { if (i) { f.anim = 'Eat'; f.animUntil = this.clock + 2; } }).catch(e => console.error(e)); },
+    }, p => this.solid(p, false)); this.villageTick();
     for (const e of this.people.events.splice(0)) toast(e);
     if (this.frames % 120 === 7) {
       this.people.around(this.dir); void this.people.save().catch(this.oops);
@@ -184,15 +191,73 @@ export class Walk {
   openTalk(say = '', food = false, f = this.mate) {
     if (!f || ($('#sheet').hidden && !this.free())) return; const day = this.today(), p = f.p, bag = this.host.store.bag, line = say || greeting(p, day), name = p.met ? p.name : 'はじめて会う人';
     if (!p.met) void this.people.meet(f, day).catch(this.oops); const need = topNeed(p), foods = Object.entries(bag).filter(([i, n]) => n > 0 && foodKcal(i) > 0).sort((a, b) => foodKcal(b[0]) - foodKcal(a[0])), back = '<button class="btn wide" data-t="back">もどる</button>';
+    const live = p.role === 'follow' || p.role === 'wait' ? `<button class="btn wide" data-t="live">🏘 村に住んでもらう</button>` : p.role === 'resident' ? '<button class="btn wide" data-t="live">仕事を変える</button><button class="btn wide" data-t="village">🏘 村のようす</button>' : '';
     const role = p.role === 'wild' ? '<button class="btn wide" data-t="invite">仲間に誘う</button>' : p.role === 'follow' ? '<button class="btn wide" data-t="wait">ここで待っていてもらう</button>' : '<button class="btn wide" data-t="follow">いっしょに行く</button>';
-    const main = `<p class="say">「${esc(line)}」</p><div class="bond"><span>${moodIcon(p)} ${p.role === 'wild' ? trustLabel(p.trust) : p.role === 'follow' ? '仲間' : '仲間（待っている）'}</span><div role="img" aria-label="信頼 ${Math.round(p.trust)}"><i style="width:${Math.round(p.trust)}%"></i></div></div><p class="fine">${traitIcons(p.traits).join('　')}${need ? `<br>${need.icon} ${need.text}` : ''}</p><button class="go wide" data-t="talk">話す</button><button class="btn wide" data-t="food">食べ物をあげる</button>${role}`;
+    const main = `<p class="say">「${esc(line)}」</p><div class="bond"><span>${moodIcon(p)} ${p.role === 'wild' ? trustLabel(p.trust) : p.role === 'follow' ? '仲間' : p.role === 'resident' ? `村の住民${p.job ? `・${WORKS.find(w => w.id === p.job)?.name ?? ''}` : ''}` : '仲間（待っている）'}</span><div role="img" aria-label="信頼 ${Math.round(p.trust)}"><i style="width:${Math.round(p.trust)}%"></i></div></div><p class="fine">${traitIcons(p.traits).join('　')}${need ? `<br>${need.icon} ${need.text}` : ''}</p><button class="go wide" data-t="talk">話す</button><button class="btn wide" data-t="food">食べ物をあげる</button>${role}${live}`;
     const give = `<p>何をあげますか。おなかがすいているほど喜びます。</p>${foods.length ? `<ul class="items">${foods.map(([i, n]) => `<li><span>${ITEMS[i].icon}</span><div><b>${esc(ITEMS[i].name)}</b><small>持っている数 ${n}</small></div><button class="go" data-g="${i}">あげる</button></li>`).join('')}</ul>` : '<p>あげられる食べ物がありません。</p>'}${back}`;
     const box = sheet(esc(name), food ? give : main), on = (k: string, g: () => void) => { const b = box.querySelector<HTMLElement>(`[data-t=${k}]`); if (b) b.onclick = g; };
     const act = (g: () => Promise<string>) => { box.querySelectorAll('button').forEach(b => { b.disabled = true; }); void g().then(m => { if (!this.closed && !$('#sheet').hidden) this.openTalk(m, false, f); }).catch(e => { this.oops(e); if (!this.closed) hideSheet(); }).finally(() => box.querySelectorAll('button').forEach(b => { b.disabled = false; })); };
     on('talk', () => act(async () => await this.people.talk(f, day) ? tipFor(f.p, day) : '今日はもう、たくさん話したね。また明日')); on('food', () => this.openTalk(say, true, f)); on('back', () => this.openTalk(say, false, f));
+    on('live', () => this.askLive(f)); on('village', () => this.openVillage());
     on('invite', () => act(async () => { const x = await this.people.invite(f, day); if (x.ok) { toast(`${f.p.name}が仲間になりました`); return 'うん、いっしょに行こう！'; } return x.why; }));
     on('wait', () => act(async () => { await this.people.role(f, 'wait'); return 'わかった。ここで待ってるね'; })); on('follow', () => act(async () => await this.people.role(f, 'follow') ? 'よし、行こう！' : 'いっしょに歩けるのは4人までだね'));
     box.querySelectorAll<HTMLElement>('[data-g]').forEach(b => b.onclick = () => act(async () => { const i = b.dataset.g!, d = await this.people.give(f, i, day); return d === null ? 'あれ、もう無いみたい' : d > 5 ? `${ITEMS[i].name}だ！ すごくうれしい、ありがとう` : d ? 'ありがとう。助かるよ' : 'ありがとう。でも今日はもう十分だよ'; }));
+  }
+  // ---------- 村と仕事 ----------
+  /** 村のまわりの、採れる草木と石 */
+  private springs(r: number, from: Vec3): Spring[] { const G = this.ground; return G.things.filter(t => t !== this.target?.t && Math.hypot(...comb([G.where(t), 1], [from, -this.radius])) < r).map(t => ({ id: t.id, k: this.nature.kindOf(t.id, t.grove, t.center, t.shape, t.r)!, at: unit(G.where(t)) })).filter(x => x.k); }
+  private center() { const v = this.camp.village; return v ? toDir(v) as Vec3 : null; }
+  private apart(a: Vec3, b: Vec3) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * this.T.R; }
+  /** 水をくめる川が、村から歩いて行けるか */
+  private wetTown() { const c = this.center(); return !!c && this.T.sample(c).bank < 400; }
+  /** 物置まで運んで、しまう */
+  private carry(f: Folk, put: (box: number) => Promise<Loot | true | null>): Task | null {
+    const b = this.hamlet.box(f.d); if (!b) return null; const at = this.yard.frame(b).d; return { at: () => at, stop: 1.3, speed: 1.7, until: this.clock + 120, reach: () => { f.task = null; f.throwAt = this.clock + 2; f.anim = 'PickUp'; f.animUntil = this.clock + 1.1; void put(b.id).then(g => { if (Array.isArray(g) && !this.closed && this.apart(f.d, this.dir) < 40 && this.clock > this.toldAt) { this.toldAt = this.clock + 60; toast(`${f.p.name}が、${lootText(g)}を物置に入れました`); } }).catch(e => console.error(e)); } };
+  }
+  private workFor(f: Folk): Task | null {
+    const c = this.center(), T = this.hamlet, p = f.p; if (!c || !T.box()) return null; const go = (at: Vec3, stop: number, anim: string, sec: number, next: () => Task | null): Task => ({ at: () => at, stop, speed: 1.9, until: this.clock + 120, reach: () => { f.anim = anim; f.animUntil = this.clock + sec; f.task = next(); } });
+    if (p.job === 'gather') { const l = this.springs(VILLAGE_R + 45, c).filter(s => T.worth(s, p)).sort((a, b) => this.apart(a.at, f.d) - this.apart(b.at, f.d)).slice(0, 6), s = l[Math.floor(Math.random() * l.length)]; return s ? go(s.at, 1.1, 'PickUp', 1.6, () => this.carry(f, b => T.gather(p, s, b))) : null; }
+    if (p.job === 'farm') { const j = T.farmJob((o, k) => this.suit(o, k).suit, this.wetTown()); if (!j) return null; const at = this.yard.frame(j.farm).d, b = T.box(at)!; return j.act === 'reap' ? go(at, 1.2, 'PickUp', 1.8, () => this.carry(f, x => T.farm(p, j, x))) : go(at, 1.2, 'PickUp', 1.8, () => { void T.farm(p, j, b.id).then(ok => { if (ok && !this.closed && this.apart(f.d, this.dir) < 40) toast(`${p.name}が、${j.act === 'water' ? '畑に水をやりました' : `${CROPS[j.seed!].name}を植えました`}`); }).catch(e => console.error(e)); return null; }); }
+    if (p.job === 'cook') { const h = T.dish() && T.fire(); return h ? go(toDir(h) as Vec3, 1.4, 'Sit', 3, () => this.carry(f, b => T.cook(p, b))) : null; }
+    return p.job === 'hunt' ? this.huntFor(f, c) : null;
+  }
+  /** 村から300 m 以内の、おとなしい動物を狩る。10 m まで近づいて石槍を投げる */
+  private huntFor(f: Folk, c: Vec3): Task | null {
+    const taken = new Set([...this.prey].filter(([k]) => k !== f.key).map(([, v]) => v)), o = this.animals?.beasts.filter(o => o !== this.foe && !taken.has(o.key) && o.b.mood !== 'dead' && o.b.sp.huntable && o.b.sp.temperament === 'shy' && o.b.sp.massKg >= 1 && o.b.sp.massKg <= 300 && this.apart(o.b.d, c) < 300).sort((a, b) => this.apart(a.b.d, f.d) - this.apart(b.b.d, f.d))[0]; if (!o) return null; this.prey.set(f.key, o.key); let next = 0;
+    const alive = () => !o.dead, cut: Task = { at: () => alive() ? o.b.d : null, stop: 1.4, speed: 2.6, until: this.clock + 90, reach: () => { if (!alive()) { f.task = null; return; } f.anim = 'PickUp'; f.animUntil = this.clock + 1.8; this.animals?.remove(o); if (this.carcass === o) this.carcass = null; this.prey.delete(f.key); const loot = (Object.entries(o.b.sp.yields) as Loot).filter(([, n]) => n > 0); f.task = this.carry(f, b => this.hamlet.bring(loot, b)); } };
+    return { at: () => alive() ? o.b.d : null, stop: 10, speed: 3, until: this.clock + 100, reach: () => {
+      if (o.b.mood === 'dead') { f.task = cut; return; } f.h = flat(comb([o.b.d, 1], [f.d, -1], [f.h, 1e-12]), f.d); if (this.clock < next) return; next = this.clock + 3; f.anim = 'Swing'; f.animUntil = this.clock + 0.8; const s = skillOf(f.p, 'hunt'); f.p.skill = { ...f.p.skill, hunt: Math.min(1, s + 0.004) };
+      if (Math.random() < 0.15 + f.p.traits.brave * 0.15 + s * 0.3 && strike(o.b, 40 + Math.random() * 30, this.clock, f.d)) { f.task = cut; if (this.apart(f.d, this.dir) < 60) toast(`${f.p.name}が、${o.b.sp.name}をしとめました`); }
+    } };
+  }
+  /** 寝る所を割り当て、村にいる間は時刻を進める。久しぶりに戻ったら、留守の間の仕事をまとめて進める */
+  private housing() {
+    const l = this.people.residents, beds = this.hamlet.beds(), key = `${l.map(f => f.key).join()}|${beds.map(b => b.id).join()}`;
+    if (key !== this.beds) { this.beds = key; l.forEach((f, i) => { const b = beds[i]; f.p.bedId = b?.id; if (b) f.home = toDir(b.at) as Vec3; }); }
+  }
+  private villageTick() {
+    const c = this.center(); if (!c || this.frames % 60 !== 11) return; this.housing(); const l = this.people.residents;
+    const v = this.camp.village!, far = this.apart(c, this.dir); if (far > 110 || !this.ground.things.length || this.catching || !l.length) return;
+    if (this.camp.now() - v.seen < 120000 || this.asleep) { v.seen = Math.max(v.seen, this.camp.now()); return; }
+    this.catching = true; void this.hamlet.catchUp(l.map(f => f.p), () => this.springs(VILLAGE_R + 45, c), (o, k) => this.suit(o, k).suit, this.wetTown()).then(o => { if (this.closed) return; const n = Object.entries(o).sort((a, b) => b[1] - a[1]); this.ground.redress(); if (n.length) toast(`留守の間に、${n.slice(0, 3).map(([i, k]) => `${ITEMS[i].name}×${k}`).join('・')}${n.length > 3 ? 'など' : ''}が物置に入りました`); }).catch(e => console.error(e)).finally(() => { this.catching = false; });
+  }
+  /** 村に住んでもらう。村が無ければ、名前を付けてつくる */
+  private askLive(f: Folk) {
+    const v = this.camp.village, c = this.center(), near = this.near3('storage', VILLAGE_R), l = this.people.residents, here = c && this.apart(c, this.dir) < VILLAGE_R + 15; const back = (m: string) => this.openTalk(m, false, f);
+    if (v && l.length && !here) return back(`${v.name}に戻ってから、頼んでね`); if (f.p.role !== 'resident' && l.length >= MAX_RESIDENTS) return back(`村に住めるのは${MAX_RESIDENTS}人までだね`);
+    if (!here && !near) return back('物置のある所なら、住めるよ。取った物をしまえるからね'); if (here && v) return this.pickWork(f);
+    const box = sheet('村をつくる', `<p>この物置のまわりを、村にします。${v ? `今の「${esc(v.name)}」は、ここに移ります。` : ''}</p><form class="rename"><label>村の名前<input maxlength="16" value="${esc(v?.name ?? DEFAULT_VILLAGE_NAME)}" enterkeyhint="done"></label><button class="go">決める</button></form>`);
+    $<HTMLFormElement>('form', box).onsubmit = e => { e.preventDefault(); const name = $<HTMLInputElement>('input', box).value; void this.camp.found(name, { lat: near!.lat, lon: near!.lon }).then(ok => { if (this.closed) return; if (!ok) return toast('名前を入れてください'); toast(`${this.camp.village!.name}ができました`); this.beds = ''; this.pickWork(f); }).catch(this.oops); };
+  }
+  private pickWork(f: Folk) {
+    const row = (id: string, icon: string, name: string, note: string, on: boolean) => `<li><span>${icon}</span><div><b>${name}</b><small>${note}</small></div><button class="go" data-w="${id}" ${on ? 'disabled' : ''}>${on ? '今の仕事' : '頼む'}</button></li>`, live = f.p.role === 'resident';
+    const box = sheet(`${esc(f.p.name)}の仕事`, `<ul class="items">${WORKS.map(w => row(w.id, w.icon, w.name, w.note, live && f.p.job === w.id)).join('')}${row('', '🏡', 'のんびり', '決まった仕事をせず、村で暮らす', live && !f.p.job)}</ul>`);
+    box.querySelectorAll<HTMLButtonElement>('[data-w]').forEach(b => b.onclick = () => { b.disabled = true; const c = this.center()!, i = this.people.residents.length, a = i * 2.4, n = flat([0.3, 1, 0.2], c), home = live ? null : unit(comb([c, 1], [n, Math.cos(a) * 4 / this.T.R], [cross(n, c), Math.sin(a) * 4 / this.T.R])); void this.people.role(f, 'resident', (b.dataset.w || null) as Work | null, home).then(() => { if (this.closed) return; this.beds = ''; this.housing(); f.throwAt = 0; f.helpAt = 0; const w = WORKS.find(x => x.id === f.p.job); this.openTalk(w ? `わかった、${w.name}をするよ` : 'じゃあ、村でのんびり暮らすね', false, f); }).catch(this.oops); });
+  }
+  openVillage() {
+    const v = this.camp.village; if (!v) return; this.housing(); const l = this.people.residents, st = this.hamlet.stage(l.length), d = this.hamlet.days(l.length), beds = this.hamlet.beds().length, n = st.next, stock = Object.entries(this.hamlet.stock()).sort((a, b) => b[1] - a[1]);
+    const box = sheet(esc(v.name), `<p class="lead">${st.icon} ${st.name}${n ? `。次の「${n.name}」まで、${[n.needPop ? `あと${n.needPop}人` : '', n.needBuilds ? `建物あと${n.needBuilds}つ` : ''].filter(Boolean).join('と')}` : ''}</p><dl class="facts"><div><dt>住民</dt><dd>${l.length}人</dd></div><div><dt>寝る所</dt><dd>${beds}</dd></div><div><dt>食べ物</dt><dd>${d < 10 ? d.toFixed(1) : Math.round(d)}日分</dd></div></dl>${beds < l.length ? '<p>寝る所が足りません。村の中に、寝床や小屋を建てましょう。</p>' : ''}${l.length ? `<ul class="spots">${l.map((f, i) => { const w = WORKS.find(x => x.id === f.p.job), need = topNeed(f.p); return `<li><i>${i + 1}</i><div><b>${esc(f.p.name)}</b><small>${w ? `${w.icon} ${w.name}` : '🏡 のんびり'}・${need ? `${need.icon} ${need.text}` : moodIcon(f.p)}</small></div><button data-r="${i}">仕事</button></li>`; }).join('')}</ul>` : '<p>まだだれも住んでいません。仲間に話して「村に住んでもらう」を選んでください。</p>'}<details><summary>物置の中身</summary><p>${stock.length ? stock.map(([i, k]) => `${ITEMS[i].icon}${esc(ITEMS[i].name)}×${k}`).join('、') : '空です。'}</p></details><form class="rename"><label>村の名前<input maxlength="16" value="${esc(v.name)}" enterkeyhint="done"></label><button class="go">変える</button></form>`);
+    box.querySelectorAll<HTMLElement>('[data-r]').forEach(b => b.onclick = () => this.pickWork(l[+b.dataset.r!])); $<HTMLFormElement>('form', box).onsubmit = e => { e.preventDefault(); void this.camp.found($<HTMLInputElement>('input', box).value, null).then(ok => { if (!this.closed) { toast(ok ? '名前を変えました' : '名前を入れてください'); if (ok) this.openVillage(); } }).catch(this.oops); };
   }
   // ---------- 服・寝床・小屋・昼と夜 ----------
   private dressUp() { this.rig?.sync(this.host.store.gear as Parameters<GearRig['sync']>[0]); }
@@ -519,7 +584,7 @@ export class Walk {
   /** 科学計算の値と、補った分を分けて見せる */
   info() {
     const s = this.T.sample(this.dir), p = toGeo(this.dir), e = this.env(), m = (x: number) => `${Math.round(x).toLocaleString()} m`, row = (k: string, v: string) => `<dt>${k}</dt><dd>${v}</dd>`;
-    const spot = this.host.store.spotAt(p), box = sheet(esc(spot?.name ?? this.place()), `<canvas class="atlasmap" role="img" aria-label="世界地図。赤い丸が今いる所"></canvas><button class="btn wide" data-a="trail">行った所の一覧</button><dl class="data">${row('ここは', this.place())}${row('時刻', this.time())}${row('気温', `${Math.round(e.tempC)}℃`)}${row('雨', `${Math.round(e.precipMm ?? 0).toLocaleString()} mm/年`)}${row('高さ', m(s.height))}${s.bank < Infinity ? row('川まで', s.bank < 0 ? '川の中' : s.bank < 1000 ? m(s.bank) : `${(s.bank / 1000).toFixed(1)} km`) : ''}</dl><details><summary>地形のデータ</summary><dl class="data">${row('地球の計算の標高', m(s.science))}${row('補った起伏', `${s.added >= 0 ? '+' : '−'}${m(Math.abs(s.added))}`)}${row('場所', `${Math.abs(p.lat).toFixed(4)}°${p.lat < 0 ? '南' : '北'}　${Math.abs(p.lon).toFixed(4)}°${p.lon < 0 ? '西' : '東'}`)}${row('地形の版', `${TERRAIN_VERSION}`)}${row('動作', `1秒に${Math.round(this.fps)}回・解像度 ${this.gl.getPixelRatio()}・三角形 ${this.gl.info.render.triangles.toLocaleString()}`)}</dl><p class="fine">地球の計算は約150 km ごとの値です。その間の丘や谷は、傾斜と岩石に合わせて補っています。</p></details>`); this.host.map($<HTMLCanvasElement>('canvas', box), p); $('[data-a=trail]', box).onclick = () => this.host.trail(p);
+    const spot = this.host.store.spotAt(p), box = sheet(esc(spot?.name ?? this.place()), `<canvas class="atlasmap" role="img" aria-label="世界地図。赤い丸が今いる所"></canvas><button class="btn wide" data-a="trail">行った所の一覧</button>${this.camp.village && this.apart(this.center()!, this.dir) < 1000 ? `<button class="btn wide" data-a="village">🏘 ${esc(this.camp.village.name)}のようす</button>` : ''}<dl class="data">${row('ここは', this.place())}${row('時刻', this.time())}${row('気温', `${Math.round(e.tempC)}℃`)}${row('雨', `${Math.round(e.precipMm ?? 0).toLocaleString()} mm/年`)}${row('高さ', m(s.height))}${s.bank < Infinity ? row('川まで', s.bank < 0 ? '川の中' : s.bank < 1000 ? m(s.bank) : `${(s.bank / 1000).toFixed(1)} km`) : ''}</dl><details><summary>地形のデータ</summary><dl class="data">${row('地球の計算の標高', m(s.science))}${row('補った起伏', `${s.added >= 0 ? '+' : '−'}${m(Math.abs(s.added))}`)}${row('場所', `${Math.abs(p.lat).toFixed(4)}°${p.lat < 0 ? '南' : '北'}　${Math.abs(p.lon).toFixed(4)}°${p.lon < 0 ? '西' : '東'}`)}${row('地形の版', `${TERRAIN_VERSION}`)}${row('動作', `1秒に${Math.round(this.fps)}回・解像度 ${this.gl.getPixelRatio()}・三角形 ${this.gl.info.render.triangles.toLocaleString()}`)}</dl><p class="fine">地球の計算は約150 km ごとの値です。その間の丘や谷は、傾斜と岩石に合わせて補っています。</p></details>`); this.host.map($<HTMLCanvasElement>('canvas', box), p); $('[data-a=trail]', box).onclick = () => this.host.trail(p); const vb = box.querySelector<HTMLElement>('[data-a=village]'); if (vb) vb.onclick = () => this.openVillage();
   }
   get stats() { return { ...this.ground.stats, tris: this.gl.info.render.triangles, calls: this.gl.info.render.calls, fps: this.fps, started: this.started, high: this.high, dist: this.dist, mates: this.people.mates.length, folk: this.crowd.count, swim: this.swim, act: this.blend.act, blend: this.blend.weights, hp: this.hp, temp: this.camp.body.temp, fatigue: this.camp.body.fatigue, asleep: this.asleep, hour: this.hour(), light: this.light, kcal: this.camp.body.kcal, water: this.camp.body.water, foe: this.foe?.b.sp.name ?? null, air: this.air, animals: this.animals?.count ?? 0, height: this.radius - this.T.R }; }
   /** 自動確認用：動く物を止めて、同じ絵になるかを見る */
