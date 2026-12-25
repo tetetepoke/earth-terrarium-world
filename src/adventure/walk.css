@@ -33,3 +33,6 @@
 #walk .vitals .tired i { background: #c7a4ff; } #walk .temp { margin: 0; font-size: 13px; font-weight: 700; }
 #walk .dream { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 16px; padding-bottom: calc(var(--b) + 40px); background: linear-gradient(#060b24b0, #060b2470); font-size: 18px; } #walk .dream[hidden] { display: none; }
 #walk.sleeping .jump, #walk.sleeping .sneak, #walk.sleeping .chip, #walk.sleeping .acts, #walk.sleeping .where { visibility: hidden; }
+.say { margin: 0; padding: 14px 18px; border-radius: 18px; background: #0b1640; font-size: 17px; line-height: 1.7; }
+.say ~ .wide + .wide { margin-top: 10px; }
+.bond { display: flex; align-items: center; gap: 12px; font-weight: 700; } .bond > div { flex: 1; height: 10px; border-radius: 5px; background: #ffffff2e; overflow: hidden; } .bond i { display: block; height: 100%; background: #ff9db0; }

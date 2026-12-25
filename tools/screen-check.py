@@ -38,7 +38,7 @@ with sync_playwright() as p:
         for r in ('flake', 'cord', 'cord', 'axe'): pg.click(f'[data-make={r}]'); pg.wait_for_timeout(500)
         ok(f'{name} 石斧を作って手に持つ', pg.evaluate("__world.store.held") == 'stone_axe', pg.evaluate("JSON.stringify(__world.store.bag)")); pg.click('[data-tab=have]'); pg.wait_for_timeout(300); shot('5have'); fit('持っている物'); pg.click('#sheet button[data-x]')
         pg.wait_for_function("__world.walk().ground.things.some(t=>t.shape<4)", timeout=20000)
-        pg.evaluate('''()=>{const w=__world.walk(),G=w.ground,D=t=>Math.hypot(...G.where(t).map((v,i)=>v-w.dir[i]*w.radius)),t=G.things.filter(t=>t.shape<4).sort((a,b)=>D(a)-D(b))[0],p=G.where(t),l=Math.hypot(...p),d=p.map((x,i)=>x/l-w.look[i]*1.5/l),m=Math.hypot(...d);w.dir=d.map(x=>x/m)}''')
+        pg.evaluate('''()=>{const w=__world.walk(),G=w.ground,D=t=>Math.hypot(...G.where(t).map((v,i)=>v-w.dir[i]*w.radius)),E=(a,b)=>Math.hypot(...G.where(a).map((v,i)=>v-G.where(b)[i])),t=G.things.filter(t=>t.shape<4&&!G.things.some(o=>o!==t&&E(o,t)<4)).sort((a,b)=>D(a)-D(b))[0],p=G.where(t),l=Math.hypot(...p),d=p.map((x,i)=>x/l-w.look[i]*1.5/l),m=Math.hypot(...d);w.dir=d.map(x=>x/m)}''')
         pg.wait_for_selector('[data-a=fell]:not([hidden])', timeout=20000); pg.wait_for_timeout(2500); shot('5axe'); fit('木のそば'); pg.click('[data-a=fell]'); pg.wait_for_function("__world.store.bag.log>0", timeout=20000); pg.wait_for_timeout(500); shot('5fall'); pg.wait_for_timeout(4000); shot('5stump')
         ok(f'{name} 木を切り倒すと切り株になる', pg.evaluate("[...__world.store.taken.values()].some(t=>t.felled)"))
         # 焚き火を作り、火をつけ、肉を焼いて食べる
@@ -64,6 +64,17 @@ with sync_playwright() as p:
             pg.wait_for_timeout(900); shot(f'8{kind}')
         ok(f'{name} 寝床と小屋を建てる', pg.evaluate("__world.walk().camp.houses.map(h=>h.kind).sort().join()") == 'bed,shelter')
         pg.evaluate("(()=>{const w=__world.walk(),h=w.camp.houses.find(h=>h.kind==='bed'),a=h.lat*Math.PI/180,o=h.lon*Math.PI/180;w.dir=[Math.sin(o)*Math.cos(a),Math.sin(a),Math.cos(o)*Math.cos(a)];w.camp.clock.min+=((21.5-w.hour()+24)%24)*60;w.camp.body.fatigue=60;w.camp.body.temp=37})()"); pg.wait_for_selector('[data-a=sleep]:not([hidden])', timeout=20000); pg.wait_for_timeout(900); shot('8night'); fit('夜'); pg.click('[data-a=sleep]'); pg.wait_for_timeout(2500); shot('8sleep'); fit('眠る'); pg.wait_for_function("!__world.walk().stats.asleep", timeout=120000); st = pg.evaluate("(()=>{const s=__world.walk().stats;return [s.hour,s.fatigue]})()"); ok(f'{name} 眠ると朝になり、疲れが取れる', 5 < st[0] < 12 and st[1] < 20, st); pg.wait_for_timeout(500); shot('8morning'); pg.evaluate("(()=>{const w=__world.walk();w.camp.clock.min+=((11-w.hour()+24)%24)*60;w.camp.body.temp=37})()")
+        # 人：野営地へ行き、話し、食べ物をあげて、仲間にする
+        TO = '''()=>{const w=__world.walk(),f=w.people.all.find(f=>f.p.role==='wild')||w.people.all[0],k=2.4/w.T.R,m=[0,1,2].map(i=>f.d[i]+w.look[i]*-k),n=Math.hypot(...m);w.dir=m.map(x=>x/n);w.face=w.look;w.wokeAt=1e9;return f.p.name}'''
+        ok(f'{name} 近くにだれかの野営地がある', pg.evaluate("__world.walk().people.camps().size") > 0)
+        pg.evaluate('''()=>{const w=__world.walk(),h=[...w.people.camps().values()][0],m=[0,1,2].map(i=>h[i]-w.look[i]*70/w.T.R),n=Math.hypot(...m);w.dir=m.map(x=>x/n);w.wokeAt=1e9}'''); pg.wait_for_timeout(4000); shot('8smoke')
+        pg.evaluate("__world.store.change(h=>{h.items.cooked_meat=6;return[]})"); who = pg.evaluate(TO); pg.wait_for_selector('[data-a=chat]:not([hidden])', timeout=20000); pg.wait_for_timeout(2500); shot('8folk'); fit('人がいる')
+        pg.evaluate(TO); pg.wait_for_timeout(200); pg.click('[data-a=chat]'); pg.wait_for_selector('[data-t=talk]'); pg.wait_for_timeout(400); shot('8talk'); fit('話す'); pg.click('[data-t=talk]'); pg.wait_for_timeout(500)
+        for _ in range(3): pg.click('[data-t=food]'); pg.click('[data-g=cooked_meat]'); pg.wait_for_timeout(400)
+        pg.click('[data-t=food]'); pg.wait_for_timeout(300); shot('8give'); fit('食べ物をあげる'); pg.click('[data-t=back]'); ok(f'{name} 食べ物をあげると仲良くなる', pg.evaluate("__world.store.bag.cooked_meat===3&&__world.store.folk[0].p.trust>20"), pg.evaluate("__world.store.folk[0].p.trust"))
+        pg.evaluate("(()=>{const f=__world.walk().people.all.find(f=>f.p.met);f.p.trust=80;f.p.mood=.6})()"); pg.click('[data-t=invite]'); pg.wait_for_timeout(600); shot('8mate'); ok(f'{name} 仲間になる', pg.evaluate("__world.walk().stats.mates===1&&__world.store.folk[0].p.role==='follow'"), who); pg.click('#sheet button[data-x]')
+        pg.evaluate("__world.walk().turn(1.6,0)"); pg.keyboard.down('KeyW'); pg.wait_for_timeout(5000); pg.keyboard.up('KeyW'); pg.wait_for_timeout(2500); pg.evaluate("__world.walk().turn(3.1,0)"); pg.wait_for_timeout(700); shot('8follow'); fit('仲間と歩く')
+        gap = pg.evaluate("(()=>{const w=__world.walk(),f=w.people.mates[0];return Math.hypot(...f.d.map((x,i)=>x-w.dir[i]))*w.T.R})()"); ok(f'{name} 仲間がついて来る', gap < 8, gap)
         # 戦う：近くの動物を前に連れてきて、槍を投げ、しとめて解体し、槍を拾う。そのあと、やられて目を覚ます
         BRING = '''(k)=>{const w=__world.walk(),l=w.animals.beasts.filter(o=>o.b.mood!=='dead');if(!l.length)return null;const o=l.sort((a,b)=>(b.b.sp.attack?1:0)-(a.b.sp.attack?1:0))[0],m=[0,1,2].map(i=>w.dir[i]+w.look[i]*k/w.T.R),n=Math.hypot(...m);o.b.d=o.b.home=m.map(x=>x/n);o.b.stunUntil=w.clock+3;o.b.angryUntil=0;o.b.mood='graze';w.foe=null;return o.b.sp.name}'''
         pg.wait_for_function("__world.walk().animals.beasts.length>0", timeout=30000)
@@ -110,7 +121,7 @@ with sync_playwright() as p:
             if i in (4, 19): c.new_cdp_session(pg).send('HeapProfiler.collectGarbage'); heap.append(pg.evaluate("performance.memory.usedJSHeapSize/1e6"))
         ok(f'{name} 20往復でメモリが増え続けない', heap[1] - heap[0] < 8, [round(x, 1) for x in heap])
         ok(f'{name} 今までの冒険のセーブが同じ', pg.evaluate("localStorage.getItem('earthTerrarium.g1.play.v1')") == SAVE)
-        pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); ok(f'{name} 開き直しても印と持ち物が残る', pg.evaluate("__world.store.places.length===1&&Object.keys(__world.store.bag).length>0"))
+        pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); ok(f'{name} 開き直しても印・持ち物・仲間が残る', pg.evaluate("__world.store.places.length===1&&Object.keys(__world.store.bag).length>0&&__world.store.folk.some(f=>f.p.role==='follow')"))
         ok(f'{name} エラーなし', not errs, errs[:3]); c.close()
     c = b.new_context(viewport={'width': 390, 'height': 844}); pg = c.new_page(); pg.route('**/earth-data.bin', lambda r: r.abort()); pg.goto(URL); pg.wait_for_selector('#load button'); ok('通信できないときの案内', True); pg.unroute('**/earth-data.bin'); pg.click('#load button'); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); ok('もう一度で表示', True); c.close()
     b.close()
