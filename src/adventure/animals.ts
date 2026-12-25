@@ -8,6 +8,7 @@ import { entryById } from '@et/atlas/entries';
 import type { WorldTerrain } from '../terrain/terrain';
 import { groundRadius } from '../terrain/node';
 import { cross, unit, comb, flat } from '../terrain/vec';
+import type { SpeciesDef } from '@et/game/catalog';
 import { fighter, makeBeast, stepBeast, type Beast, type BeastEvent, type Person } from './beasts';
 
 const LEVEL = 19, FAR = 70, MAX = 14;
@@ -28,6 +29,17 @@ export class Animals {
     return out;
   }
   get beasts() { return [...this.all.values()].filter((o): o is One & { b: Beast; obj: THREE.Group } => !!o.b && !!o.obj); }
+  /** わなのまわりで暮らす、陸の野生の動物。実際に現れる動物と同じ決め方 */
+  census(at: Vec3, r: number): { key: string; sp: SpeciesDef }[] {
+    const T = this.T, E = flat([0.3, 0.9, 0.2], at), N = cross(E, at), M = 2 ** LEVEL, step = 9.5, n = Math.ceil(r / step), out: { key: string; sp: SpeciesDef }[] = [], seen = new Set<string>();
+    for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { if (Math.hypot(i, j) * step > r) continue; const p = dirToFace(...unit(comb([at, 1], [E, i * step / T.R], [N, j * step / T.R]))), q: [number, number, number] = [p.f, Math.floor((p.s + 1) / 2 * M), Math.floor((p.t + 1) / 2 * M)], key = q.join('/'); if (seen.has(key)) continue; seen.add(key); const cut = this.gone.get(key); if (hash(...q, 1) > 0.3 || (cut !== undefined && this.clock - cut < 1440)) continue; const d = this.spot(q); if (groundRadius(T, d).water !== null) continue; const a = this.kindAt(q, d, 0), sp = a && !a.sea && !a.fly ? fighter(a.id) : null; if (sp) out.push({ key, sp }); }
+    return out;
+  }
+  private spot(q: [number, number, number]) { const M = 2 ** LEVEL; return faceToDir(q[0], -1 + (q[1] + hash(...q, 2)) * 2 / M, -1 + (q[2] + hash(...q, 3)) * 2 / M); }
+  /** その区画に現れる動物。離れていても見つけやすい、大きめの動物を多めに出す */
+  private kindAt(q: [number, number, number], d: Vec3, deep: number) { const list = this.source.at(this.T.grid.cellAt(...this.T.riverDir(d))).filter(a => a.fly || (a.sea ? deep > 1.5 : deep === 0)).flatMap(a => (entryById(a.id)?.heightM ?? 0) >= 0.5 ? [a, a, a] : [a]); return list[Math.floor(hash(...q, 4) * list.length)]; }
+  /** 捕まえた・わなにかかった動物を、野から消す */
+  take(key: string) { const o = this.all.get(key); if (o) this.remove(o); else this.gone.set(key, this.clock); }
   /** 解体した・土にかえった動物を消す */
   remove(o: One) { o.dead = true; if (o.obj) this.group.remove(o.obj); this.all.delete(o.key); this.gone.set(o.key, this.clock); }
   /** 主人公が倒れたあと：近くの戦える動物を片づける */
@@ -58,7 +70,7 @@ export class Animals {
     const T = this.T, up = unit(foot), E = unit(cross(look, up)), N = cross(up, E), M = 2 ** LEVEL, step = 9.5, n = Math.ceil(FAR / step), want: { key: string; d: Vec3; q: [number, number, number]; far: number }[] = [], seen = new Set<string>();
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
       const v = comb([foot, 1], [E, i * step], [N, j * step]), p = dirToFace(...v), q: [number, number, number] = [p.f, Math.floor((p.s + 1) / 2 * M), Math.floor((p.t + 1) / 2 * M)], key = q.join('/'); if (seen.has(key)) continue; seen.add(key);
-      if (hash(...q, 1) > 0.3) continue; const d = faceToDir(q[0], -1 + (q[1] + hash(...q, 2)) * 2 / M, -1 + (q[2] + hash(...q, 3)) * 2 / M), far = Math.hypot(d[0] * T.R - up[0] * T.R, d[1] * T.R - up[1] * T.R, d[2] * T.R - up[2] * T.R); if (far > 7) want.push({ key, d, q, far });
+      if (hash(...q, 1) > 0.3) continue; const d = this.spot(q), far = Math.hypot(d[0] * T.R - up[0] * T.R, d[1] * T.R - up[1] * T.R, d[2] * T.R - up[2] * T.R); if (far > 7) want.push({ key, d, q, far });
     }
     want.sort((a, b) => a.far - b.far);
     // 図鑑で「会いに行く」を選んだ動物は、降りた所の正面で待っている
@@ -70,8 +82,8 @@ export class Animals {
       if (this.all.size >= MAX) break;
       const cut = this.gone.get(w.key); if (cut !== undefined && this.clock - cut < 1440) continue;
       if (this.all.has(w.key) || (!start && w.key !== 'first' && w.far < FAR * 0.6)) continue;
-      const g = groundRadius(T, w.d), deep = g.water === null ? 0 : g.water - g.r, c = T.riverDir(w.d), list = this.source.at(T.grid.cellAt(...c)).filter(a => a.fly || (a.sea ? deep > 1.5 : deep === 0)).flatMap(a => (entryById(a.id)?.heightM ?? 0) >= 0.5 ? [a, a, a] : [a]); // 離れていても見つけやすい、大きめの動物を多めに出す
-      const a = w.key === 'first' ? this.source.at(T.grid.cellAt(...c)).find(x => x.id === this.first) : list[Math.floor(hash(...w.q, 4) * list.length)]; if (w.key === 'first') this.first = null; if (!a) continue;
+      const g = groundRadius(T, w.d), deep = g.water === null ? 0 : g.water - g.r, c = T.riverDir(w.d);
+      const a = w.key === 'first' ? this.source.at(T.grid.cellAt(...c)).find(x => x.id === this.first) : this.kindAt(w.q, w.d, deep); if (w.key === 'first') this.first = null; if (!a) continue;
       const e = unit(cross(Math.abs(w.d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], w.d)), h = entryById(a.id)?.heightM ?? 0.5;
       const sp = a.sea || a.fly ? null : fighter(a.id); if (start && w.key !== 'first' && w.far < 30 && sp?.attack && sp.temperament !== 'shy') continue; // 降りた目の前に、襲ってくる動物を置かない
       const o: One = { key: w.key, b: null, a, home: w.d, e, n: cross(w.d, e), roam: w.key === 'first' ? 1.5 : a.fly ? 9 : 2.5 + 5 * hash(...w.q, 5), speed: (hash(...w.q, 6) > 0.5 ? 1 : -1) * (a.fly ? 2.4 : 0.35 + 0.35 * hash(...w.q, 7)), phase: hash(...w.q, 8) * 6.28, tall: 0.4, long: 1, obj: null, dead: false, at: comb([w.d, g.r]), high: h };

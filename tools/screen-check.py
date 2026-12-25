@@ -111,6 +111,22 @@ with sync_playwright() as p:
         b0 = pg.evaluate(SUM); pg.evaluate("(()=>{const w=__world.walk();w.camp.village.seen-=6e5})()"); pg.wait_for_timeout(9000); shot('6away'); ok(f'{name} 留守の間の仕事', pg.evaluate(SUM) >= b0 + 5, [b0, pg.evaluate(SUM)])
         pg.evaluate("(()=>{const w=__world.walk();w.people.residents[0].p.job='hunt';const o=w.animals.beasts.filter(o=>o.b.sp.huntable&&o.b.sp.temperament==='shy');window.h0=o.length})()"); print('   狩れる動物', pg.evaluate("h0")); pg.wait_for_timeout(6000); shot('6hunt'); pg.evaluate("__world.walk().people.residents[0].p.job='gather'")
         pg.click('[data-a=info]'); pg.wait_for_selector('#sheet [data-a=village]'); shot('6info'); fit('地図から村へ'); pg.click('#sheet button[data-x]')
+        # 飼育：わな・囲いを作り、しゃがんで近づいて捕まえ、囲いに入れて、えさをあげる
+        pg.evaluate("__world.store.change(h=>{Object.assign(h.items,{branch:40,cord:12,flake:3,dry_grass:20,leaves:20,berries:20});return[]})"); ok(f'{name} わなをしかける', raise_('trap')); pg.wait_for_timeout(400); shot('3trap')
+        ok(f'{name} 囲いを作る', raise_('pen', 4)); PEN = "__world.walk().camp.houses.find(h=>h.kind==='pen')"; pg.evaluate(AT, ['pen', 0, 7.5]); pg.wait_for_timeout(2500); shot('3pen')
+        CATCH = """()=>{const w=__world.walk(),o=w.animals.beasts.find(o=>o.b.mood!=='dead'&&o.b.sp.temperament==='shy'&&o.b.sp.tame>0&&o.b.sp.massKg<=120);if(!o)return null;const b=o.b,m=[0,1,2].map(i=>b.d[i]-b.h[i]*3.5/w.T.R),n=Math.hypot(...m);w.dir=m.map(x=>x/n);w.crouch=true;b.mood='graze';b.timer=9;b.speed=0;return b.sp.name}"""
+        who = None
+        for _ in range(25):
+            who = pg.evaluate(CATCH)
+            if who: pg.wait_for_timeout(500)
+            if who and pg.is_visible('[data-a=lasso]'): break
+            pg.evaluate("(()=>{const w=__world.walk(),m=[0,1,2].map(i=>w.dir[i]+w.look[i]*(w.animals.beasts.length?2:45)/w.T.R),n=Math.hypot(...m);w.dir=m.map(x=>x/n)})()"); pg.wait_for_timeout(900)
+        shot('3lasso'); fit('捕まえる')
+        try: pg.click('[data-a=lasso]', timeout=3000); pg.wait_for_function("__world.walk().camp.led.length>0", timeout=8000)
+        except Exception: pass
+        ok(f'{name} ひもで捕まえる', pg.evaluate("__world.store.camp.led.length") == 1, who); pg.wait_for_timeout(1500); shot('3led'); pg.evaluate("(()=>{const w=__world.walk();w.crouch=false;w.wokeAt=1e9})()")
+        pg.evaluate("(async()=>{const c=__world.walk().camp;await c.capture('guineafowl');await c.capture('rabbit')})()"); pg.evaluate(AT, ['pen', 0, 4.2]); pg.wait_for_timeout(2500); shot('3bring'); pg.click('[data-a=pen]'); pg.wait_for_selector('#sheet [data-f]'); pg.wait_for_timeout(500); shot('3sheet'); fit('囲い'); ok(f'{name} 囲いに入れる', pg.evaluate(PEN + ".herd.length===3&&__world.store.camp.led.length===0")); pg.click('#sheet [data-f]'); pg.wait_for_timeout(600); ok(f'{name} えさを入れる', pg.evaluate("Object.values(" + PEN + ".items).reduce((a,b)=>a+b,0)") >= 1); pg.click('#sheet button[data-x]'); pg.evaluate(AT, ['pen', 0, 6.5]); pg.wait_for_timeout(5000); shot('3herd'); ok(f'{name} 囲いの動物が見える', pg.evaluate("__world.walk().stats.pets") >= 3, pg.evaluate("__world.walk().stats.pets"))
+        pg.evaluate("(()=>{const p=" + PEN + ";p.items.egg=2})()"); pg.evaluate(AT, ['pen', 0, 4.2]); pg.wait_for_function("document.querySelector('[data-a=pen]').textContent.includes('卵')", timeout=15000); pg.click('[data-a=pen]'); pg.wait_for_timeout(1500); ok(f'{name} 卵を集める', pg.evaluate("__world.store.bag.egg===2")); pg.evaluate(AT, ['storage', 0, 4.5]); pg.wait_for_timeout(1500)
         # 戦う：近くの動物を前に連れてきて、槍を投げ、しとめて解体し、槍を拾う。そのあと、やられて目を覚ます
         BRING = '''(k)=>{const w=__world.walk(),l=w.animals.beasts.filter(o=>o.b.mood!=='dead');if(!l.length)return null;const o=l.sort((a,b)=>(b.b.sp.attack?1:0)-(a.b.sp.attack?1:0))[0],m=[0,1,2].map(i=>w.dir[i]+w.look[i]*k/w.T.R),n=Math.hypot(...m);o.b.d=o.b.home=m.map(x=>x/n);o.b.stunUntil=w.clock+3;o.b.angryUntil=0;o.b.mood='graze';w.foe=null;return o.b.sp.name}'''
         pg.wait_for_function("__world.walk().animals.beasts.length>0", timeout=30000)
