@@ -36,3 +36,4 @@
 .say { margin: 0; padding: 14px 18px; border-radius: 18px; background: #0b1640; font-size: 17px; line-height: 1.7; }
 .say ~ .wide + .wide { margin-top: 10px; }
 .bond { display: flex; align-items: center; gap: 12px; font-weight: 700; } .bond > div { flex: 1; height: 10px; border-radius: 5px; background: #ffffff2e; overflow: hidden; } .bond i { display: block; height: 100%; background: #ff9db0; }
+.bond i.leafy { background: #7ed67a; } .bond i.wet { background: #5aa9ff; } .bond + .bond { margin-top: 12px; }
