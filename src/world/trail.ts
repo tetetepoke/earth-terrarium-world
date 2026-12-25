@@ -5,7 +5,7 @@ import type { WorldStore } from './store';
 /** これより近ければ、同じ所とみなす [km]。歩いて回れる広さ */
 export const SAME_KM = 5, MAX_TRAIL = 60;
 export const apartKm = (a: GeoPos, b: GeoPos) => angle(toDir(a), toDir(b)) * 6371;
-const NAMES: [House['kind'], string][] = [['cabin', '🏠 丸太の家'], ['shelter', '🛖 小屋'], ['storage', '📦 物置'], ['farm', '🌱 畑'], ['bed', '🛏 寝床']];
+const NAMES: [House['kind'], string][] = [['cabin', '🏠 丸太の家'], ['shelter', '🛖 小屋'], ['storage', '📦 物置'], ['farm', '🌱 畑'], ['pen', '🐐 囲い'], ['trap', '🪤 わな'], ['bed', '🛏 寝床']];
 /** その場所に残してきた物と、待っている仲間 */
 export function whatsAt(store: Pick<WorldStore, 'camp' | 'folk'>, pos: GeoPos): string[] {
   const near = (p: GeoPos) => apartKm(p, pos) < SAME_KM, h = store.camp.houses.filter(near), out = NAMES.filter(([k]) => h.some(x => x.kind === k)).map(([k, n]) => k === 'cabin' && !h.some(x => x.kind === k && x.stage === 25) ? `${n}（作りかけ）` : n);

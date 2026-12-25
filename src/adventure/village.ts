@@ -6,14 +6,16 @@ import { DISHES } from '@et/game/cooking';
 import { CROPS, VILLAGE_R, villageStage } from '@et/game/village';
 import { bagAdd, eatFromBag, foodKcal, learn, skillOf, type Person } from '@et/game/people';
 import { CABIN_STAGES, type Camp, type Fire, type House } from './camp';
+import { fodderDays, fodderOf } from './keep';
 import type { Kind, Nature } from './nature';
 import { toDir, type GeoPos } from '../world/geo';
 
-export type Work = 'gather' | 'farm' | 'hunt' | 'cook';
+export type Work = 'gather' | 'farm' | 'hunt' | 'cook' | 'herd';
 export const WORKS: { id: Work; icon: string; name: string; note: string }[] = [
   { id: 'gather', icon: '🧺', name: '採集', note: '枝・草・木の実・石を集めて、物置に入れる' },
   { id: 'farm', icon: '🌱', name: '畑仕事', note: '物置の種を植え、水をやり、収穫する' },
   { id: 'hunt', icon: '🏹', name: '狩り', note: '近くのおとなしい動物を狩る。あなたが村にいる間だけ' },
+  { id: 'herd', icon: '🐐', name: '牧畜', note: '囲いに物置のえさを入れ、卵を集める' },
   { id: 'cook', icon: '🍖', name: '料理', note: '物置の食材を、村の焚き火で料理する' },
 ];
 export const MAX_RESIDENTS = 8;
@@ -63,6 +65,13 @@ export class VillageWork {
     const d = this.dish(), f = this.fire(); if (!d || !f) return null; const out: Loot = Object.entries(d.ingredients).map(([i, n]) => [i, n!]); let lit = f.lit, fuel = f.fuel; if (!lit) { out.push(['dry_grass', 1]); lit = true; fuel = Math.max(fuel, 30); } if (fuel < 60 && this.has('dry_branch', 1 + (out.find(o => o[0] === 'dry_branch')?.[1] ?? 0))) { out.push(['dry_branch', 1]); fuel += 40; }
     const made = this.rnd() < 0.6 + skillOf(p, 'cook') * 0.4 ? d.id : 'mixed_grill', got: Loot = [[made, 1]]; if (!await this.trade(out, got, box, l => { const x = l.find(y => y.id === f.id); if (x) { x.lit = lit; x.fuel = fuel; } })) return null; learn(p, 'cook', 0.004); return got;
   }
+  /** 囲いの仕事：卵のある囲い、えさが2日分を切った囲い（物置にえさがあるとき） */
+  penJob(): House | null { const l = this.houses('pen'); return l.find(h => (h.items?.egg ?? 0) > 0) ?? l.find(h => h.herd?.length && fodderDays(h) < 2 && fodderOf(h).some(i => this.has(i))) ?? null; }
+  /** えさを8つまで入れ、卵を物置へ */
+  async herd(p: Person, id: number, box: number): Promise<Loot | true | null> {
+    const h = this.camp.houses.find(x => x.id === id && x.kind === 'pen'); if (!h) return null; const eggs = h.items?.egg ?? 0, put: Loot = eggs ? [['egg', eggs]] : [], out: Loot = []; let left = 8; if (fodderDays(h) < 2) for (const i of fodderOf(h)) { const n = Math.min(left, ...[Math.max(0, ...this.houses('storage').map(b => b.items?.[i] ?? 0))]); if (n > 0) { out.push([i, n]); left -= n; } if (!left) break; } if (!put.length && !out.length) return null;
+    const ok = await this.trade(out, put, box, (_, l) => { const x = l.find(y => y.id === id); if (!x) return; const it = { ...x.items }; delete it.egg; for (const [i, n] of out) it[i] = (it[i] ?? 0) + n; x.items = it; }, () => (this.camp.houses.find(x => x.id === id)?.items?.egg ?? 0) === eggs ? [] : false); if (!ok) return null; learn(p, 'herd', 0.004); return eggs ? put : true;
+  }
   /** 解体した獲物を物置に入れる */
   async bring(loot: Loot, box: number) { return await this.trade([], loot, box) ? loot : null; }
   /** おなかがすいたら、物置の食べ物を1つ食べる。生肉は食べない */
@@ -77,7 +86,7 @@ export class VillageWork {
     const v = this.v, out: Record<string, number> = {}; if (!v) return out; const trips = Math.min(MAX_TRIPS, Math.floor((this.camp.now() - v.seen) / 60000 * 60 / TRIP_MIN * (16 / 24))); await this.camp.watch(); if (trips < 1) return out;
     for (let i = 0; i < trips; i++) for (const p of folk) {
       const b = this.box(); if (!b) return out; let got: Loot | true | null = null;
-      if (p.job === 'gather') { const l = springs().filter(s => this.worth(s, p)), s = l[Math.floor(this.rnd() * l.length)]; if (s) got = await this.gather(p, s, b.id); } else if (p.job === 'farm') { const j = this.farmJob(suit, wet); if (j) got = await this.farm(p, j, b.id); } else if (p.job === 'cook') got = await this.cook(p, b.id);
+      if (p.job === 'gather') { const l = springs().filter(s => this.worth(s, p)), s = l[Math.floor(this.rnd() * l.length)]; if (s) got = await this.gather(p, s, b.id); } else if (p.job === 'farm') { const j = this.farmJob(suit, wet); if (j) got = await this.farm(p, j, b.id); } else if (p.job === 'herd') { const h = this.penJob(); if (h) got = await this.herd(p, h.id, b.id); } else if (p.job === 'cook') got = await this.cook(p, b.id);
       if (Array.isArray(got)) for (const [k, n] of got) out[k] = (out[k] ?? 0) + n;
     }
     return out;

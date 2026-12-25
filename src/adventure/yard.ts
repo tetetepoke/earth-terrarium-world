@@ -12,8 +12,11 @@ export const CABIN_HALF = 1.45, DOOR_HALF = 0.5;
 export const FENCE_HALF = 1.05;
 type Seg = [x1: number, z1: number, x2: number, z2: number, r: number];
 const C = CABIN_HALF, FENCE: Seg[] = [[-FENCE_HALF, 0, FENCE_HALF, 0, 0.08]], BOX: Seg[] = [[-0.25, 0, 0.25, 0, 0.38]], CABIN: Seg[] = [[-C, -C, C, -C, 0.17], [-C, -C, -C, C, 0.17], [C, -C, C, C, 0.17], [-C, C, -DOOR_HALF, C, 0.17], [DOOR_HALF, C, C, C, 0.17]];
+/** 囲いの出入り口の半分の角度。囲いの柵は、円を12に分けた折れ線 */
+export const PEN_GATE = 0.24;
+const PR = 3.2, RING: Seg[] = Array.from({ length: 12 }, (_, i) => { const a = (k: number) => PEN_GATE + (Math.PI * 2 - PEN_GATE * 2) * k / 12; return [Math.sin(a(i)) * PR, Math.cos(a(i)) * PR, Math.sin(a(i + 1)) * PR, Math.cos(a(i + 1)) * PR, 0.08]; });
 /** 家は、2段より高く積むと通れない壁になる */
-const segs = (p: House): Seg[] => p.kind === 'fence' ? FENCE : p.kind === 'storage' ? BOX : p.kind === 'cabin' && (p.stage ?? 0) > 8 ? CABIN : [];
+const segs = (p: House): Seg[] => p.kind === 'fence' ? FENCE : p.kind === 'pen' ? RING : p.kind === 'storage' ? BOX : p.kind === 'cabin' && (p.stage ?? 0) > 8 ? CABIN : [];
 const nearest = ([a, b, c, d]: Seg, x: number, z: number): [number, number] => { const u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v))); return [a + u * t, b + v * t]; };
 
 export class Yard {
@@ -29,21 +32,21 @@ export class Yard {
   /** 壁や柵にめり込まないよう、外へ押し出す。fences：柵も通れない */
   push(d: Vec3, body = 0.3, fences = true): Vec3 {
     for (const p of this.list()) {
-      if (p.kind === 'fence' && !fences) continue; const S = segs(p); if (!S.length) continue; const l = this.local(p, d, 4.5); if (!l) continue; let [x, z] = l, hit = false;
+      if ((p.kind === 'fence' || p.kind === 'pen') && !fences) continue; const S = segs(p); if (!S.length) continue; const l = this.local(p, d, 4.5); if (!l) continue; let [x, z] = l, hit = false;
       for (const s of S) { const [a, b] = nearest(s, x, z), g = Math.hypot(x - a, z - b), w = s[4] + body; if (g >= w) continue; const u = g > 1e-6 ? (x - a) / g : 0, v = g > 1e-6 ? (z - b) / g : 1; x = a + u * w; z = b + v * w; hit = true; }
       if (hit) { const f = this.frame(p); d = unit(comb([d, 1], [f.x, (x - l[0]) / this.R], [f.z, (z - l[1]) / this.R])); }
     }
     return d;
   }
   /** 動物が入れない所（柵・壁・家の中） */
-  blocked(d: Vec3, pad = 0.45): boolean { return this.list().some(p => { const S = segs(p); if (!S.length) return false; const l = this.local(p, d, 4.5); if (!l) return false; return (p.kind === 'cabin' && Math.abs(l[0]) < C && Math.abs(l[1]) < C) || S.some(s => { const [a, b] = nearest(s, l[0], l[1]); return Math.hypot(l[0] - a, l[1] - b) < s[4] + pad; }); }); }
+  blocked(d: Vec3, pad = 0.45): boolean { return this.list().some(p => { const S = segs(p); if (!S.length) return false; const l = this.local(p, d, 4.5); if (!l) return false; return (p.kind === 'cabin' && Math.abs(l[0]) < C && Math.abs(l[1]) < C) || (p.kind === 'pen' && Math.hypot(...l) < PR) || S.some(s => { const [a, b] = nearest(s, l[0], l[1]); return Math.hypot(l[0] - a, l[1] - b) < s[4] + pad; }); }); }
   /** 柵の端を、近くの柵の端にぴったり合わせた中心。side：柵の伸びる向き */
   snap(at: Vec3, side: Vec3, reach = 1.4): Vec3 {
     let best = reach / this.R, out = at; for (const p of this.list()) { if (p.kind !== 'fence') continue; const f = this.frame(p); for (const i of [-1, 1]) { const e = comb([f.d, 1], [f.x, i * FENCE_HALF / this.R]); for (const j of [-1, 1]) { const q = comb([e, 1], [at, -1], [side, -j * FENCE_HALF / this.R]), g = Math.hypot(...q); if (g < best) { best = g; out = unit(comb([at, 1], [q, 1])); } } } } return out;
   }
 }
 /** 建てる物の半径 m。重なりの判定に使う */
-const SIZE: Record<House['kind'], number> = { bed: 0.85, shelter: 1.75, storage: 0.7, fence: 0.3, farm: 1.7, cabin: 2.2 };
+const SIZE: Record<House['kind'], number> = { bed: 0.85, shelter: 1.75, storage: 0.7, fence: 0.3, farm: 1.7, cabin: 2.2, pen: 3.4, trap: 0.45 };
 /** 建てられる近さか。寝床と物置は、小屋や家の中にも置ける */
 export function tooClose(kind: House['kind'], at: Vec3, houses: House[], fires: Vec3[], yard: Yard, R: number): boolean {
   const gap = (d: Vec3) => Math.hypot(d[0] - at[0], d[1] - at[1], d[2] - at[2]) * R, small = (k: string) => k === 'bed' || k === 'storage', roof = (k: string) => k === 'shelter' || k === 'cabin';
