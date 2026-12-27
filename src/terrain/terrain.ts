@@ -185,8 +185,8 @@ export class WorldTerrain {
   /** 川を測るときの向き。内陸ではセルの中心でも曲げる（テスト用に公開） */
   riverDir(d: Vec3): Vec3 { const s = this.shift(d), q = this.moved(d, s.n, s.w), p = dirToFace(q[0], q[1], q[2]), N = this.grid.N; return this.moved(d, s.n, lerp(s.w, 1, smooth(this.blend(this.elev, this.corner, p.f, (p.s + 1) / 2 * N, (p.t + 1) / 2 * N) / 60))); }
 
-  /** detail：作る細かさ [m]。粗くすると、細かい波を順に省く（大きな形は変わらない） */
-  sample(d: Vec3, detail = FINEST): Sample {
+  /** detail：作る細かさ [m]。粗くすると、細かい波を順に省く（大きな形は変わらない）。rivers：川の谷を掘るか */
+  sample(d: Vec3, detail = FINEST, rivers = true): Sample {
     const g = this.grid, N = g.N, sh = this.shift(d), Q = this.moved(d, sh.n, sh.w), p = dirToFace(Q[0], Q[1], Q[2]), x = (p.s + 1) / 2 * N, y = (p.t + 1) / 2 * N;
     const base = this.blend(this.elev, this.corner, p.f, x, y), rel = this.blend(this.relief, this.reliefCorner, p.f, x, y), rid = this.blend(this.ridge, this.ridgeCorner, p.f, x, y);
     // 起伏は、海面をまたがない大きさまで。海岸の近くほど低くなだらか
@@ -209,7 +209,7 @@ export class WorldTerrain {
     }
     // 川：谷を掘り、水面より低い岸は持ち上げる
     let bank = Infinity, water: number | null = null, cut = Infinity, fill = -Infinity, vary = 0;
-    for (let e = -1; e < 4; e++) for (const s of this.segs[e < 0 ? c : g.neighbors[c * 4 + e]] ?? NONE) {
+    if (rivers) for (let e = -1; e < 4; e++) for (const s of this.segs[e < 0 ? c : g.neighbors[c * 4 + e]] ?? NONE) {
       const abx = s.b[0] - s.a[0], aby = s.b[1] - s.a[1], abz = s.b[2] - s.a[2], apx = q[0] - s.a[0], apy = q[1] - s.a[1], apz = q[2] - s.a[2];
       const t = Math.max(0, Math.min(1, (abx * apx + aby * apy + abz * apz) / (abx * abx + aby * aby + abz * abz)));
       const cx = s.a[0] + abx * t, cy = s.a[1] + aby * t, cz = s.a[2] + abz * t, m = 1 / Math.sqrt(cx * cx + cy * cy + cz * cz); // 直線は地面の下を通るので、地表へ戻してから測る

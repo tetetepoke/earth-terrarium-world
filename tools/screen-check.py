@@ -194,7 +194,11 @@ with sync_playwright() as p:
         ok(f'{name} エラーなし', not errs, errs[:3]); c.close()
     # 湖：ほとりに降りる、水を飲む、泳ぐ。湖を入れる前に建てた家は、島として残る
     c = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); pg = c.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
-    pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); pg.click('nav [data-t=adventure]'); pg.click('[data-w=lake]'); pg.wait_for_function("__world.walk()?.stats.started", timeout=60000); pg.wait_for_timeout(6000); pg.screenshot(path=f'{out}/lake-1.png'); ok('湖のほとりに降りる', '湖のほとり' in pg.inner_text('.where'))
+    pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); 
+    # 地球の画面：場所のカードの高さと、降りた所の高さが同じ。湖は湖と出る
+    pg.evaluate("__world.earth.card({lat:-21.307510965,lon:-128.251036111})"); pg.wait_for_timeout(400); ok('カードの高さは歩く地形と同じ', '1,019 m' in pg.inner_text('#sheet'), pg.inner_text('#sheet')[:80])
+    pg.evaluate("__world.earth.card({lat:-21.2,lon:-128.6})"); pg.wait_for_timeout(400); ok('湖を押すと湖と出る', '湖の岸に降りる' in pg.inner_text('#sheet') and '湖の深さ' in pg.inner_text('#sheet'), pg.inner_text('#sheet')[:120]); pg.wait_for_timeout(2500); pg.screenshot(path=f'{out}/lake-0.png'); pg.click('#sheet button[data-x]')
+    pg.click('nav [data-t=adventure]'); pg.click('[data-w=lake]'); pg.wait_for_function("__world.walk()?.stats.started", timeout=60000); pg.wait_for_timeout(6000); pg.screenshot(path=f'{out}/lake-1.png'); ok('湖のほとりに降りる', '湖のほとり' in pg.inner_text('.where'))
     TO = "(m)=>{const w=__world.walk(),R=w.T.R,d=w.dir,f=w.look,p=[0,1,2].map(i=>d[i]+f[i]*m/R),n=Math.hypot(...p);w.wokeAt=1e9;w.dir=p.map(v=>v/n)}"
     for _ in range(40):
         if pg.evaluate("__world.walk().T.sample(__world.walk().dir).kind") == 'lake': break
