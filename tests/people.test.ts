@@ -11,9 +11,11 @@ import { validFolk } from '../src/adventure/folk-save';
 import { groundRadius } from '../src/terrain/node';
 import { WorldTerrain } from '../src/terrain/terrain';
 import { comb, flat, unit } from '../src/terrain/vec';
-import { toDir } from '../src/world/geo';
+import { toDir, toGeo } from '../src/world/geo';
 import { WorldStore } from '../src/world/store';
 import { makeBackup, parseBackup } from '../src/world/backup';
+import { Yard, frameOf } from '../src/adventure/yard';
+import type { House } from '../src/adventure/camp';
 import SITES from '../data/sites.json';
 const load = (p: string) => { const b = gunzipSync(readFileSync(p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 const e = parseEarth(load('vendor/earth-terrarium/public/earth/earth-data.bin')), g = parseGeo(load('data/earth/earth-geo.bin'), e);
@@ -73,4 +75,26 @@ describe('記録', () => {
     const f = s.folk[0]; expect(validFolk(f)).toBe(true); for (const bad of [{ ...f, lat: 200 }, { ...f, p: { ...f.p, trust: NaN } }, { ...f, p: { ...f.p, role: 'king' } }, { ...f, p: { ...f.p, name: 'あ'.repeat(50) } }, { ...f, p: { ...f.p, look: { skin: -1, hair: 0, cloth: 0 } } }, null]) expect(validFolk(bad)).toBe(false);
   });
   it('控えを戻しても、今いる仲間は消えない', async () => { const s = await open(), P = new People(T, s); P.first(ME, LOOK); await befriend(P, P.all[0]); const old = { ...s.bagRecord!, items: { stone: 2 }, people: [] }; expect(await s.mergeBag(old, [])).toBe(true); expect(s.folk).toHaveLength(1); expect(s.bag.stone).toBe(2); });
+});
+
+describe('建物をよけて歩く', () => {
+  const F = (rot: number) => frameOf({ ...toGeo(ME), rot }), place = (f: ReturnType<typeof frameOf>, x: number, z: number): Vec3 => unit(comb([f.d, 1], [f.x, x / T.R], [f.z, z / T.R]));
+  /** 住民を from に立たせ、to への用事を頼む。着くまでの秒数（着かなければ Infinity） */
+  const trip = async (houses: House[], from: Vec3, to: Vec3, stop: number, o: { route?: boolean; tree?: Vec3; limit?: number } = {}) => {
+    const y = new Yard(() => houses, T.R), P = new People(T, await open(), () => 0.5); P.around(ME); const f = P.all[0]; P.all = [f]; f.p.role = 'resident'; f.p.job = 'gather'; f.p.met = true; f.p.kcal = 1800; f.p.doing = 'idle'; f.d = from; f.home = from; if (o.route !== false) P.route = (a, b, s) => y.route(a, b, s);
+    let done = Infinity, t = 0; f.task = { at: () => to, stop, speed: 1.9, until: 1e9, reach: () => { done = t; f.task = null; f.p.job = null; } };
+    const push = (p: Vec3): Vec3 => { let d = unit(p); if (o.tree) { const q = comb([d, 1], [o.tree, -1]), g = Math.hypot(...q) * T.R; if (g < 0.6 && g > 1e-6) d = unit(comb([o.tree, 1], [q, 0.6 / g])); } return y.push(d, 0.3, false); };
+    for (; t < (o.limit ?? 40) && done === Infinity; t += 0.05) P.step(0.05, 0.05, 100 + t, scene({ me: place(F(0), 30, 0) }), NONE, push); return done;
+  };
+  const cabin = (rot: number, stage = 25): House => ({ id: 1, kind: 'cabin', ...toGeo(ME), rot, stage });
+  it('家の中から、どの向きの用事にも出られる。外から中の物にも行ける', async () => {
+    for (const rot of [0, 37, 200]) { const f = F(rot); for (const [x, z] of [[0, 0], [0.9, -0.9], [-0.95, 0.9], [0.98, 0.98]]) for (let a = 0; a < 8; a++) { const to = place(f, Math.cos(a * 0.785) * 9, Math.sin(a * 0.785) * 9); expect(await trip([cabin(rot)], place(f, x, z), to, 1.1), `${rot} ${x},${z} ${a}`).toBeLessThan(25); expect(await trip([cabin(rot)], to, place(f, x * 0.6, z * 0.6), 0.5), `中へ ${rot} ${x},${z} ${a}`).toBeLessThan(25); } }
+    expect(await trip([cabin(0)], place(F(0), 0, 0), place(F(0), 0, -9), 1.1, { route: false })).toBe(Infinity); // 前の歩き方では、出られなかった
+  }, 60000);
+  it('家のそばの物置や、家の中の物置にも行ける。作りかけの低い家や柵は、そのまま越える', async () => {
+    const f = F(20), box = (x: number, z: number): House => ({ id: 2, kind: 'storage', ...toGeo(place(f, x, z)), rot: 20, items: {} });
+    for (const [x, z] of [[-2.6, 0], [2.6, -1], [0, -2.7], [0.7, -0.8]]) for (const [a, b] of [[0, 0.3], [8, 0], [-8, 3], [0, -9]]) expect(await trip([cabin(20), box(x, z)], place(f, a, b), place(f, x, z), 1.3), `${x},${z} ← ${a},${b}`).toBeLessThan(25);
+    const fence: House = { id: 3, kind: 'fence', ...toGeo(place(f, 0, 4)), rot: 20 }; expect(new Yard(() => [cabin(20, 3), fence], T.R).route(place(f, 0, 0), place(f, 0, -9), 1)).toEqual([]);
+  }, 30000);
+  it('木にまっすぐ当たっても、横へよけて着く', async () => { const f = F(0); expect(await trip([], place(f, 0, 0), place(f, 0, 9), 1, { tree: place(f, 0, 4) })).toBeLessThan(20); });
 });
