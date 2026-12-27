@@ -15,7 +15,7 @@ export const DAY_MS = 24 * 60 * 1000;
 /** 切り株から、また木に育つまでの日数（今までの冒険と同じ） */
 export const FELL_REGROW_DAYS = 40;
 export interface Kind { plant: PlantDef | null; label: string; icon: string; parts: PlantPart[]; atlasId: string | null }
-const stone = (item: 'stone' | 'flint', label: string): Kind => ({ plant: null, label, icon: ITEMS[item].icon, parts: [{ item, stock: 2, regrow: 0, take: 1 }], atlasId: null }); // 図鑑には、拾った物として記録する
+const stone = (item: 'stone' | 'flint', label: string): Kind => ({ plant: null, label, icon: ITEMS[item].icon, parts: [{ item, stock: 2, regrow: 0.5, take: 1 }], atlasId: null }); // 雨や霜で、新しい石が少しずつ顔を出す（2日で1つ）。図鑑には、拾った物として記録する
 const STONES: Record<number, Kind> = { [STONE]: stone('stone', '石を拾う'), [FLINT]: stone('flint', '青い石を拾う') };
 const known = new Map<string, Kind>(), ofPlant = (p: PlantDef): Kind => { let k = known.get(p.gid); if (!k) known.set(p.gid, k = { plant: p, label: p.label, icon: p.icon, parts: p.parts, atlasId: p.id }); return k; };
 // 図鑑に種類の無い木（針葉樹など）：広葉樹と同じ量の枝と葉が取れる。図鑑には記録しない
@@ -54,7 +54,7 @@ export class Nature {
   private days(id: string) { const t = this.store.taken.get(id); return t ? Math.max(0, this.now() - t.updatedAt) / DAY_MS : 0; }
   /** 切り株か。日数がたつと、若木が育って元の木に戻る */
   felled(id: string) { return !!this.store.taken.get(id)?.felled && this.days(id) < FELL_REGROW_DAYS; }
-  /** いま残っている量。採ってからの時間で、少しずつ戻る。石は戻らない */
+  /** いま残っている量。採ってからの時間で、少しずつ戻る */
   stock(id: string, k: Kind): Record<string, number> {
     const t = this.store.taken.get(id), days = this.days(id), cut = this.felled(id);
     return Object.fromEntries(k.parts.map(p => [p.item, cut ? 0 : !t || t.felled ? p.stock : Math.min(p.stock, (t.stock[p.item] ?? p.stock) + p.regrow * days)]));

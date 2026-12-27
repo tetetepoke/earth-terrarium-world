@@ -15,6 +15,7 @@ import { WORLD_ID, WorldStore, type Bag } from '../src/world/store';
 import { makeBackup, parseBackup } from '../src/world/backup';
 import { CORD_WAYS, TOOLS_TO_MAKE, howToGet, recipeName, craft, hold, left, use } from '../src/adventure/craft';
 import { goodCells } from '../src/world/places';
+import { seek, toSeek } from '../src/adventure/seek';
 import SITES from '../data/sites.json';
 const load = (p: string) => { const b = gunzipSync(readFileSync(p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 const e = parseEarth(load('vendor/earth-terrarium/public/earth/earth-data.bin')), g = parseGeo(load('data/earth/earth-geo.bin'), e);
@@ -40,10 +41,10 @@ describe('採集', () => {
     const s = await open(), n = new Nature(T, e, s), dry = { name: '枯れ草', parts: [{ item: 'dry_grass', stock: 3, regrow: 1, take: 1 }] } as never, both = { name: '草', parts: [{ item: 'dry_grass', stock: 3, regrow: 1, take: 1 }, { item: 'fiber', stock: 3, regrow: 1, take: 1 }] } as never; n.wet = true;
     expect(n.soggy(ID, dry)).toBe(true); expect(n.soggy(ID, both)).toBe(false); expect((await n.gather(ID, dry, at)).items).toEqual([]); expect((await n.gather(ID, both, at)).items).toEqual([['fiber', 1]]); expect(n.stock(ID, both).dry_grass).toBe(3); expect(n.stock(ID, both).fiber).toBeCloseTo(2, 3); n.wet = false; expect((await n.gather(ID, dry, at)).items).toEqual([['dry_grass', 1]]);
   });
-  it('石は2回で無くなり、時間がたっても戻らない。開き直しても同じ', async () => {
+  it('石は2回で無くなり、2日で1つ戻る。開き直しても同じ', async () => {
     let now = 1e12; const s = await open(), n = new Nature(T, e, s, () => now), k = n.kindOf(ID, 'g', at, STONE, 0.5)!;
     expect((await n.gather(ID, k, at)).items).toEqual([['stone', 1]]); await n.gather(ID, k, at); expect(n.ready(ID, k)).toBe(false); expect((await n.gather(ID, k, at)).items).toEqual([]);
-    now += DAY_MS * 100; const s2 = await open(); expect(s2.bag).toEqual({ stone: 2 }); expect(new Nature(T, e, s2, () => now).ready(ID, k)).toBe(false); expect(s2.found.has('M00001')).toBe(true);
+    now += DAY_MS * 1.5; const s2 = await open(); expect(s2.bag).toEqual({ stone: 2 }); const n2 = new Nature(T, e, s2, () => now); expect(n2.ready(ID, k)).toBe(false); now += DAY_MS; expect(n2.ready(ID, k)).toBe(true); now += DAY_MS * 90; expect(n2.stock(ID, k).stone).toBe(2); expect(s2.found.has('M00001')).toBe(true);
   });
   it('木の実は採ると減り、日がたつとまた実る。最初の量より増えない', async () => {
     let now = 1e12; const s = await open(), n = new Nature(T, e, s, () => now); let k = null; for (let r = 0.02; r < 1 && !k?.plant?.colors.fruit; r += 0.05) k = n.kindOf(`x${r}`, 'g', at, BUSH, r); const b = k!, food = b.parts[0];
@@ -80,6 +81,10 @@ describe('道具づくり', () => {
       for (const L of [SMALL_LEVEL, 16]) { const p = dirToFace(...d), M = 2 ** L, X = Math.floor((p.s + 1) / 2 * M), Y = Math.floor((p.t + 1) / 2 * M), q = L === SMALL_LEVEL ? 1 : 0; for (let x = X - q; x <= X + q; x++) for (let y = Y - q; y <= Y + q; y++) { const G = buildGrove(T, cl, p.f, L, x, y), l = G.list, key = `n1:${p.f}/${L}/${x}/${y}`; for (let k = 0; k < l.length; k += STRIDE) if (l[k + 6] >= 0) for (const a of N.kindOf(`${key}:${l[k + 6]}`, key, G.center, l[k + 4], l[k + 7])?.parts ?? []) have[a.item] = (have[a.item] ?? 0) + a.stock; } }
       if (!CORD_WAYS.some(r => Object.entries(r.need).every(([i, m]) => (have[i] ?? 0) >= m! * 4))) none.push(c); }
     expect(n).toBeGreaterThan(80); expect(none).toEqual([]); }, 60000);
+  it('探す：足りない材料が今採れる、いちばん近い所を教える。採りつくした所は教えない。チャートは、どのおすすめの場所でも近い', async () => {
+    const cl = { tempC: e.f.tempC, precipMm: e.f.precipMm }, s = await open(), N = new Nature(T, e, s), me = toDir(SITES.sites[3]), a = seek(T, cl, N, me, 'flint')!; expect(a.m).toBeLessThan(150); await N.gather(a.id, a.kind, a.at); await N.gather(a.id, a.kind, a.at); expect(s.bag.flint).toBe(2); const b = seek(T, cl, N, me, 'flint')!; expect(b.id).not.toBe(a.id); expect(b.m).toBeGreaterThanOrEqual(a.m);
+    for (const i of ['stone', 'dry_grass', 'branch', 'bark']) expect(seek(T, cl, N, me, i), i).not.toBeNull(); const far: number[] = []; for (const c of goodCells(e.cells, c => e.env(c)).filter((_, i) => i % 9 === 0)) { const d = [0, 1, 2].map(i => T.grid.center[c * 3 + i]) as [number, number, number]; if (gentle(T, d) >= 0.4) far.push(seek(T, cl, N, d, 'flint')?.m ?? 999); } far.sort((x, y) => x - y); expect(far[far.length >> 1]).toBeLessThan(35); expect(far.at(-1)).toBeLessThan(130); console.log('FAR', far[far.length >> 1], far.at(-1));
+    expect(toSeek({}, recipe('flake'))).toBe('flint'); expect(toSeek({ branch: 1, stone: 1 }, recipe('axe'))).toBe('dry_grass'); expect(toSeek({ stone: 1, flint: 1 }, recipe('flake'))).toBeNull(); expect(toSeek({}, recipe('fur_hood'))).toBeNull(); }, 60000);
   it('同時に押しても、材料より多くは作れない', async () => { const s = await open(); await give(s, { fiber: 7 }); const r = await Promise.all([1, 2, 3, 4].map(() => craft(s, recipe('cord')))); expect(r.filter(x => x.ok).length).toBe(2); expect(s.bag).toEqual({ fiber: 1, cord: 2 }); });
   it('使うと傷み、使い切ると壊れて素手に戻る', async () => {
     const s = await open(), max = ITEMS.stone_axe.durability!; await give(s, { stone_axe: 1 }); await hold(s, 'stone_axe'); await s.change(h => { use(h, 'stone_axe', max - 1); return []; }); expect((await open()).wear.stone_axe).toBe(max - 1); expect(left(s.wear, 'stone_axe')).toBeCloseTo(1 / max);
