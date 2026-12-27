@@ -17,7 +17,7 @@ import { TOOLS_TO_MAKE, craft, hold, left, use } from '../src/adventure/craft';
 import SITES from '../data/sites.json';
 const load = (p: string) => { const b = gunzipSync(readFileSync(p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 const e = parseEarth(load('vendor/earth-terrarium/public/earth/earth-data.bin')), g = parseGeo(load('data/earth/earth-geo.bin'), e);
-const T = new WorldTerrain({ N: e.head.N, seed: e.head.seed, planetRadius: e.head.planetRadius, seaLevel: e.head.seaLevel, height: e.f.height, slope: e.f.slope, rock: g.rock, receiver: g.receiver, discharge: e.f.discharge }), cl = { tempC: e.f.tempC, precipMm: e.f.precipMm };
+const T = new WorldTerrain({ N: e.head.N, seed: e.head.seed, planetRadius: e.head.planetRadius, seaLevel: e.head.seaLevel, height: e.f.height, slope: e.f.slope, rock: g.rock, receiver: g.receiver, discharge: e.f.discharge, lake: e.f.lake }), cl = { tempC: e.f.tempC, precipMm: e.f.precipMm };
 const at = toDir(SITES.sites[2]), f = dirToFace(...at), M = 2 ** SMALL_LEVEL, X = Math.floor((f.s + 1) / 2 * M), Y = Math.floor((f.t + 1) / 2 * M), ID = 'n1:0/17/1/1:3';
 const open = async () => { const s = new WorldStore(); await s.open(); return s; };
 beforeEach(() => { (globalThis as { indexedDB: IDBFactory }).indexedDB = new IDBFactory(); });

@@ -1,15 +1,15 @@
 {
  "kind": "etw/sites",
  "version": 1,
- "terrain": 1,
+ "terrain": 2,
  "sites": [
   {
    "id": "river",
    "name": "川のほとり",
-   "lat": -33.513959987,
-   "lon": 38.292885628,
+   "lat": -35.488925239,
+   "lon": 130.176269178,
    "facing": 0,
-   "height": 23
+   "height": 610
   },
   {
    "id": "coast",
@@ -26,6 +26,14 @@
    "lon": -7.73800439,
    "facing": 210,
    "height": 2179
+  },
+  {
+   "id": "lake",
+   "name": "湖のほとり",
+   "lat": -21.307510965,
+   "lon": -128.251036111,
+   "facing": 0,
+   "height": 1019
   }
  ]
 }

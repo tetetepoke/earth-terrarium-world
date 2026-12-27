@@ -47,11 +47,13 @@ import { LOCK, LOCK_KEEP, blowFor, butcher, hitChance, pickUp, throwItem, wearOu
 import './walk.css';
 
 export interface Spot extends GeoPos { name?: string; facing?: number }
-export const terrainSource = (e: Earth, g: EarthGeo): TerrainSource => ({ N: e.head.N, seed: e.head.seed, planetRadius: e.head.planetRadius, seaLevel: e.head.seaLevel, height: e.f.height, slope: e.f.slope, rock: g.rock, receiver: g.receiver, discharge: e.f.discharge });
+export const terrainSource = (e: Earth, g: EarthGeo): TerrainSource => ({ N: e.head.N, seed: e.head.seed, planetRadius: e.head.planetRadius, seaLevel: e.head.seaLevel, height: e.f.height, slope: e.f.slope, rock: g.rock, receiver: g.receiver, discharge: e.f.discharge, lake: e.f.lake });
 // 同じ地球の地形は1度だけ用意する
 let made: { e: Earth; T: WorldTerrain; src: TerrainSource } | null = null;
 const terrainOf = (e: Earth, g: EarthGeo) => made?.e === e ? made : made = (src => ({ e, src, T: new WorldTerrain(src) }))(terrainSource(e, g));
 
+/** 湖を入れる前に建てた家が湖の中になるときは、そこを島として残す */
+function islands(t: { T: WorldTerrain; src: TerrainSource }, at: Vec3[]) { t.T.keep = []; t.T.keep = t.src.keep = at.filter(d => t.T.sample(d).kind === 'lake'); }
 /** 「暮らしやすい場所」に出してよい、ゆるやかな土地か */
 export const easyLand = (e: Earth, g: EarthGeo, d: Vec3) => gentle(terrainOf(e, g).T, d) >= 0.4;
 const GREY = new THREE.Color(), RAIN_LOW = new THREE.Color('#aebccb'), RAIN_TOP = new THREE.Color('#7f91a8');
@@ -84,7 +86,7 @@ export class Walk {
 
   constructor(private root: HTMLElement, private earth: Earth, g: EarthGeo, readonly spot: Spot, private host: WalkHost) {
     root.innerHTML = `<canvas aria-label="主人公が見ている景色"></canvas><button class="chip left" data-a="back">地球へ</button><button class="chip" data-a="high">上から見る</button><button class="where" data-a="info"></button><button class="chip bag" data-a="bag">持ち物</button><div class="acts"><button class="act hit" data-a="hit" hidden></button><button class="act" data-a="cut" hidden></button><button class="act" data-a="pick" hidden></button><button class="act" data-a="lasso" hidden></button><button class="act" data-a="pen" hidden></button><button class="act" data-a="trap" hidden></button><button class="act" data-a="chat" hidden></button><button class="act" data-a="farm" hidden></button><button class="act" data-a="store" hidden></button><button class="act" data-a="bench" hidden></button><button class="act" data-a="stack" hidden></button><button class="act" data-a="cook" hidden></button><button class="act" data-a="fire" hidden></button><button class="act" data-a="fill" hidden></button><button class="act" data-a="drink" hidden></button><button class="act" data-a="sleep" hidden></button><button class="act" data-a="fell" hidden></button><button class="act" data-a="act" hidden></button></div><button class="jump" data-a="jump">ジャンプ</button><button class="sneak" data-a="sneak" aria-pressed="false">しゃがむ</button><div class="vitals"><div role="img" class="hp"><span>❤️</span><div><i></i></div></div><div role="img" class="food"><span>🍖</span><div><i></i></div></div><div role="img" class="water"><span>💧</span><div><i></i></div></div><div role="img" class="tired" hidden><span>😪</span><div><i></i></div></div><p class="temp" hidden></p></div><div class="foe" hidden><b></b><div><i></i></div></div><div class="pain"></div><div class="dream" hidden><b></b><button class="go" data-a="wake">起きる</button></div><div class="stick" hidden><i></i></div><p class="tip">左をなぞると歩き、右をなぞると見回せます</p><div class="cover" role="status">降りています…</div>`;
-    const t = terrainOf(earth, g); this.T = t.T;
+    const t = terrainOf(earth, g), old = host.store.camp; this.T = t.T; islands(t, [...old.houses, ...(old.village ? [old.village] : [])].map(p => toDir(p) as Vec3));
     this.gl = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('canvas', root), antialias: true, powerPreference: 'high-performance' });
     this.gl.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.ground = new Ground(this.T, t.src, { tempC: earth.f.tempC, precipMm: earth.f.precipMm }, m => { if (!this.started) this.fail(m); });
@@ -216,7 +218,7 @@ export class Walk {
   private springs(r: number, from: Vec3): Spring[] { const G = this.ground; return G.things.filter(t => t !== this.target?.t && Math.hypot(...comb([G.where(t), 1], [from, -this.radius])) < r).map(t => ({ id: t.id, k: this.nature.kindOf(t.id, t.grove, t.center, t.shape, t.r)!, at: unit(G.where(t)) })).filter(x => x.k); }
   private center() { const v = this.camp.village; return v ? toDir(v) as Vec3 : null; }
   private apart(a: Vec3, b: Vec3) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * this.T.R; }
-  /** 水をくめる川が、村から歩いて行けるか */
+  /** 水をくめる川や湖が、村から歩いて行けるか */
   private wetTown() { const c = this.center(); return !!c && this.T.sample(c).bank < 400; }
   /** 物置まで運んで、しまう */
   private carry(f: Folk, put: (box: number) => Promise<Loot | true | null>): Task | null {
@@ -403,8 +405,8 @@ export class Walk {
     const m = this.stars.material as THREE.PointsMaterial; m.opacity = clamp(1 - day * 2.2, 0, 1) * (1 - g); this.stars.visible = m.opacity > 0.02;
   }
   // ---------- 焚き火・料理・食べる ----------
-  /** 川の水に手が届くか */
-  private shore(): number | null { if (this.high || this.down) return null; const s = this.T.sample(this.dir); return s.kind === 'river' || s.bank < 2.6 ? s.bank : null; }
+  /** 川や湖の水に手が届くか */
+  private shore(): number | null { if (this.high || this.down) return null; const s = this.T.sample(this.dir); return s.kind === 'river' || s.kind === 'lake' || s.bank < 2.6 ? s.bank : null; }
   private pose(name: string, sec: number) { this.busy = sec; const c = this.acts[name]; if (c) { c.setLoop(THREE.LoopOnce, 1); c.clampWhenFinished = true; this.play(name, c.getClip().duration / sec, true); } }
   private wait(sec: number) { return new Promise<void>(r => window.setTimeout(r, sec * 1000)); }
   private oops = (e: unknown) => { console.error(e); toast('保存できませんでした。空き容量を確かめてください'); };
@@ -460,7 +462,7 @@ export class Walk {
     if (blow.kind === 'melee') { window.setTimeout(() => { if (this.closed || this.down || this.gapTo(o) > 3.4) return; this.hitFoe(o, blow.damage); if (held && ITEMS[held].durability) wearOut(this.host.store, held).then(b => { if (b && !this.closed) { toast(`${ITEMS[held].name}が壊れました`); this.showTool(); } }, oops); }, 260); return; }
     // 投げる：相手の動きを先読みする
     const d = this.gapTo(o), dur = Math.max(0.15, d / 22), hit = Math.random() < hitChance(d, o.b.speed), R = this.T.R, lead = unit(comb([o.b.d, 1], [o.b.h, o.b.speed * dur / R])); let land = unit(comb([lead, 1], [this.face, (hit ? 0.8 : 2.8) / R], [cross(this.face, this.dir), (hit ? 0 : Math.random() - 0.5) * 2 / R]));
-    if (this.T.sample(land).kind !== 'land') land = ashore(this.T, this.T.sample(land).kind === 'sea' ? this.dir : land); const geo = toGeo(land), g = groundRadius(this.T, land).r, from = comb([this.dir, this.radius + 1.3], [this.face, 0.4]), aim = hit ? comb([lead, groundRadius(this.T, lead).r + o.high * 0.5]) : comb([land, g + 0.1]);
+    if (this.T.sample(land).kind !== 'land') land = ashore(this.T, ['sea', 'lake'].includes(this.T.sample(land).kind) ? this.dir : land); const geo = toGeo(land), g = groundRadius(this.T, land).r, from = comb([this.dir, this.radius + 1.3], [this.face, 0.4]), aim = hit ? comb([lead, groundRadius(this.T, lead).r + o.high * 0.5]) : comb([land, g + 0.1]);
     throwItem(this.host.store, held!, geo).then(x => {
       if (this.closed || !x.ok) return; if (x.broke) { toast(`${ITEMS[held!].name}が折れました`); this.showTool(); return; }
       const obj = new THREE.Group(); this.scene.add(obj); void this.shape(held!).then(m => obj.add(m)); this.showTool(); this.flying.push({ obj, from, to: aim, t: 0, dur, done: () => { if (hit) this.hitFoe(o, blow.damage); else toast('外れました'); this.layThrown(); } });
@@ -494,7 +496,7 @@ export class Walk {
       const b = this.camp.body, once = (k: string, on: boolean, m: string) => { if (!on) this.told1.delete(k); else if (!this.told1.has(k)) { this.told1.add(k); toast(m); } };
       once('cold', b.temp < 35.7, '体が冷えてきました。火のそばか、服や小屋で暖まりましょう'); once('hot', b.temp > 38.8, '体が熱くなっています。水を飲んで休みましょう'); once('tired', b.fatigue > 75, '疲れてきました。眠ると元気になります');
       if (this.asleep) this.dream();
-      once('kcal', b.kcal < 500, 'おなかがすいてきました。何か食べましょう'); once('water', b.water < 0.7, 'のどがかわきました。川の水や果物で水分をとりましょう'); if (b.hp <= 0) this.faint(b.water <= 0 ? '水が足りず、倒れました。' : b.kcal <= 0 ? 'おなかがすいて、倒れました。' : b.temp < 35 ? '体が冷えきって、倒れました。' : b.temp > 39.5 ? '暑さで倒れました。' : b.fatigue >= 100 ? '疲れきって、倒れました。' : 'おなかをこわして、倒れました。');
+      once('kcal', b.kcal < 500, 'おなかがすいてきました。何か食べましょう'); once('water', b.water < 0.7, 'のどがかわきました。川や湖の水、果物で水分をとりましょう'); if (b.hp <= 0) this.faint(b.water <= 0 ? '水が足りず、倒れました。' : b.kcal <= 0 ? 'おなかがすいて、倒れました。' : b.temp < 35 ? '体が冷えきって、倒れました。' : b.temp > 39.5 ? '暑さで倒れました。' : b.fatigue >= 100 ? '疲れきって、倒れました。' : 'おなかをこわして、倒れました。');
     }
     this.vitals();
   }
@@ -653,11 +655,11 @@ export class Walk {
   private skyIcon() { return this.sky2 === 'rain' ? '🌧️' : this.sky2 === 'snow' ? '❄️' : this.sunUp() < -0.05 ? '🌙' : '☀️'; }
   private temp() { return Math.round(this.env().tempC); }
   /** 今いる所の呼び名 */
-  place() { const s = this.T.sample(this.dir); return s.kind === 'sea' ? '海' : s.kind === 'river' ? '川' : s.bank < 60 ? '川のほとり' : s.height < 4 ? '海岸' : floraAt({ ...this.env(), tempC: this.earth.f.tempC[this.cell()] - 0.0065 * Math.max(0, this.radius - this.T.R) })?.name ?? '荒れ地'; }
+  place() { const s = this.T.sample(this.dir); return s.kind === 'sea' ? '海' : s.kind === 'river' ? '川' : s.kind === 'lake' ? '湖' : s.bank < 60 ? (s.by === 'lake' ? '湖のほとり' : '川のほとり') : s.height < 4 ? '海岸' : floraAt({ ...this.env(), tempC: this.earth.f.tempC[this.cell()] - 0.0065 * Math.max(0, this.radius - this.T.R) })?.name ?? '荒れ地'; }
   /** 科学計算の値と、補った分を分けて見せる */
   info() {
     const s = this.T.sample(this.dir), p = toGeo(this.dir), e = this.env(), m = (x: number) => `${Math.round(x).toLocaleString()} m`, row = (k: string, v: string) => `<dt>${k}</dt><dd>${v}</dd>`;
-    const spot = this.host.store.spotAt(p), box = sheet(esc(spot?.name ?? this.place()), `<canvas class="atlasmap" role="img" aria-label="世界地図。赤い丸が今いる所"></canvas><button class="btn wide" data-a="trail">行った所の一覧</button>${this.camp.village && this.apart(this.center()!, this.dir) < 1000 ? `<button class="btn wide" data-a="village">🏘 ${esc(this.camp.village.name)}のようす</button>` : ''}<dl class="data">${row('ここは', this.place())}${row('時刻', this.time())}${row('天気', this.skyText())}${row('気温', `${Math.round(e.tempC)}℃`)}${row('雨', `${Math.round(e.precipMm ?? 0).toLocaleString()} mm/年`)}${row('高さ', m(s.height))}${s.bank < Infinity ? row('川まで', s.bank < 0 ? '川の中' : s.bank < 1000 ? m(s.bank) : `${(s.bank / 1000).toFixed(1)} km`) : ''}</dl><details><summary>地形のデータ</summary><dl class="data">${row('地球の計算の標高', m(s.science))}${row('補った起伏', `${s.added >= 0 ? '+' : '−'}${m(Math.abs(s.added))}`)}${row('場所', `${Math.abs(p.lat).toFixed(4)}°${p.lat < 0 ? '南' : '北'}　${Math.abs(p.lon).toFixed(4)}°${p.lon < 0 ? '西' : '東'}`)}${row('地形の版', `${TERRAIN_VERSION}`)}${row('動作', `1秒に${Math.round(this.fps)}回・解像度 ${this.gl.getPixelRatio()}・三角形 ${this.gl.info.render.triangles.toLocaleString()}`)}</dl><p class="fine">地球の計算は約150 km ごとの値です。その間の丘や谷は、傾斜と岩石に合わせて補っています。</p></details>`); this.host.map($<HTMLCanvasElement>('canvas', box), p); $('[data-a=trail]', box).onclick = () => this.host.trail(p); const vb = box.querySelector<HTMLElement>('[data-a=village]'); if (vb) vb.onclick = () => this.openVillage();
+    const spot = this.host.store.spotAt(p), box = sheet(esc(spot?.name ?? this.place()), `<canvas class="atlasmap" role="img" aria-label="世界地図。赤い丸が今いる所"></canvas><button class="btn wide" data-a="trail">行った所の一覧</button>${this.camp.village && this.apart(this.center()!, this.dir) < 1000 ? `<button class="btn wide" data-a="village">🏘 ${esc(this.camp.village.name)}のようす</button>` : ''}<dl class="data">${row('ここは', this.place())}${row('時刻', this.time())}${row('天気', this.skyText())}${row('気温', `${Math.round(e.tempC)}℃`)}${row('雨', `${Math.round(e.precipMm ?? 0).toLocaleString()} mm/年`)}${row('高さ', m(s.height))}${s.bank < Infinity ? row(s.by === 'lake' ? '湖まで' : '川まで', s.bank < 0 ? (s.by === 'lake' ? '湖の中' : '川の中') : s.bank < 1000 ? m(s.bank) : `${(s.bank / 1000).toFixed(1)} km`) : ''}</dl><details><summary>地形のデータ</summary><dl class="data">${row('地球の計算の標高', m(s.science))}${row('補った起伏', `${s.added >= 0 ? '+' : '−'}${m(Math.abs(s.added))}`)}${row('場所', `${Math.abs(p.lat).toFixed(4)}°${p.lat < 0 ? '南' : '北'}　${Math.abs(p.lon).toFixed(4)}°${p.lon < 0 ? '西' : '東'}`)}${row('地形の版', `${TERRAIN_VERSION}`)}${row('動作', `1秒に${Math.round(this.fps)}回・解像度 ${this.gl.getPixelRatio()}・三角形 ${this.gl.info.render.triangles.toLocaleString()}`)}</dl><p class="fine">地球の計算は約150 km ごとの値です。その間の丘や谷は、傾斜と岩石に合わせて補っています。</p></details>`); this.host.map($<HTMLCanvasElement>('canvas', box), p); $('[data-a=trail]', box).onclick = () => this.host.trail(p); const vb = box.querySelector<HTMLElement>('[data-a=village]'); if (vb) vb.onclick = () => this.openVillage();
   }
   get stats() { return { ...this.ground.stats, tris: this.gl.info.render.triangles, calls: this.gl.info.render.calls, fps: this.fps, started: this.started, high: this.high, dist: this.dist, sky: this.sky2, pets: this.pets?.count ?? 0, mates: this.people.mates.length, folk: this.crowd.count, swim: this.swim, act: this.blend.act, blend: this.blend.weights, hp: this.hp, temp: this.camp.body.temp, fatigue: this.camp.body.fatigue, asleep: this.asleep, hour: this.hour(), light: this.light, kcal: this.camp.body.kcal, water: this.camp.body.water, foe: this.foe?.b.sp.name ?? null, air: this.air, animals: this.animals?.count ?? 0, height: this.radius - this.T.R }; }
   /** 自動確認用：動く物を止めて、同じ絵になるかを見る */

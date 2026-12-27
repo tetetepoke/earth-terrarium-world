@@ -14,8 +14,10 @@ import { Animals } from '../src/adventure/animals';
 import SITES from '../data/sites.json';
 const load = (p: string) => { const b = gunzipSync(readFileSync(p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 const e = parseEarth(load('vendor/earth-terrarium/public/earth/earth-data.bin')), g = parseGeo(load('data/earth/earth-geo.bin'), e);
-const T = new WorldTerrain({ N: e.head.N, seed: e.head.seed, planetRadius: e.head.planetRadius, seaLevel: e.head.seaLevel, height: e.f.height, slope: e.f.slope, rock: g.rock, receiver: g.receiver, discharge: e.f.discharge }), G = T.grid, N = G.N;
+const T = new WorldTerrain({ N: e.head.N, seed: e.head.seed, planetRadius: e.head.planetRadius, seaLevel: e.head.seaLevel, height: e.f.height, slope: e.f.slope, rock: g.rock, receiver: g.receiver, discharge: e.f.discharge, lake: e.f.lake }), G = T.grid, N = G.N;
 const cl = { tempC: e.f.tempC, precipMm: e.f.precipMm }, ctr = (c: number): Vec3 => [G.center[c * 3], G.center[c * 3 + 1], G.center[c * 3 + 2]];
+
+const T1 = new WorldTerrain({ ...T.src, lake: undefined }), lakeCells = [...T.lakeOf.keys()].filter(c => T.lakeOf[c] >= 0);
 
 describe('継ぎ目のない地形', () => {
   it('どのセルも、中心では科学計算と同じ陸・海', () => {
@@ -27,19 +29,32 @@ describe('継ぎ目のない地形', () => {
     for (const y of [1, -1]) for (let a = 0; a < 6.28; a += 0.1) near([Math.cos(a) * q, y, Math.sin(a) * q], [-Math.cos(a) * q, y, -Math.sin(a) * q]);
     expect(worst).toBeLessThan(0.01);
   });
-  it('おすすめの場所には、家や焚き火を作れる平らな所がある', () => { const l = goodCells(e.cells, c => e.env(c)), r = l.map(c => gentle(T, unit(ctr(c)))); expect(r.filter(x => x >= 0.4).length).toBeGreaterThan(l.length * 0.9); expect(r.some(x => x < 0.1)).toBe(true); });
+  it('おすすめの場所には、家や焚き火を作れる平らな所がある', () => { const l = goodCells(e.cells, c => e.env(c)).filter(c => T.lakeOf[c] < 0), r = l.map(c => gentle(T, unit(ctr(c)))); expect(r.filter(x => x >= 0.4).length).toBeGreaterThan(l.length * 0.9); expect(r.some(x => x < 0.1)).toBe(true); });
   it('川は逆流せず、区間のつなぎ目で水面の高さがそろう', () => {
     let up = 0, n = 0; for (const l of T.segs) for (const s of l ?? []) { n++; if (s.zb > s.za + 1e-9) up++; } expect(n).toBeGreaterThan(3000); expect(up).toBe(0);
-    for (let c = 0; c < G.cellCount; c++) { const r = g.receiver[c]; if (r >= 0 && !Number.isNaN(T.river[c]) && !Number.isNaN(T.river[r])) expect(T.river[r]).toBeLessThan(T.river[c]); }
+    for (let c = 0; c < G.cellCount; c++) { const r = g.receiver[c]; if (r >= 0 && !Number.isNaN(T.river[c]) && !Number.isNaN(T.river[r]) && T.lakeOf[c] < 0 && T.elev0(c) + 1 > T.river[r]) expect(T.river[r]).toBeLessThan(T.river[c]); }
   });
   it('補った分を引くと、科学計算の標高に戻る', () => { for (let c = 0; c < G.cellCount; c += 97) { const d = unit(comb([ctr(c), 1], [[0.3, 0.2, 0.1], 0.004])), s = T.sample(d); expect(s.science + s.added).toBeCloseTo(s.height, 6); expect(s.science).toBeCloseTo(T.science(d), 9); } });
-  it('版1の高さは変わらない（変えるときは版を上げる）', () => { expect(TERRAIN_VERSION).toBe(1); expect(SITES.sites.map(s => Math.round(T.sample(toDir(s)).height * 100) / 100)).toMatchInlineSnapshot(`
+  it('決めた場所の高さは変わらない（変えるときは版を上げる）', () => { expect(TERRAIN_VERSION).toBe(2); for (const s of SITES.sites.slice(0, 3)) expect(T1.sample(toDir(s)).height).toBe(T.sample(toDir(s)).height); expect(SITES.sites.map(s => Math.round(T.sample(toDir(s)).height * 100) / 100)).toMatchInlineSnapshot(`
     [
-      23.2,
+      610.45,
       2.5,
       2178.93,
+      1018.96,
     ]
   `); });
+});
+describe('湖', () => {
+  it('科学計算で湖のあるセルは、中心がすべて湖。湖のないセルの中心は、湖にならない', () => { let miss = 0, extra = 0; for (let c = 0; c < G.cellCount; c++) { const k = T.sample(ctr(c)).kind === 'lake'; if (e.f.lake[c] > 0 && !k) miss++; if (!(e.f.lake[c] > 0) && k) extra++; } expect([lakeCells.length, miss, extra]).toEqual([591, 0, 0]); });
+  it('水面と深さは、科学計算の値に近い', () => { const up: number[] = [], deep: number[] = []; for (const c of lakeCells) { const s = T.sample(ctr(c)); up.push(Math.abs(s.water! - (e.f.height[c] - e.head.seaLevel + e.f.lake[c] / 1000))); deep.push((s.water! - s.height) / (e.f.lake[c] / 1000)); } expect(Math.max(...up)).toBeLessThan(6); deep.sort((a, b) => a - b); expect(deep[295]).toBeGreaterThan(0.85); expect(deep[295]).toBeLessThan(1.15); });
+  it('岸で水がこぼれない：湖のすぐ外の地面は水面より高く、湖の中は水面より低い', () => {
+    let shores = 0, spill = 0, flat0 = 0; for (const c of lakeCells) for (let a = 0; a < 6; a++) { const d = ctr(c), u = flat([Math.cos(a + c), Math.sin(a + c), 0.3], d), at = (m: number) => unit(comb([d, 1], [u, m / T.R])); let lo = 0, hi = 0; for (let m = 2000; m < 160000; m += 2000) if (T.sample(at(m)).kind !== 'lake') { hi = m; lo = m - 2000; break; } if (!hi) continue;
+      while (hi - lo > 0.5) { const m = (lo + hi) / 2; if (T.sample(at(m)).kind === 'lake') lo = m; else hi = m; } shores++; const w = T.sample(at(lo)), l = T.sample(at(hi)); if (l.height < w.water! - 0.02 && l.kind !== 'river') spill++; if (Math.abs(l.height - w.height) > 1 && l.kind !== 'river') flat0++; }
+    expect(shores).toBeGreaterThan(1500); expect([spill, flat0]).toEqual([0, 0]);
+  });
+  it('湖から遠い所の高さは、版1と同じ。川の位置も同じ', () => { let same = 0, n = 0; for (let c = 0; c < G.cellCount; c += 5) { if (e.f.height[c] < e.head.seaLevel || Number.isFinite(T.river[c]) || T.lakeOf[c] >= 0) continue; const d = ctr(c), f = [0, 1, 2, 3].map(q => G.neighbors[c * 4 + q]); if (f.some(o => T.lakeOf[o] >= 0 || Number.isFinite(T.river[o]))) continue; n++; if (T.sample(d).height === T1.sample(d).height) same++; } expect(n).toBeGreaterThan(200); expect(same).toBe(n); });
+  it('湖の中に降りるときは、岸に立つ', () => { for (const c of lakeCells.filter((_, i) => i % 12 === 0)) { const q = ashore(T, ctr(c)), s = T.sample(q); expect(s.kind).toBe('land'); expect(groundRadius(T, q).water).toBeNull(); } }, 60000);
+  it('湖の中になる家は、島として残る。まわりの湖は変わらない', () => { const home = ctr(lakeCells[40]), K = new WorldTerrain({ ...T.src, keep: [home] }), g0 = groundRadius(K, home); expect(g0.water).toBeNull(); expect(g0.slope).toBeLessThan(0.01); const u = flat([0.1, 0.9, 0.2], home), at = (m: number) => unit(comb([home, 1], [u, m / T.R])); expect(K.sample(at(70)).height).toBeCloseTo(K.sample(home).height, 6); expect(K.sample(at(400)).kind).toBe('lake'); expect(K.sample(at(2000))).toEqual(T.sample(at(2000))); });
 });
 describe('地面の1枚', () => {
   const at = (f: number, l: number, x: number, y: number) => buildNode(T, cl, f, l, x, y), P = (n: ReturnType<typeof at>, k: number) => [0, 1, 2].map(i => n.center[i] + n.pos[k * 3 + i]) as Vec3;
