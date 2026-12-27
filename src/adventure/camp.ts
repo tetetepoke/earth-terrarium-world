@@ -13,7 +13,7 @@ import { MAX_LED, PEN, fodderOf, keepPen, setTrap, spOf, type Kept, type PenNews
 export interface BodyState { hp: number; kcal: number; water: number; /** おなかをこわしている残りの秒 */ sick: number; protein: number; fat: number; carb: number; vitC: number; /** 体温 [℃] */ temp: number; /** 疲れ 0〜100 */ fatigue: number }
 /** まわりの様子。clothing：服の保温 0〜0.9、fireHeat：焚き火の暖かさ 0〜1 */
 export interface Around { airC: number; fireHeat: number; bed: boolean; shelter: boolean; clothing: number; /** 雨や水でぬれている */ wet?: boolean }
-export const HOUSE_KINDS = ['bed', 'shelter', 'storage', 'fence', 'farm', 'cabin', 'pen', 'trap'] as const;
+export const HOUSE_KINDS = ['bed', 'shelter', 'storage', 'fence', 'farm', 'cabin', 'pen', 'trap', 'workbench'] as const;
 export type HouseKind = typeof HOUSE_KINDS[number];
 /** 畑の作物。at：最後に育ち具合を計算した時刻 [ms]。閉じている間のぶんは、次に開いたときに進める */
 export interface Sown { kind: string; growth: number; moist: number; at: number }

@@ -12,11 +12,12 @@ export const CABIN_HALF = 1.45, DOOR_HALF = 0.5;
 export const FENCE_HALF = 1.05;
 type Seg = [x1: number, z1: number, x2: number, z2: number, r: number];
 const C = CABIN_HALF, FENCE: Seg[] = [[-FENCE_HALF, 0, FENCE_HALF, 0, 0.08]], BOX: Seg[] = [[-0.25, 0, 0.25, 0, 0.38]], CABIN: Seg[] = [[-C, -C, C, -C, 0.17], [-C, -C, -C, C, 0.17], [C, -C, C, C, 0.17], [-C, C, -DOOR_HALF, C, 0.17], [DOOR_HALF, C, C, C, 0.17]];
+const BENCH: Seg[] = [[-0.4, 0, 0.4, 0, 0.34]];
 /** 囲いの出入り口の半分の角度。囲いの柵は、円を12に分けた折れ線 */
 export const PEN_GATE = 0.24;
 const PR = 3.2, RING: Seg[] = Array.from({ length: 12 }, (_, i) => { const a = (k: number) => PEN_GATE + (Math.PI * 2 - PEN_GATE * 2) * k / 12; return [Math.sin(a(i)) * PR, Math.cos(a(i)) * PR, Math.sin(a(i + 1)) * PR, Math.cos(a(i + 1)) * PR, 0.08]; });
 /** 家は、2段より高く積むと通れない壁になる */
-const segs = (p: House): Seg[] => p.kind === 'fence' ? FENCE : p.kind === 'pen' ? RING : p.kind === 'storage' ? BOX : p.kind === 'cabin' && (p.stage ?? 0) > 8 ? CABIN : [];
+const segs = (p: House): Seg[] => p.kind === 'fence' ? FENCE : p.kind === 'pen' ? RING : p.kind === 'storage' ? BOX : p.kind === 'workbench' ? BENCH : p.kind === 'cabin' && (p.stage ?? 0) > 8 ? CABIN : [];
 const nearest = ([a, b, c, d]: Seg, x: number, z: number): [number, number] => { const u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v))); return [a + u * t, b + v * t]; };
 
 export class Yard {
@@ -46,10 +47,10 @@ export class Yard {
   }
 }
 /** 建てる物の半径 m。重なりの判定に使う */
-const SIZE: Record<House['kind'], number> = { bed: 0.85, shelter: 1.75, storage: 0.7, fence: 0.3, farm: 1.7, cabin: 2.2, pen: 3.4, trap: 0.45 };
+const SIZE: Record<House['kind'], number> = { bed: 0.85, shelter: 1.75, storage: 0.7, fence: 0.3, farm: 1.7, cabin: 2.2, pen: 3.4, trap: 0.45, workbench: 0.8 };
 /** 建てられる近さか。寝床と物置は、小屋や家の中にも置ける */
 export function tooClose(kind: House['kind'], at: Vec3, houses: House[], fires: Vec3[], yard: Yard, R: number): boolean {
-  const gap = (d: Vec3) => Math.hypot(d[0] - at[0], d[1] - at[1], d[2] - at[2]) * R, small = (k: string) => k === 'bed' || k === 'storage', roof = (k: string) => k === 'shelter' || k === 'cabin';
+  const gap = (d: Vec3) => Math.hypot(d[0] - at[0], d[1] - at[1], d[2] - at[2]) * R, small = (k: string) => k === 'bed' || k === 'storage' || k === 'workbench', roof = (k: string) => k === 'shelter' || k === 'cabin';
   if (kind !== 'fence' && fires.some(f => gap(f) < SIZE[kind] + 0.8)) return true; if (small(kind) && houses.some(p => p.kind === 'cabin') && yard.push(at, SIZE[kind] * 0.75) !== at && !yard.near('fence', at, 2)) return true;
   return houses.some(p => gap(yard.frame(p).d) < (kind === 'fence' && p.kind === 'fence' ? 0.6 : (small(kind) && roof(p.kind)) || (small(p.kind) && roof(kind)) ? 0 : (SIZE[kind] + SIZE[p.kind]) * 0.97));
 }
