@@ -5,7 +5,7 @@ import { ITEMS, type Nutrition } from '@et/game/data';
 import { DISHES } from '@et/game/cooking';
 import { CROPS, VILLAGE_R, villageStage } from '@et/game/village';
 import { bagAdd, eatFromBag, foodKcal, learn, skillOf, type Person } from '@et/game/people';
-import { CABIN_LOGS, CABIN_STAGES, HOUSES, MAX_HOUSES, ROOF, type Camp, type Fire, type House } from './camp';
+import { CABIN_LOGS, CABIN_STAGES, HOUSES, MAX_HOUSES, ROOF, isPen, type Camp, type Fire, type House } from './camp';
 import { CORD_WAYS } from './craft';
 import { fodderDays, fodderOf } from './keep';
 import { SOGGY, type Kind, type Nature } from './nature';
@@ -68,10 +68,10 @@ export class VillageWork {
     const made = this.rnd() < 0.6 + skillOf(p, 'cook') * 0.4 ? d.id : 'mixed_grill', got: Loot = [[made, 1]]; if (!await this.trade(out, got, box, l => { const x = l.find(y => y.id === f.id); if (x) { x.lit = lit; x.fuel = fuel; } })) return null; learn(p, 'cook', 0.004); return got;
   }
   /** 囲いの仕事：卵のある囲い、えさが2日分を切った囲い（物置にえさがあるとき） */
-  penJob(): House | null { const l = this.houses('pen'); return l.find(h => (h.items?.egg ?? 0) > 0) ?? l.find(h => h.herd?.length && fodderDays(h) < 2 && fodderOf(h).some(i => this.has(i))) ?? null; }
+  penJob(): House | null { const l = this.houses().filter(isPen); return l.find(h => (h.items?.egg ?? 0) > 0) ?? l.find(h => h.herd?.length && fodderDays(h) < 2 && fodderOf(h).some(i => this.has(i))) ?? null; }
   /** えさを8つまで入れ、卵を物置へ */
   async herd(p: Person, id: number, box: number): Promise<Loot | true | null> {
-    const h = this.camp.houses.find(x => x.id === id && x.kind === 'pen'); if (!h) return null; const eggs = h.items?.egg ?? 0, put: Loot = eggs ? [['egg', eggs]] : [], out: Loot = []; let left = 8; if (fodderDays(h) < 2) for (const i of fodderOf(h)) { const n = Math.min(left, ...[Math.max(0, ...this.houses('storage').map(b => b.items?.[i] ?? 0))]); if (n > 0) { out.push([i, n]); left -= n; } if (!left) break; } if (!put.length && !out.length) return null;
+    const h = this.camp.houses.find(x => x.id === id && isPen(x)); if (!h) return null; const eggs = h.items?.egg ?? 0, put: Loot = eggs ? [['egg', eggs]] : [], out: Loot = []; let left = 8; if (fodderDays(h) < 2) for (const i of fodderOf(h)) { const n = Math.min(left, ...[Math.max(0, ...this.houses('storage').map(b => b.items?.[i] ?? 0))]); if (n > 0) { out.push([i, n]); left -= n; } if (!left) break; } if (!put.length && !out.length) return null;
     const ok = await this.trade(out, put, box, (_, l) => { const x = l.find(y => y.id === id); if (!x) return; const it = { ...x.items }; delete it.egg; for (const [i, n] of out) it[i] = (it[i] ?? 0) + n; x.items = it; }, () => (this.camp.houses.find(x => x.id === id)?.items?.egg ?? 0) === eggs ? [] : false); if (!ok) return null; learn(p, 'herd', 0.004); return eggs ? put : true;
   }
   /** 留守の間に建った物の名前 */
