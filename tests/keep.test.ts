@@ -4,13 +4,14 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Vec3 } from '@et/sim/cubesphere';
 import { speciesById } from '@et/game/catalog';
 import { peopleForCell } from '@et/game/people';
-import { Camp, HOUSES } from '../src/adventure/camp';
+import { Camp, HOUSES, isPen, roomOf, type House } from '../src/adventure/camp';
 import { makeBeast } from '../src/adventure/beasts';
 import { HOUR_MS, MAX_LED, PEN, catchable, fodderDays, setTrap, spOf } from '../src/adventure/keep';
 import { DAY_MS } from '../src/adventure/nature';
 import { VillageWork } from '../src/adventure/village';
 import { PEN_GATE, Yard, frameOf } from '../src/adventure/yard';
 import { comb, unit } from '../src/terrain/vec';
+import { toGeo } from '../src/world/geo';
 import { whatsAt } from '../src/world/trail';
 import { makeBackup, parseBackup } from '../src/world/backup';
 import { WorldStore } from '../src/world/store';
@@ -53,5 +54,21 @@ describe('牧畜の仕事と記録', () => {
   it('控えに入り、戻せる。一覧に出る。壊れた記録は受け取らない', async () => {
     const { s, c } = await farm(['rabbit']); await give(s, { cord: 1 }); await c.capture('deer'); expect(whatsAt(s, P)).toContain('🐐 囲い'); const t = JSON.stringify(makeBackup([], [], null, new Date(), s.bagRecord, [])), b = parseBackup(t).bag!; expect(b.led!.length).toBe(1); expect(b.houses![0].herd!.length).toBe(1);
     for (const f of [(x: any) => { x.houses[0].herd[0].tame = 7; }, (x: any) => { x.led[0].sp = 5; }, (x: any) => { x.houses[0].herd = Array(9).fill(x.houses[0].herd[0]); }]) { const x = JSON.parse(t); f(x.bag); expect(() => parseBackup(JSON.stringify(x))).toThrow(); } const x = JSON.parse(t); x.bag.led[0].sp = 'dragon'; (globalThis as { indexedDB: IDBFactory }).indexedDB = new IDBFactory(); const n = await open(); await n.mergeBag(parseBackup(JSON.stringify(x)).bag, []); expect(new Camp(n).led).toEqual([]);
+  });
+});
+
+describe('閉じた柵の中で飼う', () => {
+  const F = frameOf({ ...P, rot: 25 }), at = (x: number, z: number): Vec3 => unit(comb([F.d, 1], [F.x, x / R], [F.z, z / R])), geo = (d: Vec3) => toGeo(d);
+  /** 横 w 枚、たて h 枚の柵。skip 番目は作らない。gap：横の柵の間を少しあける */
+  const ring = (w: number, h: number, skip = -1, gap = 0): House[] => { const L = 2.1 + gap, l: House[] = [], add = (x: number, z: number, rot: number) => l.push({ id: l.length + 1, kind: 'fence', ...geo(at(x, z)), rot }); for (const s of [-1, 1]) { for (let i = 0; i < w; i++) add((i - (w - 1) / 2) * L, s * h * L / 2, 25); for (let i = 0; i < h; i++) add(s * w * L / 2, (i - (h - 1) / 2) * L, 115); } return l.filter((_, i) => i !== skip); };
+  it('閉じていれば中が分かる。1枚足りなければ閉じていない。端の少しのすき間は、閉じているとみなす', () => {
+    const y = new Yard(() => ring(2, 2), R), o = y.fold(geo(at(0.5, 0.5)))!; expect(o).not.toBeNull(); expect(o.walls.length).toBe(8); expect(o.room).toBe(6); expect(y.inFold(o, at(-1, 1))).toBe(true); expect(y.inFold(o, at(4, 0))).toBe(false); expect(y.fold(geo(at(5, 0)))).toBeNull(); expect(y.toFold(o, at(3.2, 0))).toBeLessThan(1.6); expect(y.toFold(o, at(9, 0))).toBeGreaterThan(5);
+    for (let k = 0; k < 8; k++) expect(new Yard(() => ring(2, 2, k), R).fold(geo(at(0, 0))), `${k}`).toBeNull(); expect(new Yard(() => ring(2, 2, -1, 0.3), R).fold(geo(at(0, 0)))).not.toBeNull(); expect(new Yard(() => ring(2, 2, -1, 1.2), R).fold(geo(at(0, 0)))).toBeNull(); expect(new Yard(() => ring(1, 1), R).fold(geo(at(0, 0)))!.room).toBeLessThan(3);
+  });
+  it('中に入れて、えさをやり、控えにも残る。閉じている柵は片づけられない', async () => {
+    const s = await open(), c = new Camp(s, () => 0.99); await c.op(() => true, (_, __, p) => { p.push(...ring(2, 1)); }); const y = new Yard(() => c.houses, R), o = y.fold(geo(at(0, 0)))!; await give(s, { cord: 2, dry_grass: 9 }); await c.capture('rabbit'); await c.capture('deer'); expect(await c.intoPen(1)).toBe(0); expect(y.holds(c.houses[2])).toBe(false);
+    expect(await c.usePen(1, { ...geo(y.middle(o)), room: o.room })).toBe(true); const h = () => c.houses[0]; expect(isPen(h())).toBe(true); expect(roomOf(h())).toBe(o.room); expect(await c.intoPen(1)).toBe(2); expect(c.led).toEqual([]); expect(await c.fodder(1, 'dry_grass')).toBe(9); expect(c.houses.every(x => y.holds(x))).toBe(true); expect(await c.tearDown(1)).toBeFalsy();
+    const b = parseBackup(JSON.stringify(makeBackup([], [], null, new Date(0), s.bagRecord, []))); expect(b.bag!.houses![0].pen!.room).toBe(o.room); expect(b.bag!.houses![0].herd!.length).toBe(2); expect(new Camp(await open()).houses[0].herd!.length).toBe(2);
+    c.clock.skew += DAY_MS; c.keepAll(() => []); expect(h().items!.dry_grass).toBeLessThan(9); for (const k of [...h().herd!]) expect(await c.outOfPen(1, k.id)).toBe(true); expect(y.holds(c.houses[2])).toBe(false);
   });
 });

@@ -2,7 +2,7 @@
 import type { Vec3 } from '@et/sim/cubesphere';
 import { comb, cross, flat, unit } from '../terrain/vec';
 import { toDir } from '../world/geo';
-import { CABIN_LOGS, CABIN_STAGES, type House } from './camp';
+import { CABIN_LOGS, CABIN_STAGES, isPen, type House } from './camp';
 
 export interface Frame { d: Vec3; x: Vec3; z: Vec3 }
 export function frameOf(p: Pick<House, 'lat' | 'lon' | 'rot'>): Frame { const d = toDir(p) as Vec3, n = flat(Math.abs(d[1]) < 0.9999 ? [0, 1, 0] : [0, 0, -1], d), a = p.rot * Math.PI / 180, z = unit(comb([n, Math.cos(a)], [cross(n, d), Math.sin(a)])); return { d, z, x: cross(d, z) }; }
@@ -10,6 +10,7 @@ export function frameOf(p: Pick<House, 'lat' | 'lon' | 'rot'>): Frame { const d 
 export const CABIN_HALF = 1.45, DOOR_HALF = 0.5;
 /** 柵の半分の長さ。端どうしをつなぐ */
 export const FENCE_HALF = 1.05;
+const dotR = (a: Vec3, b: Vec3, R: number) => (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) * R;
 type Seg = [x1: number, z1: number, x2: number, z2: number, r: number];
 const C = CABIN_HALF, FENCE: Seg[] = [[-FENCE_HALF, 0, FENCE_HALF, 0, 0.08]], BOX: Seg[] = [[-0.25, 0, 0.25, 0, 0.38]], CABIN: Seg[] = [[-C, -C, C, -C, 0.17], [-C, -C, -C, C, 0.17], [C, -C, C, C, 0.17], [-C, C, -DOOR_HALF, C, 0.17], [DOOR_HALF, C, C, C, 0.17]];
 const BENCH: Seg[] = [[-0.4, 0, 0.4, 0, 0.34]];
@@ -20,7 +21,37 @@ const PR = 3.2, RING: Seg[] = Array.from({ length: 12 }, (_, i) => { const a = (
 const segs = (p: House): Seg[] => p.kind === 'fence' ? FENCE : p.kind === 'pen' ? RING : p.kind === 'storage' ? BOX : p.kind === 'workbench' ? BENCH : p.kind === 'cabin' && (p.stage ?? 0) > 8 ? CABIN : [];
 const nearest = ([a, b, c, d]: Seg, x: number, z: number): [number, number] => { const u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v))); return [a + u * t, b + v * t]; };
 
+/** 閉じた柵の中を調べる細かさ [m]、調べる広さの半分 [m]、柵の端のすき間をふさぐ太さ [m] */
+const CELL = 0.25, HALF = 40, SHUT = 0.4;
+/** 柵で囲まれた所。cells：中のます（中心からの位置 [m]）、walls：まわりの建物の番号 */
+export interface Fold { f: Frame; cells: [number, number][]; has: Uint8Array; walls: number[]; room: number }
 export class Yard {
+  private folds = new Map<string, Fold | null>(); private made = '';
+  /** その場所が柵や壁で閉じているか。開いていれば null。0.8 m より狭いすき間は、動物が通れないので閉じているとみなす */
+  fold(p: { lat: number; lon: number }): Fold | null {
+    const l = this.list().filter(h => segs(h).length), now = l.map(h => `${h.id}:${h.lat},${h.lon},${h.rot},${h.kind === 'cabin' ? h.stage : ''}`).join(); if (now !== this.made || this.folds.size > 200) { this.made = now; this.folds.clear(); }
+    const key = `${p.lat},${p.lon}`; let o = this.folds.get(key); if (o === undefined) this.folds.set(key, o = this.look({ ...p, rot: 0 }, l)); return o;
+  }
+  private look(p: { lat: number; lon: number; rot: number }, l: House[]): Fold | null {
+    const f = frameOf(p), W = HALF * 2 + 1, wall = new Uint8Array(W * W), S: { id: number; s: Seg }[] = [], to = (v: Vec3): [number, number] => { const q = comb([v, 1], [f.d, -1]); return [dotR(q, f.x, this.R), dotR(q, f.z, this.R)]; };
+    for (const h of l) { const g = this.frame(h); if (Math.hypot(...comb([g.d, 1], [f.d, -1])) * this.R > HALF * CELL + 4) continue; const at = (x: number, z: number) => to(comb([g.d, 1], [g.x, x / this.R], [g.z, z / this.R])); for (const s of segs(h)) S.push({ id: h.id, s: [...at(s[0], s[1]), ...at(s[2], s[3]), s[4]] }); }
+    if (S.length < 3) return null; const gap = (s: Seg, x: number, z: number) => { const [a, b] = nearest(s, x, z); return Math.hypot(x - a, z - b); };
+    for (const { s } of S) { const lo = (a: number, b: number) => Math.max(0, Math.floor((Math.min(a, b) - SHUT) / CELL) + HALF), hi = (a: number, b: number) => Math.min(W - 1, Math.ceil((Math.max(a, b) + SHUT) / CELL) + HALF); for (let j = lo(s[1], s[3]); j <= hi(s[1], s[3]); j++) for (let i = lo(s[0], s[2]); i <= hi(s[0], s[2]); i++) if (gap(s, (i - HALF) * CELL, (j - HALF) * CELL) < SHUT) wall[j * W + i] = 1; }
+    const c = HALF * W + HALF; if (wall[c]) return null; const has = new Uint8Array(W * W), q = [c]; has[c] = 1;
+    for (let k = 0; k < q.length; k++) { const i = q[k] % W, j = (q[k] / W) | 0; if (!i || !j || i === W - 1 || j === W - 1) return null; for (const n of [q[k] - 1, q[k] + 1, q[k] - W, q[k] + W]) if (!wall[n] && !has[n]) { has[n] = 1; q.push(n); } }
+    if (q.length * CELL * CELL < 0.6) return null; const cells = q.map(n => [(n % W - HALF) * CELL, (((n / W) | 0) - HALF) * CELL] as [number, number]);
+    const walls = [...new Set(S.filter(({ s }) => cells.some(([x, z]) => gap(s, x, z) < SHUT + CELL * 1.5)).map(o => o.id))];
+    return { f, cells, has, walls, room: Math.max(1, Math.min(6, Math.round(q.length * CELL * CELL / 1.5))) };
+  }
+  /** 囲まれた所の中か。中なら、まっすぐ行ける所かを調べるのにも使う */
+  inFold(o: Fold, d: Vec3): boolean { const q = comb([d, 1], [o.f.d, -1]), i = Math.round(dotR(q, o.f.x, this.R) / CELL) + HALF, j = Math.round(dotR(q, o.f.z, this.R) / CELL) + HALF, W = HALF * 2 + 1; return i >= 0 && j >= 0 && i < W && j < W && Math.abs(dotR(q, o.f.d, this.R)) < 5 && !!o.has[j * W + i]; }
+  spotIn(o: Fold, k: number): Vec3 { const [x, z] = o.cells[Math.min(o.cells.length - 1, Math.floor(k * o.cells.length))]; return unit(comb([o.f.d, 1], [o.f.x, x / this.R], [o.f.z, z / this.R])); }
+  /** 囲まれた所の、まん中に近い場所 */
+  middle(o: Fold): Vec3 { const n = o.cells.length, x = o.cells.reduce((a, c) => a + c[0], 0) / n, z = o.cells.reduce((a, c) => a + c[1], 0) / n; let b = 0, m = Infinity; o.cells.forEach((c, k) => { const g = Math.hypot(c[0] - x, c[1] - z); if (g < m) { m = g; b = k; } }); return this.spotIn(o, (b + 0.5) / n); }
+  /** 囲まれた所まで何 m か */
+  toFold(o: Fold, d: Vec3): number { const q = comb([d, 1], [o.f.d, -1]), x = dotR(q, o.f.x, this.R), z = dotR(q, o.f.z, this.R); let m = Infinity; for (const c of o.cells) m = Math.min(m, Math.hypot(c[0] - x, c[1] - z)); return m; }
+  /** 動物のいる所を閉じている柵か（外すと逃げるので、片づけられない） */
+  holds(h: House): boolean { return this.list().some(p => isPen(p) && p.pen && p.herd?.length && this.fold(p.pen)?.walls.includes(h.id)); }
   private frames = new Map<number, { key: string; f: Frame }>();
   constructor(private list: () => House[], private R: number) {}
   frame(p: House): Frame { const key = `${p.lat},${p.lon},${p.rot}`; let o = this.frames.get(p.id); if (o?.key !== key) this.frames.set(p.id, o = { key, f: frameOf(p) }); return o!.f; }
