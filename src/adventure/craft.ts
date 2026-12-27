@@ -2,6 +2,7 @@
 import { ITEMS, RECIPES, type ItemId, type Recipe } from '@et/game/data';
 import { Inventory } from '@et/game/inventory';
 import type { Hands, WorldStore } from '../world/store';
+import type { Camp } from './camp';
 
 /** 作れる物（道具と服）。置く物は camp.ts */
 export const TOOLS_TO_MAKE: Recipe[] = RECIPES.filter(r => !r.place);
@@ -26,12 +27,33 @@ export function use(h: Hands, id: string, times = 1): boolean {
   if (w < max) { h.wear[id] = w; return false; } h.items[id]--; h.wear[id] = 0; return true;
 }
 type Bag = Pick<WorldStore, 'change' | 'discover'>;
+/** 1回作る。足りなければ何もしない */
+function make(h: Pick<Hands, 'items' | 'gear' | 'held'>, r: Recipe): boolean {
+  const out = r.out as ItemId, v = inv(h.items); if (!v.craft(r)) return false; for (const k of Object.keys(h.items)) delete h.items[k]; Object.assign(h.items, Object.fromEntries(v.items));
+  const slot = wearSlot(out); if (slot && !h.gear[slot]) h.gear[slot] = out; if (holdable(out) && (!h.held || out !== 'flake')) h.held = out; return true; // 作った道具は手に持つ。石の刃は、持っているだけで使える
+}
+/** 作業台で材料を出せる広さ [m]、作業台のそば [m]、まとめて作る回数 */
+export const BENCH_BOX = 20, BENCH_NEAR = 4, MANY = 5;
+type Boxes = { id: number; items?: Record<string, number> }[];
+/** 手もとと物置を合わせた数 */
+export const pooled = (items: Record<string, number>, boxes: Boxes) => { const o = { ...items }; for (const b of boxes) for (const [i, n] of Object.entries(b.items ?? {})) o[i] = (o[i] ?? 0) + n; return o; };
+/** 作業台で作る：足りない材料は、物置（boxes）から出す。道具は物置の物を借りる。作れた回数を返す */
+export async function craftAtBench(camp: Camp, store: Bag, r: Recipe, boxes: number[], times = 1): Promise<{ n: number; found: boolean }> {
+  let n = 0, rest = new Map<number, Record<string, number>>();
+  const ok = await camp.op(h0 => {
+    const h = h0 as unknown as Hands; n = 0; rest = new Map(camp.houses.filter(b => boxes.includes(b.id)).map(b => [b.id, { ...b.items }]));
+    for (; n < times; n++) {
+      if (missing(pooled(h.items, [...rest].map(([id, items]) => ({ id, items }))), r).length) break;
+      for (const [i, k] of Object.entries(r.need)) for (const b of rest.values()) { const m = Math.min(b[i] ?? 0, k! - (h.items[i] ?? 0)); if (m > 0) { h.items[i] = (h.items[i] ?? 0) + m; if (!(b[i] -= m)) delete b[i]; } }
+      const lend = (r.tools ?? []).filter(i => !((h.items[i] ?? 0) - (r.need[i] ?? 0) > 0)); for (const i of lend) h.items[i] = (h.items[i] ?? 0) + 1; const done = make(h, r); for (const i of lend) h.items[i]--; if (!done) return false;
+    }
+    return n > 0;
+  }, (_, __, p) => { for (const b of p) { const x = rest.get(b.id); if (x) b.items = { ...x }; } });
+  return { n: ok ? n : 0, found: ok && await store.discover(ITEMS[r.out as ItemId].atlasId, 'made', null) };
+}
 export async function craft(store: Bag, r: Recipe): Promise<{ ok: boolean; found: boolean }> {
   const out = r.out as ItemId;
-  const ok = await store.change(h => {
-    const v = inv(h.items); if (!v.craft(r)) return false; h.items = Object.fromEntries(v.items);
-    const slot = wearSlot(out); if (slot && !h.gear[slot]) h.gear[slot] = out; if (holdable(out) && (!h.held || out !== 'flake')) h.held = out; return []; // 作った道具は手に持つ。石の刃は、持っているだけで使える
-  });
+  const ok = await store.change(h => make(h, r) ? [] : false);
   return { ok, found: ok && await store.discover(ITEMS[out].atlasId, 'made', null) };
 }
 export const hold = (store: Bag, id: string | null) => store.change(h => { if (id && !(h.items[id] > 0)) return false; h.held = id; return []; });
