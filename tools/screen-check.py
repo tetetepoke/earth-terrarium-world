@@ -120,7 +120,9 @@ with sync_playwright() as p:
         who = None
         for _ in range(25):
             who = pg.evaluate(CATCH)
-            if who: pg.wait_for_timeout(500)
+            if who: # ボタンは6こまごとに見直すので、遅い環境では長めに待つ
+                try: pg.wait_for_selector('[data-a=lasso]:not([hidden])', timeout=4000)
+                except Exception: pass
             if who and pg.is_visible('[data-a=lasso]'): break
             pg.evaluate("(()=>{const w=__world.walk(),m=[0,1,2].map(i=>w.dir[i]+w.look[i]*(w.animals.beasts.length?2:45)/w.T.R),n=Math.hypot(...m);w.dir=m.map(x=>x/n)})()"); pg.wait_for_timeout(900)
         shot('3lasso'); fit('捕まえる')
