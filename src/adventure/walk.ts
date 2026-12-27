@@ -26,6 +26,8 @@ import { cropMesh } from '@et/game/structures';
 import { plantSuitability } from '@et/game/catalog';
 import { cabinMesh } from './cabin-view';
 import { Blend } from './blend';
+import { RAIN_COOL, Weather, type Sky } from './sky';
+import { RainView } from './rain-view';
 import { CAPTURE_LASSO_M, MAX_LED, PEN, TRAP_R, catchable, fodderDays, fodderOf, herdText, spOf, tameLabel } from './keep';
 import { KeepView, penMesh } from './keep-view';
 import { DEFAULT_VILLAGE_NAME, VILLAGE_R } from '@et/game/village';
@@ -52,6 +54,7 @@ const terrainOf = (e: Earth, g: EarthGeo) => made?.e === e ? made : made = (src 
 
 /** 「暮らしやすい場所」に出してよい、ゆるやかな土地か */
 export const easyLand = (e: Earth, g: EarthGeo, d: Vec3) => gentle(terrainOf(e, g).T, d) >= 0.4;
+const GREY = new THREE.Color(), RAIN_LOW = new THREE.Color('#aebccb'), RAIN_TOP = new THREE.Color('#7f91a8');
 const NOON_LOW = new THREE.Color('#c4e0f7'), NOON_TOP = new THREE.Color('#3f86d8'), NOON_SKY = new THREE.Color('#cfe6ff'), DUSK = new THREE.Color('#f3a06c');
 const TALL = 1.6, HIGH = 5000, PITCH = 0.42, JUMP = 6.6, FALL = 22; // 高さ約1 m、0.6秒
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
@@ -67,6 +70,7 @@ export class Walk {
   private hero = new THREE.Group(); private shade: THREE.Mesh; private pin: THREE.Mesh; private mixer: THREE.AnimationMixer | null = null; private acts: Record<string, THREE.AnimationAction> = {}; private blend = new Blend(this.acts);
   private animals: Animals | null = null; private nature: Nature; private target: { t: Thing; k: Kind; pick: boolean; fell: boolean } | null = null; private mark: THREE.Mesh; private busy = 0; private dressed = 0;
   private models = new Atlas('./play/atlas/'); private modelsReady: Promise<unknown> | null = null; private hand: THREE.Object3D | null = null; private tool: { id: string; obj: THREE.Group } | null = null; private falling: { m: THREE.Mesh; at: Vec3; q: THREE.Quaternion; axis: THREE.Vector3; t: number }[] = []; private heroReady = false;
+  readonly weather: Weather; sky2: Sky = 'clear'; private gloom = 0; private rain = new RainView();
   pets: KeepView | null = null; private fold: House | null = null; private snare: House | null = null; private rope: (One & { b: Beast }) | null = null; private keptAt = -99;
   yard!: Yard; hamlet!: VillageWork; private prey = new Map<string, string>(); private catching = false; /** 住民のお知らせは、1分に1回まで */ private toldAt = 0; private beds = ''; private plot: House | null = null; private box: House | null = null; private site: House | null = null; private grewAt = -9;
   readonly camp: Camp; /** 体力 0〜100 */ get hp() { return this.camp.body.hp; } set hp(v: number) { this.camp.body.hp = v; }
@@ -94,13 +98,14 @@ export class Walk {
     const sp = new Float32Array(500 * 3); for (let k = 0; k < 500; k++) { const y = 2 * ((k * 0.618034) % 1) - 1, a = k * 2.39996 + Math.sin(k * 12.9) * 0.7, q = Math.sqrt(1 - y * y); sp[k * 3] = Math.cos(a) * q; sp[k * 3 + 1] = y; sp[k * 3 + 2] = Math.sin(a) * q; }
     this.stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(sp, 3)), new THREE.PointsMaterial({ color: '#ffffff', size: 2.2, sizeAttenuation: false, transparent: true, depthWrite: false, fog: false })); this.stars.frustumCulled = false; this.stars.renderOrder = -0.5;
     this.hamlet = new VillageWork(this.camp, this.nature, this.T.R);
+    this.weather = new Weather(earth.f.precipMm, earth.head.seed); this.sky2 = this.skyNow(); this.gloom = this.sky2 === 'clear' ? 0 : 1;
     this.people = new People(this.T, host.store, Math.random, d => earth.f.tempC[this.cellOf(d)] - 0.0065 * Math.max(0, this.T.sample(d).height)); this.crowd = new FolkView(this.T); this.people.around(this.dir); this.people.first(this.dir, this.look); this.people.gather(this.dir, this.look);
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { up: { value: new THREE.Vector3() }, low: { value: new THREE.Color('#c4e0f7') }, top: { value: new THREE.Color('#3f86d8') } }, vertexShader: 'varying vec3 p; void main(){ p=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position*10.,1.); }', fragmentShader: 'uniform vec3 up,low,top; varying vec3 p; void main(){ gl_FragColor=vec4(mix(low,top,smoothstep(0.,.75,dot(normalize(p),up))),1.);\n#include <colorspace_fragment>\n}' }));
     this.dome.frustumCulled = false; this.dome.renderOrder = -1;
     this.shade = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), new THREE.MeshBasicMaterial({ color: '#0a1230', transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -20, polygonOffsetUnits: -200 }));
     this.pin = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.6, 8).rotateX(Math.PI).translate(0, 0.8, 0), new THREE.MeshBasicMaterial({ color: '#ffd34a', depthTest: false, transparent: true, fog: false })); this.pin.renderOrder = 5;
     this.mark = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.22, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#ffd34a' })); this.mark.visible = false;
-    this.scene.fog = this.fog; this.scene.add(this.crowd.group, this.dome, this.stars, this.sky, this.sun, this.ground.group, this.hero, this.shade, this.pin, this.mark);
+    this.scene.fog = this.fog; this.scene.add(this.rain.group, this.crowd.group, this.dome, this.stars, this.sky, this.sun, this.ground.group, this.hero, this.shade, this.pin, this.mark);
     this.controls(); void this.loadHero();
     void host.fauna().then(f => { if (f && !this.closed) { this.animals = new Animals(this.T, f); this.scene.add(this.animals.group); this.pets = new KeepView(this.T, this.yard, f); this.scene.add(this.pets.group); } }).catch(e => console.warn('動物を読めませんでした', e));
     this.raf = requestAnimationFrame(this.loop);
@@ -179,7 +184,7 @@ export class Walk {
     const f = this.foe, hot = f && f.b.mood !== 'dead' && (f.b.mood === 'charge' || f.b.hp < f.b.sp.hp) ? f : null, G = this.ground;
     this.people.step(dt, this.asleep ? dt * 30 : dt, this.clock, { me: this.dir, day: this.today(), hour: this.hour(), asleep: this.asleep, foe: hot && { d: hot.b.d, name: hot.b.sp.name, hit: n => { this.hitFoe(hot, n); return (hot.b.mood as string) === 'dead'; } } }, {
       find: from => {
-        const l = G.things.filter(t => t !== this.target?.t && Math.hypot(...comb([G.where(t), 1], [from, -this.radius])) < 14).map(t => ({ t, k: this.nature.kindOf(t.id, t.grove, t.center, t.shape, t.r) })).filter(x => x.k && this.nature.ready(x.t.id, x.k)), x = l[Math.floor(Math.random() * l.length)]; if (!x) return null; const at = unit(G.where(x.t));
+        const l = G.things.filter(t => t !== this.target?.t && Math.hypot(...comb([G.where(t), 1], [from, -this.radius])) < 14).map(t => ({ t, k: this.nature.kindOf(t.id, t.grove, t.center, t.shape, t.r) })).filter(x => x.k && this.nature.ready(x.t.id, x.k) && !this.nature.soggy(x.t.id, x.k)), x = l[Math.floor(Math.random() * l.length)]; if (!x) return null; const at = unit(G.where(x.t));
         return { at, take: async () => { if (this.closed) return null; const g = await this.nature.gather(x.t.id, x.k!, at); if (this.closed) return null; G.redress(); return g.items.length ? g.items.map(([i, n]) => `${ITEMS[i].name}×${n}`).join('・') : null; } };
       },
       work: f => this.workFor(f), eat: f => { void this.hamlet.eat(f.p).then(i => { if (i) { f.anim = 'Eat'; f.animUntil = this.clock + 2; } }).catch(e => console.error(e)); },
@@ -303,7 +308,7 @@ export class Walk {
   private indoors() { return !!this.near3('shelter', 1.8) || !!this.yard.home(this.dir); }
   /** 木・岩・建物にめり込まない位置。跳んでいる間は、柵を越えられる */
   private solid(p: Vec3, fences: boolean): Vec3 { const q = this.ground.push(p), r = Math.hypot(...q), d = unit(q), e = this.yard.push(d, 0.3, fences); return e === d ? q : comb([e, r]); }
-  private around() { const heat = Math.max(0, ...this.hearthsAt().map(d => 1 - d / 6)); return { airC: this.env().tempC, fireHeat: heat, bed: !!this.near3('bed', 1.6), shelter: this.indoors(), clothing: warmth(this.host.store.gear) }; }
+  private around() { const heat = Math.max(0, ...this.hearthsAt().map(d => 1 - d / 6)); return { airC: this.env().tempC, fireHeat: heat, bed: !!this.near3('bed', 1.6), shelter: this.indoors(), wet: this.swim || (this.sky2 === 'rain' && !this.indoors()), clothing: warmth(this.host.store.gear) }; }
   private build(kind: HouseKind) {
     const h = HOUSES[kind], R = this.T.R, far = kind === 'fence' ? 1.1 : Math.max(h.w, h.d) / 2 + (kind === 'bed' ? 0.7 : 1), side = cross(this.face, this.dir), at0 = unit(comb([this.dir, 1], [this.face, far / R])), at = kind === 'fence' ? this.yard.snap(at0, side) : at0, g = groundRadius(this.T, at), rim = [0, 1, 2, 3, 4, 5, 6, 7].map(k => { const a = k * Math.PI / 4, q = groundRadius(this.T, unit(comb([at, 1], [this.face, Math.cos(a) * h.d / 2 / R], [side, Math.sin(a) * h.w / 2 / R]))); return { r: q.r, wet: q.water !== null }; });
     const hs = rim.map(x => x.r), size = kind === 'fence' ? 0.4 : Math.max(h.w, h.d) / 2;
@@ -316,7 +321,7 @@ export class Walk {
   private suit(o: House, kind: string) { const at = this.nature.env(comb([toDir(o) as Vec3, this.radius])); return { tempC: at.tempC, suit: CROPS[kind] ? plantSuitability(CROPS[kind].plant, at) : 0 }; }
   /** そばの畑・物置・作りかけの家を探して、ボタンに出す */
   private yard1(ok: boolean, put: (a: string, s: string | null) => void) {
-    if (this.clock - this.grewAt > 2) { this.grewAt = this.clock; this.camp.grow((o, k) => this.suit(o, k)); }
+    if (this.clock - this.grewAt > 2) { this.grewAt = this.clock; this.camp.grow((o, k) => this.suit(o, k), (o, min, t) => this.weather.at(this.cellOf(toDir(o) as Vec3), min, t) === 'rain'); }
     const h = ok && this.busy <= 0 && this.foe?.b.mood !== 'charge', c = (this.plot = h ? this.near3('farm', 2.6) : null)?.crop, k = c && CROPS[c.kind]; this.box = h ? this.near3('storage', 1.9) : null; const site = h ? this.near3('cabin', 3.6) : null; this.site = site && (site.stage ?? 0) < CABIN_STAGES ? site : null;
     put('farm', !this.plot ? null : !c || !k ? '🌱 畑に植える' : c.growth >= 1 ? `${k.icon} ${k.name}を収穫する` : c.moist < 0.5 && this.host.store.bag.water_bark > 0 ? '💧 畑に水をやる' : `${k.icon} 畑のようす`); put('store', this.box ? '📦 物置を開く' : null); put('stack', this.site ? cabinText(this.site.stage ?? 0) : null);
   }
@@ -333,7 +338,7 @@ export class Walk {
   }
   private openFarm(o: House) {
     const c = o.crop, bag = this.host.store.bag;
-    if (c) { const k = CROPS[c.kind], pc = Math.floor(c.growth * 100), dry = c.moist <= 0.15; sheet(esc(k.name), `<div class="bond"><span>${cropStage(c)}</span><div role="img" aria-label="育ち ${pc}%"><i class="leafy" style="width:${pc}%"></i></div><span>${pc}%</span></div><div class="bond"><span>💧 土の水</span><div role="img" aria-label="土の水 ${Math.round(c.moist * 100)}%"><i class="wet" style="width:${Math.round(c.moist * 100)}%"></i></div></div><p>${dry ? '土が乾いていて、ゆっくりしか育ちません。' : '順調に育っています。'}川や水辺で入れ物に水をくんで、畑で水をやると早く育ちます。</p><p class="fine">水があれば、約${k.days}日（遊ぶ時間で約${k.days * 24}分）で${k.yieldN}個実ります。閉じている間も育ちます。</p>`); return; }
+    if (c) { const k = CROPS[c.kind], pc = Math.floor(c.growth * 100), dry = c.moist <= 0.15; sheet(esc(k.name), `<div class="bond"><span>${cropStage(c)}</span><div role="img" aria-label="育ち ${pc}%"><i class="leafy" style="width:${pc}%"></i></div><span>${pc}%</span></div><div class="bond"><span>💧 土の水</span><div role="img" aria-label="土の水 ${Math.round(c.moist * 100)}%"><i class="wet" style="width:${Math.round(c.moist * 100)}%"></i></div></div><p>${dry ? '土が乾いていて、ゆっくりしか育ちません。雨を待つか、水をやりましょう。' : '順調に育っています。'}川や水辺で入れ物に水をくんで、畑で水をやると早く育ちます。</p><p class="fine">水があれば、約${k.days}日（遊ぶ時間で約${k.days * 24}分）で${k.yieldN}個実ります。閉じている間も育ちます。</p>`); return; }
     const l = Object.entries(CROPS).map(([id, k]) => ({ id, k, s: this.suit(o, id).suit, have: bag[k.seed] ?? 0 })).filter(x => x.s > 0).sort((a, b) => +(b.have >= b.k.seedN) - +(a.have >= a.k.seedN) || b.s - a.s);
     const box = sheet('畑に植える', l.length ? `<p>この土地の気候で育つ物です。</p><ul class="items">${l.map(({ id, k, s, have }) => `<li><span>${k.icon}</span><div><b>${esc(k.name)}</b><small><i class="${have >= k.seedN ? 'ok' : 'lack'}">${ITEMS[k.seed].name} ${Math.min(have, k.seedN)}/${k.seedN}</i><br>約${k.days}日で${k.yieldN}個・${s > 0.6 ? 'よく育つ' : 'ゆっくり育つ'}</small></div><button class="go" data-sow="${id}" ${have < k.seedN ? 'disabled' : ''}>植える</button></li>`).join('')}</ul>` : '<p>この土地の気候では、今ある作物は育ちません。もっと暖かい所や、雨の多い所で試してください。</p>');
     box.querySelectorAll<HTMLButtonElement>('[data-sow]').forEach(b => b.onclick = () => { b.disabled = true; const id = b.dataset.sow!; void this.camp.plant(o.id, id, this.suit(o, id).suit).then(ok => { if (this.closed) return; hideSheet(); if (ok) { this.pose('PickUp', 1.2); toast(`${CROPS[id].name}を植えました。水をやると早く育ちます`); } }).catch(this.oops); });
@@ -374,9 +379,9 @@ export class Walk {
   /** 太陽の向きで、空と光の色を変える。夜は月明かりで、まわりが見える明るさにする */
   private daylight(up: Vec3) {
     const sd = sunDir(this.camp.clock.min) as Vec3, s = dot(sd, up), day = clamp(s * 3 + 0.3, 0, 1), dusk = Math.max(0, 1 - Math.abs(s - 0.03) / 0.22), u = (this.dome.material as THREE.ShaderMaterial).uniforms, low = u.low.value as THREE.Color, top = u.top.value as THREE.Color; this.light = day;
-    low.set('#1c2a52').lerp(NOON_LOW, day).lerp(DUSK, dusk * 0.6); top.set('#080f2c').lerp(NOON_TOP, day); this.fog.color.copy(low);
-    const moon = s < -0.05; this.sun.position.set(...(moon ? unit(comb([sd, -1], [up, 0.5])) : unit(comb([sd, 1], [up, 0.12])))); this.sun.color.set(moon ? '#a9c0ff' : '#fff1d6').lerp(DUSK, moon ? 0 : dusk * 0.5); this.sun.intensity = moon ? 0.95 : 0.5 + 1.8 * day; this.sky.intensity = 1.15 + 0.55 * day; this.sky.color.set('#8fa6e8').lerp(NOON_SKY, day);
-    const m = this.stars.material as THREE.PointsMaterial; m.opacity = clamp(1 - day * 2.2, 0, 1); this.stars.visible = m.opacity > 0.02;
+    low.set('#1c2a52').lerp(NOON_LOW, day).lerp(DUSK, dusk * 0.6); top.set('#080f2c').lerp(NOON_TOP, day); const g = this.gloom; low.lerp(GREY.set('#1a2140').lerp(RAIN_LOW, day), g * 0.85); top.lerp(GREY.set('#0c1230').lerp(RAIN_TOP, day), g * 0.85); this.fog.color.copy(low);
+    const moon = s < -0.05; this.sun.position.set(...(moon ? unit(comb([sd, -1], [up, 0.5])) : unit(comb([sd, 1], [up, 0.12])))); this.sun.color.set(moon ? '#a9c0ff' : '#fff1d6').lerp(DUSK, moon ? 0 : dusk * 0.5); this.sun.intensity = (moon ? 0.95 : 0.5 + 1.8 * day) * (1 - 0.6 * g); this.sky.intensity = (1.15 + 0.55 * day) * (1 - 0.12 * g); this.sky.color.set('#8fa6e8').lerp(NOON_SKY, day);
+    const m = this.stars.material as THREE.PointsMaterial; m.opacity = clamp(1 - day * 2.2, 0, 1) * (1 - g); this.stars.visible = m.opacity > 0.02;
   }
   // ---------- 焚き火・料理・食べる ----------
   /** 川の水に手が届くか */
@@ -395,8 +400,8 @@ export class Walk {
     try {
       if (f.lit) { this.pose('PickUp', 0.6); if (await this.camp.feed(f.id)) toast('枯れ枝をくべました'); else toast('枯れ枝がいります'); return; }
       if (!(this.host.store.bag.hand_drill > 0)) { toast('火きり棒がいります。「持ち物」の「作る」で作れます'); return; }
-      this.swing(1.2); await this.wait(1.1); if (this.closed || this.down) return; const x = await this.camp.ignite(f.id); if (this.closed) return; this.showTool();
-      toast({ lit: '火がつきました。料理ができます', smoke: '煙だけでした。もう一度ためしてください', no_grass: '枯れ草が1つ、いります', no_drill: '火きり棒がいります' }[x]);
+      this.swing(1.2); await this.wait(1.1); if (this.closed || this.down) return; const x = await this.camp.ignite(f.id, this.rainOn(f)); if (this.closed) return; this.showTool();
+      toast({ lit: '火がつきました。料理ができます', smoke: this.rainOn(f) ? '雨で火種がしけって、つきません。小屋のそばの焚き火なら、つきやすくなります' : '煙だけでした。もう一度ためしてください', no_grass: '枯れ草が1つ、いります', no_drill: '火きり棒がいります' }[x]);
     } catch (e) { this.oops(e); }
   }
   private async water(fill: boolean) {
@@ -466,7 +471,7 @@ export class Walk {
       const n = o.b!.sp.name; if (e.type === 'warn') toast(`${n}が怒っています。離れないと襲ってきます`); else if (e.type === 'stalk') toast(`${n}が、こちらをねらっています`); else if (e.type === 'attack') this.hurt(e.damage, n);
     }
     if (!this.down) {
-      for (const _ of this.camp.tick(dt, this.asleep ? 'sleep' : this.swim || running ? 'run' : this.crouch ? 'crouch' : moving ? 'walk' : this.busy > 0 ? 'work' : 'rest', this.around(), this.clock - this.hurtAt > 8)) toast('焚き火が燃えつきました。枯れ草があれば、またおこせます');
+      this.lookUp(); for (const _ of this.camp.tick(dt, this.asleep ? 'sleep' : this.swim || running ? 'run' : this.crouch ? 'crouch' : moving ? 'walk' : this.busy > 0 ? 'work' : 'rest', this.around(), this.clock - this.hurtAt > 8, f => this.rainOn(f))) toast(_.fuel ? '雨で、焚き火が消えました' : '焚き火が燃えつきました。枯れ草があれば、またおこせます');
       const b = this.camp.body, once = (k: string, on: boolean, m: string) => { if (!on) this.told1.delete(k); else if (!this.told1.has(k)) { this.told1.add(k); toast(m); } };
       once('cold', b.temp < 35.7, '体が冷えてきました。火のそばか、服や小屋で暖まりましょう'); once('hot', b.temp > 38.8, '体が熱くなっています。水を飲んで休みましょう'); once('tired', b.fatigue > 75, '疲れてきました。眠ると元気になります');
       if (this.asleep) this.dream();
@@ -496,6 +501,7 @@ export class Walk {
   /** 近くの木・草・石から採る。fell：木を切り倒す */
   private act1(fell = false) {
     const g = this.target; if (!g || !this.started || this.down || this.asleep || this.busy > 0 || this.jumping || this.swim || this.high || !$('#sheet').hidden || (fell ? !g.fell : !g.pick)) return;
+    if (!fell && this.nature.soggy(g.t.id, g.k)) return toast('雨や雪でぬれていて、枯れ草は使えません。やむまで待ちましょう');
     const at = this.ground.where(g.t), to = comb([at, 1], [this.dir, -this.radius]); if (Math.hypot(...to) > 0.2) this.face = flat(to, this.dir);
     const swing = fell || (g.t.shape < 4 && this.host.store.held === 'stone_axe'), n = fell ? 2 : 1, name = swing ? 'Swing' : 'PickUp', c = this.acts[name]; this.busy = 0.8 * n;
     if (c) { c.setLoop(n > 1 ? THREE.LoopRepeat : THREE.LoopOnce, n); this.play(name, c.getClip().duration / 0.8, true); }
@@ -594,9 +600,10 @@ export class Walk {
     this.ground.place(foot, this.dist < 900, this.dist < 60 ? this.dist * 0.92 : 0); if (this.animals) { this.animals.group.visible = this.dist < 900; if (this.started) this.animals.update(foot, this.look, this.clock); }
     const V = (v: Vec3) => new THREE.Vector3(...v), rel = (v: Vec3) => V(comb([v, 1], [foot, -1]));
     this.cam.near = Math.max(0.3, this.dist * 0.05); this.cam.far = reach * 1.3; this.cam.up.set(...up); this.cam.position.copy(rel(eye)); this.cam.lookAt(rel(aim)); this.cam.updateProjectionMatrix();
-    this.fog.near = reach * 0.02; this.fog.far = reach * 0.85; this.sky.position.set(...up); (this.dome.material as THREE.ShaderMaterial).uniforms.up.value.set(...up);
+    const mist = this.gloom, near = reach * 0.02, wide = reach * 0.85; this.fog.near = near * (60 / Math.max(60, near)) ** mist; this.fog.far = wide * (900 / Math.max(900, wide)) ** mist; // 雨の日は、遠くがかすむ
+     this.sky.position.set(...up); (this.dome.material as THREE.ShaderMaterial).uniforms.up.value.set(...up);
     this.hero.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(cross(up, this.face)), V(up), V(this.face))); this.hero.position.copy(V(up).multiplyScalar(this.crouch ? -0.14 : this.asleep && this.near3('bed', 1.6) ? 0.2 : 0)); this.blend.step(dt); this.mixer?.update(dt);
-    this.rig?.update(0, true); this.daylight(up); this.stars.position.copy(this.cam.position); this.stars.scale.setScalar(this.cam.far * 0.9);
+    this.gloom += ((this.sky2 === 'clear' || this.dist > 60 ? 0 : this.sky2 === 'rain' ? 1 : 0.8) - this.gloom) * Math.min(1, dt * 0.8); this.rig?.update(0, true); this.daylight(up); this.rain.update(this.dist > 60 ? 'clear' : this.sky2, V(up), $('#sheet').hidden ? dt : 0, this.clock, this.indoors(), this.cam.position); this.stars.position.copy(this.cam.position); this.stars.scale.setScalar(this.cam.far * 0.9);
     if (this.tool && this.hand) { this.hero.updateMatrixWorld(true); this.hero.worldToLocal(this.hand.getWorldPosition(this.tool.obj.position)); this.tool.obj.rotation.set(this.blend.act === 'Swing' ? 0.9 : this.blend.act === 'Run' ? 0.25 : 0.12, 0, 0); this.tool.obj.visible = !this.swim && !this.asleep; }
     for (const f of [...this.falling]) { f.t += dt; const k = Math.min(1, f.t / 1.1); f.m.position.copy(rel(f.at)); f.m.quaternion.setFromAxisAngle(f.axis, k * k * 1.5).multiply(f.q); if (f.t > 1.7) { this.scene.remove(f.m); (f.m.material as THREE.Material).dispose(); this.falling.splice(this.falling.indexOf(f), 1); } }
     this.shade.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), V(up)); this.shade.position.copy(V(up).multiplyScalar(0.06 - this.air)); this.shade.visible = !this.swim && this.dist < 60;
@@ -606,24 +613,37 @@ export class Walk {
     for (const v of this.lying.values()) { v.obj.position.copy(rel(v.at)); v.obj.visible = v.obj.position.length() < 200 && this.dist < 60; }
     if (this.clock - this.dressed > 60) { this.dressed = this.clock; this.ground.redress(); } // 時間がたつと、また育つ
     const T = this.target; this.mark.visible = !!T && this.dist < 60; if (T) { this.mark.position.copy(rel(this.ground.where(T.t))).addScaledVector(V(up), (T.t.shape < 5 ? 2.5 : T.t.shape === 9 ? 1.45 : 1) + Math.sin(this.clock * 4) * 0.05); this.mark.quaternion.copy(this.pin.quaternion); }
-    if (this.frames % 20 === 1) { const t = `🗺 ${esc(this.place())}<small>高さ ${Math.max(0, Math.round(this.radius - this.T.R)).toLocaleString()} m・${this.temp()}℃・${this.time()}</small>`, b = $('.where', this.root); if (b.innerHTML !== t) b.innerHTML = t; }
+    if (this.frames % 20 === 1) { const t = `🗺 ${esc(this.place())}<small>高さ ${Math.max(0, Math.round(this.radius - this.T.R)).toLocaleString()} m・${this.skyIcon()} ${this.temp()}℃・${this.time()}</small>`, b = $('.where', this.root); if (b.innerHTML !== t) b.innerHTML = t; }
     this.gl.render(this.scene, this.cam);
   }
   private cell() { return this.cellOf(this.dir); }
   private cellOf(d: Vec3) { return this.T.grid.cellAt(...this.T.riverDir(d)); }
-  private env() { const c = this.cell(), h = Math.max(0, this.radius - this.T.R); return { ...this.earth.env(c), tempC: this.earth.f.tempC[c] - 0.0065 * h + dayWarmth(this.hour(), this.earth.f.cloud[c]), elevM: h, depthM: 0 }; }
+  private env() { const c = this.cell(), h = Math.max(0, this.radius - this.T.R); return { ...this.earth.env(c), tempC: this.dryTemp() - (this.sky2 === 'clear' ? 0 : RAIN_COOL), elevM: h, depthM: 0 }; }
+  // ---------- 天気 ----------
+  private minNow() { return this.camp.now() / 1000; }
+  private dryTemp() { const c = this.cell(); return this.earth.f.tempC[c] - 0.0065 * Math.max(0, this.radius - this.T.R) + dayWarmth(this.hour(), this.earth.f.cloud[c]); }
+  private skyNow(): Sky { return this.weather.at(this.cell(), this.minNow(), this.dryTemp()); }
+  /** 天気を確かめて、変わり目を知らせる */
+  private lookUp() {
+    if (this.frames % 20 !== 5 && !this.asleep) return; const s = this.skyNow(), old = this.sky2; this.sky2 = s; this.nature.wet = s !== 'clear'; if (s === old || this.asleep) return;
+    if (s === 'clear') toast(old === 'snow' ? '雪がやみました' : '雨がやみました'); else toast(s === 'snow' ? '雪が降ってきました' : this.indoors() ? '雨が降ってきました' : '雨が降ってきました。ぬれると体が冷えます。小屋や家に入るとぬれません');
+  }
+  /** 焚き火に雨が当たるか。小屋や家のそばなら当たらない */
+  private rainOn(f: Fire) { const d = toDir(f) as Vec3; return this.weather.wet(this.cellOf(d), this.minNow()) && this.sky2 !== 'snow' && !this.yard.near('shelter', d, 2.6) && !this.yard.home(d); }
+  private skyText() { const n = this.weather.change(this.cell(), this.minNow()), t = this.sky2 === 'rain' ? '雨' : this.sky2 === 'snow' ? '雪' : '晴れ'; return n >= 48 ? `${t}。しばらく続きそうです` : `${t}（あと約${n}時間）`; }
+  private skyIcon() { return this.sky2 === 'rain' ? '🌧️' : this.sky2 === 'snow' ? '❄️' : this.sunUp() < -0.05 ? '🌙' : '☀️'; }
   private temp() { return Math.round(this.env().tempC); }
   /** 今いる所の呼び名 */
   place() { const s = this.T.sample(this.dir); return s.kind === 'sea' ? '海' : s.kind === 'river' ? '川' : s.bank < 60 ? '川のほとり' : s.height < 4 ? '海岸' : floraAt({ ...this.env(), tempC: this.earth.f.tempC[this.cell()] - 0.0065 * Math.max(0, this.radius - this.T.R) })?.name ?? '荒れ地'; }
   /** 科学計算の値と、補った分を分けて見せる */
   info() {
     const s = this.T.sample(this.dir), p = toGeo(this.dir), e = this.env(), m = (x: number) => `${Math.round(x).toLocaleString()} m`, row = (k: string, v: string) => `<dt>${k}</dt><dd>${v}</dd>`;
-    const spot = this.host.store.spotAt(p), box = sheet(esc(spot?.name ?? this.place()), `<canvas class="atlasmap" role="img" aria-label="世界地図。赤い丸が今いる所"></canvas><button class="btn wide" data-a="trail">行った所の一覧</button>${this.camp.village && this.apart(this.center()!, this.dir) < 1000 ? `<button class="btn wide" data-a="village">🏘 ${esc(this.camp.village.name)}のようす</button>` : ''}<dl class="data">${row('ここは', this.place())}${row('時刻', this.time())}${row('気温', `${Math.round(e.tempC)}℃`)}${row('雨', `${Math.round(e.precipMm ?? 0).toLocaleString()} mm/年`)}${row('高さ', m(s.height))}${s.bank < Infinity ? row('川まで', s.bank < 0 ? '川の中' : s.bank < 1000 ? m(s.bank) : `${(s.bank / 1000).toFixed(1)} km`) : ''}</dl><details><summary>地形のデータ</summary><dl class="data">${row('地球の計算の標高', m(s.science))}${row('補った起伏', `${s.added >= 0 ? '+' : '−'}${m(Math.abs(s.added))}`)}${row('場所', `${Math.abs(p.lat).toFixed(4)}°${p.lat < 0 ? '南' : '北'}　${Math.abs(p.lon).toFixed(4)}°${p.lon < 0 ? '西' : '東'}`)}${row('地形の版', `${TERRAIN_VERSION}`)}${row('動作', `1秒に${Math.round(this.fps)}回・解像度 ${this.gl.getPixelRatio()}・三角形 ${this.gl.info.render.triangles.toLocaleString()}`)}</dl><p class="fine">地球の計算は約150 km ごとの値です。その間の丘や谷は、傾斜と岩石に合わせて補っています。</p></details>`); this.host.map($<HTMLCanvasElement>('canvas', box), p); $('[data-a=trail]', box).onclick = () => this.host.trail(p); const vb = box.querySelector<HTMLElement>('[data-a=village]'); if (vb) vb.onclick = () => this.openVillage();
+    const spot = this.host.store.spotAt(p), box = sheet(esc(spot?.name ?? this.place()), `<canvas class="atlasmap" role="img" aria-label="世界地図。赤い丸が今いる所"></canvas><button class="btn wide" data-a="trail">行った所の一覧</button>${this.camp.village && this.apart(this.center()!, this.dir) < 1000 ? `<button class="btn wide" data-a="village">🏘 ${esc(this.camp.village.name)}のようす</button>` : ''}<dl class="data">${row('ここは', this.place())}${row('時刻', this.time())}${row('天気', this.skyText())}${row('気温', `${Math.round(e.tempC)}℃`)}${row('雨', `${Math.round(e.precipMm ?? 0).toLocaleString()} mm/年`)}${row('高さ', m(s.height))}${s.bank < Infinity ? row('川まで', s.bank < 0 ? '川の中' : s.bank < 1000 ? m(s.bank) : `${(s.bank / 1000).toFixed(1)} km`) : ''}</dl><details><summary>地形のデータ</summary><dl class="data">${row('地球の計算の標高', m(s.science))}${row('補った起伏', `${s.added >= 0 ? '+' : '−'}${m(Math.abs(s.added))}`)}${row('場所', `${Math.abs(p.lat).toFixed(4)}°${p.lat < 0 ? '南' : '北'}　${Math.abs(p.lon).toFixed(4)}°${p.lon < 0 ? '西' : '東'}`)}${row('地形の版', `${TERRAIN_VERSION}`)}${row('動作', `1秒に${Math.round(this.fps)}回・解像度 ${this.gl.getPixelRatio()}・三角形 ${this.gl.info.render.triangles.toLocaleString()}`)}</dl><p class="fine">地球の計算は約150 km ごとの値です。その間の丘や谷は、傾斜と岩石に合わせて補っています。</p></details>`); this.host.map($<HTMLCanvasElement>('canvas', box), p); $('[data-a=trail]', box).onclick = () => this.host.trail(p); const vb = box.querySelector<HTMLElement>('[data-a=village]'); if (vb) vb.onclick = () => this.openVillage();
   }
-  get stats() { return { ...this.ground.stats, tris: this.gl.info.render.triangles, calls: this.gl.info.render.calls, fps: this.fps, started: this.started, high: this.high, dist: this.dist, pets: this.pets?.count ?? 0, mates: this.people.mates.length, folk: this.crowd.count, swim: this.swim, act: this.blend.act, blend: this.blend.weights, hp: this.hp, temp: this.camp.body.temp, fatigue: this.camp.body.fatigue, asleep: this.asleep, hour: this.hour(), light: this.light, kcal: this.camp.body.kcal, water: this.camp.body.water, foe: this.foe?.b.sp.name ?? null, air: this.air, animals: this.animals?.count ?? 0, height: this.radius - this.T.R }; }
+  get stats() { return { ...this.ground.stats, tris: this.gl.info.render.triangles, calls: this.gl.info.render.calls, fps: this.fps, started: this.started, high: this.high, dist: this.dist, sky: this.sky2, pets: this.pets?.count ?? 0, mates: this.people.mates.length, folk: this.crowd.count, swim: this.swim, act: this.blend.act, blend: this.blend.weights, hp: this.hp, temp: this.camp.body.temp, fatigue: this.camp.body.fatigue, asleep: this.asleep, hour: this.hour(), light: this.light, kcal: this.camp.body.kcal, water: this.camp.body.water, foe: this.foe?.b.sp.name ?? null, air: this.air, animals: this.animals?.count ?? 0, height: this.radius - this.T.R }; }
   /** 自動確認用：動く物を止めて、同じ絵になるかを見る */
   freeze() { cancelAnimationFrame(this.raf); this.mixer?.stopAllAction(); this.mixer = null; }
   still() { this.draw(0); return this.gl.domElement.toDataURL('image/png'); }
-  close() { void this.people.save(true).catch(e => console.error(e)); this.crowd.dispose(); void this.camp.save().catch(e => console.error(e)); this.host.moved(toGeo(this.dir)); this.closed = true; cancelAnimationFrame(this.raf); hideSheet(); this.off.forEach(f => f()); this.ground.dispose(); this.gl.dispose(); this.gl.forceContextLoss(); this.root.innerHTML = ''; }
+  close() { void this.people.save(true).catch(e => console.error(e)); this.crowd.dispose(); this.rain.dispose(); void this.camp.save().catch(e => console.error(e)); this.host.moved(toGeo(this.dir)); this.closed = true; cancelAnimationFrame(this.raf); hideSheet(); this.off.forEach(f => f()); this.ground.dispose(); this.gl.dispose(); this.gl.forceContextLoss(); this.root.innerHTML = ''; }
 }
 export { MOVE };

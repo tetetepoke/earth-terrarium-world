@@ -7,7 +7,7 @@ import { CROPS, VILLAGE_R, villageStage } from '@et/game/village';
 import { bagAdd, eatFromBag, foodKcal, learn, skillOf, type Person } from '@et/game/people';
 import { CABIN_STAGES, type Camp, type Fire, type House } from './camp';
 import { fodderDays, fodderOf } from './keep';
-import type { Kind, Nature } from './nature';
+import { SOGGY, type Kind, type Nature } from './nature';
 import { toDir, type GeoPos } from '../world/geo';
 
 export type Work = 'gather' | 'farm' | 'hunt' | 'cook' | 'herd';
@@ -28,7 +28,7 @@ const say = (l: Loot) => l.map(([i, n]) => `${ITEMS[i].name}×${n}`).join('・')
 export { say as lootText };
 
 export class VillageWork {
-  constructor(private camp: Camp, private nature: Pick<Nature, 'stock'>, private R: number, private rnd: () => number = Math.random) {}
+  constructor(private camp: Camp, private nature: Pick<Nature, 'stock'> & { wet?: boolean }, private R: number, private rnd: () => number = Math.random) {}
   get v() { return this.camp.village; }
   gap(a: GeoPos, b: Vec3) { const d = toDir(a); return Math.hypot(d[0] - b[0], d[1] - b[1], d[2] - b[2]) * this.R; }
   inside(p: GeoPos, r = VILLAGE_R) { return !!this.v && this.gap(p, toDir(this.v) as Vec3) <= r; }
@@ -44,7 +44,7 @@ export class VillageWork {
     let next: ReturnType<typeof plan> = null; return this.camp.op(() => { next = plan(); return next ? taken() : false; }, (_, f, h) => { for (const x of h) { const n = next!.get(x.id); if (n) x.items = { ...n }; } live?.(f, h); });
   }
   /** 刃物なしで採れる物。木材は1つずつ。腕がよいと多く採れる（2倍まで） */
-  private yieldOf(s: Spring, p: Person): { items: Loot; stock: Record<string, number> } { const stock = this.nature.stock(s.id, s.k), items: Loot = [], more = 1 + skillOf(p, 'gather'); for (const q of s.k.parts) { if (q.blade || !ITEMS[q.item]) continue; const n = Math.min(Math.floor(stock[q.item]), Math.round((q.axe ? 1 : q.take) * more)); if (n > 0) { stock[q.item] -= n; items.push([q.item, n]); } } return { items, stock }; }
+  private yieldOf(s: Spring, p: Person): { items: Loot; stock: Record<string, number> } { const stock = this.nature.stock(s.id, s.k), items: Loot = [], more = 1 + skillOf(p, 'gather'); for (const q of s.k.parts) { if (q.blade || !ITEMS[q.item] || (this.nature.wet && SOGGY.has(q.item))) continue; const n = Math.min(Math.floor(stock[q.item]), Math.round((q.axe ? 1 : q.take) * more)); if (n > 0) { stock[q.item] -= n; items.push([q.item, n]); } } return { items, stock }; }
   worth(s: Spring, p: Person) { return this.yieldOf(s, p).items.length > 0; }
   async gather(p: Person, s: Spring, box: number): Promise<Loot | null> { let got = this.yieldOf(s, p); if (!got.items.length) return null; const ok = await this.trade([], got.items, box, undefined, () => { const now = this.yieldOf(s, p); return JSON.stringify(now.items) === JSON.stringify(got.items) ? [{ id: s.id, stock: now.stock }] : false; }); if (!ok) return null; learn(p, 'gather', 0.004); return got.items; }
   /** 畑ですること。suit：その土地で育つか。wet：水をくめる所が近いか */

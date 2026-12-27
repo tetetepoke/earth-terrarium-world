@@ -24,7 +24,10 @@ const PALM: Kind = { plant: null, label: 'ヤシの葉を集める', icon: '🌴
 const FORM: Record<number, PlantForm> = { [BUSH]: 'bush', [HERB]: 'herb', [DRY]: 'grass' };
 
 export interface Got { items: [string, number][]; found: string[]; /** 使い切って壊れた道具 */ broke: string | null }
+/** 雨や雪の間は、ぬれていて取れない物 */
+export const SOGGY = new Set(['dry_grass']);
 export class Nature {
+  /** 今、雨か雪が降っているか */ wet = false;
   private climate = new Map<string, { form: Partial<Record<PlantForm, { p: PlantDef; w: number }[]>>; at: ReturnType<Nature['env']> }>();
   private kinds = new Map<string, Kind | null>();
   constructor(private T: WorldTerrain, private e: Earth, private store: Pick<WorldStore, 'taken' | 'bag' | 'held' | 'change' | 'discover'>, private now: () => number = Date.now) {}
@@ -59,6 +62,8 @@ export class Nature {
   private blade() { return ['flake', 'stone_axe', 'spear'].some(i => (this.store.bag[i] ?? 0) > 0); }
   /** 今の道具で、1つでも取れるか */
   ready(id: string, k: Kind) { const s = this.stock(id, k), b = this.blade(); return k.parts.some(p => (!p.blade || b) && s[p.item] >= 1); }
+  /** ぬれていて、今は何も取れない */
+  soggy(id: string, k: Kind) { const s = this.stock(id, k), b = this.blade(); return this.wet && !k.parts.some(p => !SOGGY.has(p.item) && (!p.blade || b) && s[p.item] >= 1); }
   /** 実が見えているか（1つ目の部分が実） */
   fruiting(id: string, k: Kind) { return !!k.plant?.colors.fruit && this.stock(id, k)[k.parts[0].item] >= 1; }
   /** 石斧を持っていれば切り倒せる木か */
@@ -68,7 +73,7 @@ export class Nature {
     let items: [string, number][] = [], broke: string | null = null;
     await this.store.change(h => {
       items = []; broke = null; const s = this.stock(id, k), b = this.blade(), axe = h.held === 'stone_axe', woody = k.parts.some(p => p.axe);
-      for (const p of k.parts) { const n = Math.min(Math.floor(s[p.item]), axe && p.axe ? p.axe : p.take); if (n < 1 || (p.blade && !b)) continue; s[p.item] -= n; items.push([p.item, n]); h.items[p.item] = (h.items[p.item] ?? 0) + n; }
+      for (const p of k.parts) { const n = Math.min(Math.floor(s[p.item]), axe && p.axe ? p.axe : p.take); if (n < 1 || (p.blade && !b) || (this.wet && SOGGY.has(p.item))) continue; s[p.item] -= n; items.push([p.item, n]); h.items[p.item] = (h.items[p.item] ?? 0) + n; }
       if (!items.length) return false; const cut = items.some(([i]) => k.parts.find(p => p.item === i)!.blade);
       const tool = axe && woody ? 'stone_axe' : cut ? ['flake', 'stone_axe', 'spear'].find(i => h.items[i] > 0)! : null; if (tool && use(h, tool)) broke = tool;
       return [{ id, stock: s }];

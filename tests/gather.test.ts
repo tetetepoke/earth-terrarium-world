@@ -35,6 +35,10 @@ describe('採集', () => {
     for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) { const v = buildGrove(T, cl, f.f, SMALL_LEVEL, X + i, Y + j); for (let k = 0; k < v.list.length; k += STRIDE) { const x = n.kindOf(`${i},${j},${k}`, `${i},${j}`, v.center, v.list[k + 4], v.list[k + 7]); x?.parts.forEach(p => seen.add(p.item)); } }
     for (const i of ['stone', 'flint', 'dry_grass']) expect([...seen]).toContain(i); for (const i of seen) expect(ITEMS[i]).toBeTruthy(); expect([...seen].some(i => ITEMS[i].category === 'food')).toBe(true);
   });
+  it('雨の間は、枯れ草だけ取れない。ほかの物は取れて、枯れ草は減らない', async () => {
+    const s = await open(), n = new Nature(T, e, s), dry = { name: '枯れ草', parts: [{ item: 'dry_grass', stock: 3, regrow: 1, take: 1 }] } as never, both = { name: '草', parts: [{ item: 'dry_grass', stock: 3, regrow: 1, take: 1 }, { item: 'fiber', stock: 3, regrow: 1, take: 1 }] } as never; n.wet = true;
+    expect(n.soggy(ID, dry)).toBe(true); expect(n.soggy(ID, both)).toBe(false); expect((await n.gather(ID, dry, at)).items).toEqual([]); expect((await n.gather(ID, both, at)).items).toEqual([['fiber', 1]]); expect(n.stock(ID, both).dry_grass).toBe(3); expect(n.stock(ID, both).fiber).toBeCloseTo(2, 3); n.wet = false; expect((await n.gather(ID, dry, at)).items).toEqual([['dry_grass', 1]]);
+  });
   it('石は2回で無くなり、時間がたっても戻らない。開き直しても同じ', async () => {
     let now = 1e12; const s = await open(), n = new Nature(T, e, s, () => now), k = n.kindOf(ID, 'g', at, STONE, 0.5)!;
     expect((await n.gather(ID, k, at)).items).toEqual([['stone', 1]]); await n.gather(ID, k, at); expect(n.ready(ID, k)).toBe(false); expect((await n.gather(ID, k, at)).items).toEqual([]);

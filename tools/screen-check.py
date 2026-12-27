@@ -13,10 +13,12 @@ def ok(name, cond, info=''):
 FIT = """()=>{const w=innerWidth,h=innerHeight,r=[];for(const b of document.querySelectorAll('button,a,input:not([hidden])')){if(!b.offsetParent&&getComputedStyle(b).position!=='fixed')continue;const q=b.getBoundingClientRect();if(!q.width||q.bottom<0||q.top>h)continue;if(b.closest('.at-cats,.cats'))continue;if(q.left<-1||q.right>w+1)r.push('はみ出し '+b.innerText);if(q.height<40||q.width<40)r.push('小さい '+b.innerText+' '+Math.round(q.width)+'x'+Math.round(q.height))}return r}"""
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=exe, args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
-    for name, w, h in [('tate', 390, 844), ('yoko', 844, 390)]:
+    for name, w, h in [v for v in [('tate', 390, 844), ('yoko', 844, 390)] if os.environ.get('ONLY', v[0]) == v[0]]:
         c = b.new_context(viewport={'width': w, 'height': h}, is_mobile=True, has_touch=True); pg = c.new_page(); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)[:200])); pg.on('console', lambda m: errs.append(m.text[:200]) if m.type == 'error' else None)
         pg.add_init_script(f"if(!localStorage.getItem('earthTerrarium.g1.play.v1'))localStorage.setItem('earthTerrarium.g1.play.v1',{json.dumps(SAVE)})")
+        # 天気は時刻で変わるので、確認の間は晴れにしておき、雨と雪は決めた所で降らせる
+        pg.add_init_script("window.SKY='clear';setInterval(()=>{const w=window.__world&&__world.walk&&__world.walk();if(!w||!w.weather||w.weather.fixed)return;const p=Object.getPrototypeOf(w.weather);p.fixed=true;p.wet=()=>SKY!=='clear';p.at=()=>SKY},20)")
         shot = lambda n: pg.screenshot(path=f'{out}/{name}-{n}.png')
         def fit(n): r = pg.evaluate(FIT); ok(f'{name} {n} 収まり', not r, r[:4])
         pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); pg.wait_for_timeout(3500); shot('1earth'); fit('地球')
@@ -108,7 +110,7 @@ with sync_playwright() as p:
         try: pg.wait_for_function(f"{SUM}>{b0}", timeout=150000); done = True
         except Exception: done = False
         shot('6stock'); ok(f'{name} 住民が集めて物置に入れる', done, pg.evaluate("(()=>{const w=__world.walk(),f=w.people.residents[0];return [f.p.doing,f.p.job,!!f.task,w.hamlet.stock()]})()"))
-        b0 = pg.evaluate(SUM); pg.evaluate("(()=>{const w=__world.walk();w.camp.village.seen-=6e5})()"); pg.wait_for_timeout(9000); shot('6away'); ok(f'{name} 留守の間の仕事', pg.evaluate(SUM) >= b0 + 5, [b0, pg.evaluate(SUM)])
+        b0 = pg.evaluate(SUM); pg.evaluate("(()=>{const w=__world.walk();window.left=w.springs(90,w.center()).filter(s=>w.hamlet.worth(s,w.people.residents[0].p)).length;w.camp.village.seen-=6e5;window.gone0=w.camp.now()-3e5})()"); pg.wait_for_function('__world.walk().camp.village.seen>gone0', timeout=60000); pg.wait_for_function('!__world.walk().catching', timeout=60000); shot('6away'); left = pg.evaluate('left'); ok(f'{name} 留守の間の仕事', pg.evaluate(SUM) >= b0 + min(5, left), [b0, pg.evaluate(SUM), '採れる所', left])
         pg.evaluate("(()=>{const w=__world.walk();w.people.residents[0].p.job='hunt';const o=w.animals.beasts.filter(o=>o.b.sp.huntable&&o.b.sp.temperament==='shy');window.h0=o.length})()"); print('   狩れる動物', pg.evaluate("h0")); pg.wait_for_timeout(6000); shot('6hunt'); pg.evaluate("__world.walk().people.residents[0].p.job='gather'")
         pg.click('[data-a=info]'); pg.wait_for_selector('#sheet [data-a=village]'); shot('6info'); fit('地図から村へ'); pg.click('#sheet button[data-x]')
         # 飼育：わな・囲いを作り、しゃがんで近づいて捕まえ、囲いに入れて、えさをあげる
@@ -127,6 +129,11 @@ with sync_playwright() as p:
         ok(f'{name} ひもで捕まえる', pg.evaluate("__world.store.camp.led.length") == 1, who); pg.wait_for_timeout(1500); shot('3led'); pg.evaluate("(()=>{const w=__world.walk();w.crouch=false;w.wokeAt=1e9})()")
         pg.evaluate("(async()=>{const c=__world.walk().camp;await c.capture('guineafowl');await c.capture('rabbit')})()"); pg.evaluate(AT, ['pen', 0, 4.2]); pg.wait_for_timeout(2500); shot('3bring'); pg.click('[data-a=pen]'); pg.wait_for_selector('#sheet [data-f]'); pg.wait_for_timeout(500); shot('3sheet'); fit('囲い'); ok(f'{name} 囲いに入れる', pg.evaluate(PEN + ".herd.length===3&&__world.store.camp.led.length===0")); pg.click('#sheet [data-f]'); pg.wait_for_timeout(600); ok(f'{name} えさを入れる', pg.evaluate("Object.values(" + PEN + ".items).reduce((a,b)=>a+b,0)") >= 1); pg.click('#sheet button[data-x]'); pg.evaluate(AT, ['pen', 0, 6.5]); pg.wait_for_timeout(5000); shot('3herd'); ok(f'{name} 囲いの動物が見える', pg.evaluate("__world.walk().stats.pets") >= 3, pg.evaluate("__world.walk().stats.pets"))
         pg.evaluate("(()=>{const p=" + PEN + ";p.items.egg=2})()"); pg.evaluate(AT, ['pen', 0, 4.2]); pg.wait_for_function("document.querySelector('[data-a=pen]').textContent.includes('卵')", timeout=15000); pg.click('[data-a=pen]'); pg.wait_for_timeout(1500); ok(f'{name} 卵を集める', pg.evaluate("__world.store.bag.egg===2")); pg.evaluate(AT, ['storage', 0, 4.5]); pg.wait_for_timeout(1500)
+        # 雨と雪：空が暗くなり、降って、体がぬれる。家の中ではぬれない
+        pg.evaluate("(()=>{const w=__world.walk();for(let i=0;i<12&&w.indoors();i++){const m=[0,1,2].map(k=>w.dir[k]-w.look[k]*2/w.T.R),n=Math.hypot(...m);w.dir=m.map(x=>x/n)}})()"); pg.wait_for_timeout(300)
+        t0 = pg.evaluate("__world.walk().env().tempC"); pg.evaluate("SKY='rain'"); pg.wait_for_function("__world.walk().stats.sky==='rain'", timeout=20000); pg.wait_for_timeout(1200); shot('0drops'); pg.wait_for_timeout(5000); shot('0rain'); fit('雨'); r = pg.evaluate("(()=>{const w=__world.walk();return [w.around().wet,w.env().tempC,document.querySelector('.where').textContent]})()"); ok(f'{name} 雨でぬれて、気温が下がる', r[0] and r[1] < t0 - 1 and '🌧' in r[2], [t0, r])
+        pg.click('[data-a=info]'); pg.wait_for_timeout(400); ok(f'{name} 天気の説明', '雨' in pg.inner_text('#sheet')); shot('0info'); pg.click('#sheet button[data-x]'); pg.evaluate(AT, ['cabin', 0, 0]); pg.wait_for_timeout(1500); shot('0roof'); ok(f'{name} 家の中ではぬれない', not pg.evaluate("__world.walk().around().wet"))
+        pg.evaluate(AT, ['storage', 0, 4.5]); pg.evaluate("SKY='snow'"); pg.wait_for_timeout(5000); shot('0snow'); ok(f'{name} 雪が降る', pg.evaluate("__world.walk().stats.sky") == 'snow'); pg.evaluate("SKY='clear'"); pg.wait_for_timeout(5000); ok(f'{name} やむ', pg.evaluate("__world.walk().stats.sky") == 'clear')
         # 戦う：近くの動物を前に連れてきて、槍を投げ、しとめて解体し、槍を拾う。そのあと、やられて目を覚ます
         BRING = '''(k)=>{const w=__world.walk(),l=w.animals.beasts.filter(o=>o.b.mood!=='dead');if(!l.length)return null;const o=l.sort((a,b)=>(b.b.sp.attack?1:0)-(a.b.sp.attack?1:0))[0],m=[0,1,2].map(i=>w.dir[i]+w.look[i]*k/w.T.R),n=Math.hypot(...m);o.b.d=o.b.home=m.map(x=>x/n);o.b.stunUntil=w.clock+3;o.b.angryUntil=0;o.b.mood='graze';w.foe=null;return o.b.sp.name}'''
         pg.wait_for_function("__world.walk().animals.beasts.length>0", timeout=30000)

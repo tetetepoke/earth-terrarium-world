@@ -1,5 +1,5 @@
 // 体（体力・おなか・水分）、焚き火、料理、食べる・飲む（画面を使わない）。
-// 消費の速さ・料理・栄養・火のつきやすさ・体温・疲れは、今までの冒険のデータのまま。けがの出血と雨は、まだ入れていない
+// 消費の速さ・料理・栄養・火のつきやすさ・体温・疲れは、今までの冒険のデータのまま。けがの出血は、まだ入れていない
 import { BUILDS, ITEMS, RECIPES, type ItemId, type Nutrition } from '@et/game/data';
 import { DISHES, INGREDIENTS, METHODS, cookNutrition, methodById, resolveDish, type Method } from '@et/game/cooking';
 import { KCAL_PER_MIN, MAX_KCAL, MAX_WATER, type Activity } from '@et/game/survival';
@@ -7,11 +7,12 @@ import { CROPS, growCrop } from '@et/game/village';
 import type { WorldStore } from '../world/store';
 import type { GeoPos } from '../world/geo';
 import { missing, use } from './craft';
+import { DOUSE, FIRE_WET, IGNITE_WET } from './sky';
 import { MAX_LED, PEN, fodderOf, keepPen, setTrap, spOf, type Kept, type PenNews, type Wild } from './keep';
 
 export interface BodyState { hp: number; kcal: number; water: number; /** おなかをこわしている残りの秒 */ sick: number; protein: number; fat: number; carb: number; vitC: number; /** 体温 [℃] */ temp: number; /** 疲れ 0〜100 */ fatigue: number }
 /** まわりの様子。clothing：服の保温 0〜0.9、fireHeat：焚き火の暖かさ 0〜1 */
-export interface Around { airC: number; fireHeat: number; bed: boolean; shelter: boolean; clothing: number }
+export interface Around { airC: number; fireHeat: number; bed: boolean; shelter: boolean; clothing: number; /** 雨や水でぬれている */ wet?: boolean }
 export const HOUSE_KINDS = ['bed', 'shelter', 'storage', 'fence', 'farm', 'cabin', 'pen', 'trap'] as const;
 export type HouseKind = typeof HOUSE_KINDS[number];
 /** 畑の作物。at：最後に育ち具合を計算した時刻 [ms]。閉じている間のぶんは、次に開いたときに進める */
@@ -38,7 +39,7 @@ export function tickBody(b: BodyState, dt: number, act: Activity, env: Around, c
   let w = WATER_PER_SEC * (act === 'run' ? 2 : act === 'walk' || act === 'work' ? 1.4 : sleep ? 0.6 : 1); if (airC > 28) w *= 1 + (airC - 28) * 0.08; if (b.sick > 0) w *= 2.2;
   b.water = Math.max(0, b.water - w * dt); b.sick = Math.max(0, b.sick - dt); for (const k of NUTR) b[k] = Math.max(0, b[k] - dt / (7 * 1440));
   // 体温：37℃に戻ろうとするが、気温・動き・服・小屋・焚き火で変わる
-  const cloth = Math.min(0.9, env.clothing), cover = (env.shelter ? 0.35 : 0) + (env.bed && sleep ? 0.25 : 0), comfort = 28 - (act === 'run' ? 12 : act === 'walk' || act === 'work' ? 6 : 0) - cloth * 18 - cover * 10 - env.fireHeat * 16, k = 0.004 * (1 - Math.min(0.7, cloth + cover));
+  const cloth = Math.min(0.9, env.clothing), cover = (env.shelter ? 0.35 : 0) + (env.bed && sleep ? 0.25 : 0), comfort = 28 - (act === 'run' ? 12 : act === 'walk' || act === 'work' ? 6 : 0) - cloth * 18 - cover * 10 - env.fireHeat * 16, k = 0.004 * (env.wet ? 2.4 : 1) * (1 - Math.min(0.7, cloth + cover)); // ぬれていると、早く冷える
   b.temp += (Math.min(41, Math.max(32, 37 + (airC - comfort) * 0.12)) - b.temp) * Math.min(1, k * dt * 6);
   b.fatigue = sleep ? Math.max(0, b.fatigue - 100 / 480 * (env.shelter ? 1.25 : 1) * (env.bed ? 1.2 : 0.8) * (b.temp < 35.5 ? 0.4 : 1) * dt) : Math.min(100, b.fatigue + 100 / 960 * (act === 'run' ? 1.6 : 1) * dt);
   let hurt = 0; if (b.kcal <= 0) hurt += 100 / (4 * 1440); if (b.water <= 0) hurt += 100 / (1.5 * 1440); if (b.sick > 0) hurt += 0.01; if (b.temp < 35) hurt += (35 - b.temp) * 0.08; if (b.temp > 39.5) hurt += (b.temp - 39.5) * 0.08; if (b.fatigue >= 100) hurt += 0.02;
@@ -81,10 +82,10 @@ export class Camp {
   begin(lon: number) { if (this.clock.min < 0) this.clock.min = ((9 - lon / 15 + 24) % 24) * 60; }
   /** 植物などが使う、今の時刻 [ms] */
   now() { return Date.now() + this.clock.skew; }
-  /** 体と火を dt 秒進める。燃えつきた火を返す */
-  tick(dt: number, act: Activity, env: Around, calm: boolean): Fire[] {
+  /** 体と火を dt 秒進める。消えた火を返す（fuel が残っていれば、雨で消えた）。rain：その火に雨が当たっているか */
+  tick(dt: number, act: Activity, env: Around, calm: boolean, rain: (f: Fire) => boolean = () => false): Fire[] {
     const min = act === 'sleep' ? dt * SLEEP_RATE : dt; for (let l = min; l > 0; l -= 1) tickBody(this.body, Math.min(1, l), act, env, calm); this.clock.min += min; this.clock.skew += (min - dt) * 1000;
-    const out: Fire[] = []; for (const f of this.fires) if (f.lit) { f.fuel = Math.max(0, f.fuel - min); if (!f.fuel) { f.lit = false; out.push(f); } }
+    const out: Fire[] = []; for (const f of this.fires) if (f.lit) { const wet = rain(f); f.fuel = Math.max(0, f.fuel - min * (wet ? FIRE_WET : 1)); if (!f.fuel || (wet && this.rnd() < DOUSE * min)) { f.lit = false; out.push(f); } }
     this.since += dt; if (this.since > 15 || out.length) void this.save().catch(e => console.error(e)); return out;
   }
   save() { this.since = 0; return this.op(() => true, () => {}); }
@@ -124,9 +125,9 @@ export class Camp {
   water(id: number) { return this.edit(id, h => { if (!this.one(id, 'farm')?.crop || !(h.items.water_bark > 0)) return false; h.items.water_bark--; h.items.bark_container = (h.items.bark_container ?? 0) + 1; return true; }, o => { if (o.crop) o.crop = { ...o.crop, moist: 1 }; }); }
   /** 収穫する。取れた数を返す */
   async harvest(id: number): Promise<{ item: string; n: number } | null> { let got: { item: string; n: number } | null = null; const ok = await this.edit(id, h => { const c = this.one(id, 'farm')?.crop; if (!c || c.growth < 1) return false; const q = CROPS[c.kind]; got = { item: q.seed, n: q.yieldN }; h.items[q.seed] = (h.items[q.seed] ?? 0) + q.yieldN; return true; }, o => { delete o.crop; }); return ok ? got : null; }
-  /** 畑を今の時刻まで育てる。land：その土地の年の平均気温と、作物ごとの育ちやすさ */
-  grow(land: (o: House, kind: string) => { tempC: number; suit: number }) {
-    const now = this.now(); for (const o of this.houses) { const c = o.crop; if (!c) continue; let min = Math.max(0, now - c.at) / 1000; if (min < 1) { if (now < c.at) c.at = now; continue; } const n = { ...c, at: now }; if (n.growth < 1) { const l = land(o, c.kind); for (min = Math.min(min, 200 * DAY_MIN); min > 0 && n.growth < 1; min -= 30) growCrop(n, Math.min(30, min), l.tempC, false, l.suit); } o.crop = n; }
+  /** 畑を今の時刻まで育てる。land：その土地の年の平均気温と、作物ごとの育ちやすさ。rain：その時刻 [分] に雨が降っていたか */
+  grow(land: (o: House, kind: string) => { tempC: number; suit: number }, rain: (o: House, min: number, tempC: number) => boolean = () => false) {
+    const now = this.now(); for (const o of this.houses) { const c = o.crop; if (!c) continue; let min = Math.max(0, now - c.at) / 1000; if (min < 1) { if (now < c.at) c.at = now; continue; } const n = { ...c, at: now }; if (n.growth < 1) { const l = land(o, c.kind); for (min = Math.min(min, 200 * DAY_MIN); min > 0 && n.growth < 1; min -= 30) growCrop(n, Math.min(30, min), l.tempC, rain(o, now / 1000 - min, l.tempC), l.suit); } o.crop = n; }
   }
   // ---------- 動物の飼育 ----------
   private newId = () => Math.max(0, ...this.led.map(k => k.id), ...this.houses.flatMap(h => (h.herd ?? []).map(k => k.id))) + 1;
@@ -154,9 +155,9 @@ export class Camp {
   }
   /** 片づける。材料の半分と、物置の中身が戻る。動物のいる囲いは、片づけられない */
   tearDown(id: number) { const o = this.houses.find(p => p.id === id); return o && !o.herd?.length ? this.op(h => { for (const [i, n] of Object.entries(o.items ?? {})) h.items[i] = (h.items[i] ?? 0) + n; for (const [i, n] of Object.entries(o.kind === 'cabin' ? { log: Math.min(CABIN_LOGS, o.stage ?? 0) } : HOUSES[o.kind].recipe.need)) { const k = Math.floor(n! / 2); if (k) h.items[i] = (h.items[i] ?? 0) + k; } return true; }, (_, __, p) => { const i = p.findIndex(x => x.id === id); if (i >= 0) p.splice(i, 1); }) : Promise.resolve(false); }
-  /** 火をおこす。55% でつく。燃えつきた炉は、枯れ草が1ついる */
-  async ignite(id: number): Promise<'lit' | 'smoke' | 'no_drill' | 'no_grass'> {
-    let why: 'no_drill' | 'no_grass' = 'no_drill'; const luck = this.rnd() < 0.55, spent = !(this.fires.find(f => f.id === id)?.fuel);
+  /** 火をおこす。55%（雨の中では 12%）でつく。燃えつきた炉は、枯れ草が1ついる */
+  async ignite(id: number, wet = false): Promise<'lit' | 'smoke' | 'no_drill' | 'no_grass'> {
+    let why: 'no_drill' | 'no_grass' = 'no_drill'; const luck = this.rnd() < (wet ? IGNITE_WET : 0.55), spent = !(this.fires.find(f => f.id === id)?.fuel);
     const ok = await this.op(h => { if (!(h.items.hand_drill > 0)) return false; if (spent) { if (!(h.items.dry_grass > 0)) { why = 'no_grass'; return false; } h.items.dry_grass--; } use(h as Parameters<typeof use>[0], 'hand_drill'); return true; }, (_, f) => { const x = f.find(q => q.id === id); if (x) { if (spent) x.fuel = 30; x.lit = luck; } });
     return ok ? luck ? 'lit' : 'smoke' : why;
   }
