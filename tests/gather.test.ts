@@ -7,13 +7,14 @@ import { parseEarth } from '@et/earth/data';
 import { ITEMS } from '@et/game/data';
 import { parseGeo } from '../src/earth/geo-data';
 import { DAY_MS, Nature } from '../src/adventure/nature';
-import { BUSH, SMALL_LEVEL, STONE, STRIDE, buildGrove, hash } from '../src/terrain/node';
+import { BUSH, SMALL_LEVEL, STONE, STRIDE, buildGrove, gentle, hash } from '../src/terrain/node';
 import { WorldTerrain } from '../src/terrain/terrain';
 import { dirToFace } from '@et/sim/cubesphere';
 import { toDir } from '../src/world/geo';
 import { WORLD_ID, WorldStore, type Bag } from '../src/world/store';
 import { makeBackup, parseBackup } from '../src/world/backup';
-import { TOOLS_TO_MAKE, craft, hold, left, use } from '../src/adventure/craft';
+import { CORD_WAYS, TOOLS_TO_MAKE, howToGet, recipeName, craft, hold, left, use } from '../src/adventure/craft';
+import { goodCells } from '../src/world/places';
 import SITES from '../data/sites.json';
 const load = (p: string) => { const b = gunzipSync(readFileSync(p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 const e = parseEarth(load('vendor/earth-terrarium/public/earth/earth-data.bin')), g = parseGeo(load('data/earth/earth-geo.bin'), e);
@@ -71,6 +72,14 @@ describe('道具づくり', () => {
     expect(await craft(s, recipe('flake'))).toEqual({ ok: true, found: true }); await craft(s, recipe('cord')); await craft(s, recipe('cord')); expect((await craft(s, recipe('axe'))).ok).toBe(true);
     expect(s.bag).toEqual({ stone: 1, flake: 2, stone_axe: 1 }); const b = await open(); expect(b.held).toBe('stone_axe'); expect(b.found.has('T00001')).toBe(true); expect(b.found.get('T00001')!.how).toBe('made');
   });
+  it('ひもは、樹皮からも枯れ草からも作れる。足りない材料は、手に入れ方が分かる', async () => { const s = await open(); await give(s, { bark: 1, flake: 1, dry_grass: 5 }); for (const id of ['cord_bark', 'cord_grass']) expect((await craft(s, recipe(id))).ok).toBe(true); expect(s.bag).toEqual({ flake: 1, dry_grass: 1, cord: 2 }); expect((await craft(s, recipe('cord_grass'))).ok).toBe(false);
+    expect(howToGet({}, recipe('cord'))).toContain('イラクサ'); expect(howToGet({ stone: 1, branch: 1, flake: 1 }, recipe('axe'))).toContain('枯れ草'); expect(howToGet({ dry_grass: 4 }, recipe('cord_grass'))).toBe(''); expect(TOOLS_TO_MAKE.filter(r => r.out === 'cord').map(recipeName)).toEqual(['ひも（繊維から）', 'ひも（樹皮から）', 'ひも（枯れ草から）']); });
+  it('おすすめの場所なら、降りた所の近くに、ひもの材料がある', () => {
+    const N = new Nature(T, e, { taken: new Map(), bag: {}, held: null } as never), cl = { tempC: e.f.tempC, precipMm: e.f.precipMm }; let n = 0; const none: number[] = [];
+    for (const c of goodCells(e.cells, c => e.env(c)).filter((_, i) => i % 9 === 0)) { const d = [0, 1, 2].map(i => T.grid.center[c * 3 + i]) as [number, number, number]; if (gentle(T, d) < 0.4) continue; n++; const have: Record<string, number> = {};
+      for (const L of [SMALL_LEVEL, 16]) { const p = dirToFace(...d), M = 2 ** L, X = Math.floor((p.s + 1) / 2 * M), Y = Math.floor((p.t + 1) / 2 * M), q = L === SMALL_LEVEL ? 1 : 0; for (let x = X - q; x <= X + q; x++) for (let y = Y - q; y <= Y + q; y++) { const G = buildGrove(T, cl, p.f, L, x, y), l = G.list, key = `n1:${p.f}/${L}/${x}/${y}`; for (let k = 0; k < l.length; k += STRIDE) if (l[k + 6] >= 0) for (const a of N.kindOf(`${key}:${l[k + 6]}`, key, G.center, l[k + 4], l[k + 7])?.parts ?? []) have[a.item] = (have[a.item] ?? 0) + a.stock; } }
+      if (!CORD_WAYS.some(r => Object.entries(r.need).every(([i, m]) => (have[i] ?? 0) >= m! * 4))) none.push(c); }
+    expect(n).toBeGreaterThan(80); expect(none).toEqual([]); }, 60000);
   it('同時に押しても、材料より多くは作れない', async () => { const s = await open(); await give(s, { fiber: 7 }); const r = await Promise.all([1, 2, 3, 4].map(() => craft(s, recipe('cord')))); expect(r.filter(x => x.ok).length).toBe(2); expect(s.bag).toEqual({ fiber: 1, cord: 2 }); });
   it('使うと傷み、使い切ると壊れて素手に戻る', async () => {
     const s = await open(), max = ITEMS.stone_axe.durability!; await give(s, { stone_axe: 1 }); await hold(s, 'stone_axe'); await s.change(h => { use(h, 'stone_axe', max - 1); return []; }); expect((await open()).wear.stone_axe).toBe(max - 1); expect(left(s.wear, 'stone_axe')).toBeCloseTo(1 / max);

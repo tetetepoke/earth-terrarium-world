@@ -6,6 +6,7 @@ import { DISHES } from '@et/game/cooking';
 import { CROPS, VILLAGE_R, villageStage } from '@et/game/village';
 import { bagAdd, eatFromBag, foodKcal, learn, skillOf, type Person } from '@et/game/people';
 import { CABIN_LOGS, CABIN_STAGES, HOUSES, MAX_HOUSES, ROOF, type Camp, type Fire, type House } from './camp';
+import { CORD_WAYS } from './craft';
 import { fodderDays, fodderOf } from './keep';
 import { SOGGY, type Kind, type Nature } from './nature';
 import { toDir, type GeoPos } from '../world/geo';
@@ -75,16 +76,18 @@ export class VillageWork {
   }
   /** 留守の間に建った物の名前 */
   raised: string[] = [];
-  /** 建築ですること：2人以上が寝る所に困っていれば小屋、1人なら寝床。ひもが足りなければ繊維からよる。次に、作りかけの丸太の家 */
+  /** 建築ですること：2人以上が寝る所に困っていれば小屋、1人なら寝床。ひもが足りなければ、繊維・樹皮・枯れ草からよる。次に、作りかけの丸太の家 */
   buildJob(residents: number): { act: 'raise'; kind: 'bed' | 'shelter' } | { act: 'cord' } | { act: 'stack'; cabin: House } | null {
     const lack = residents - this.beds().length, can = (need: object) => Object.entries(need).every(([i, n]) => this.has(i, n as number)); if (this.camp.houses.length < MAX_HOUSES) {
-      if (lack >= 2) { const { cord, ...rest } = HOUSES.shelter.recipe.need; if (can(HOUSES.shelter.recipe.need)) return { act: 'raise', kind: 'shelter' }; if (can(rest) && !this.has('cord', cord!) && this.has('fiber', 3)) return { act: 'cord' }; } if (lack >= 1 && can(HOUSES.bed.recipe.need)) return { act: 'raise', kind: 'bed' };
+      if (lack >= 2) { const { cord, ...rest } = HOUSES.shelter.recipe.need; if (can(HOUSES.shelter.recipe.need)) return { act: 'raise', kind: 'shelter' }; if (can(rest) && !this.has('cord', cord!) && this.cordWay()) return { act: 'cord' }; } if (lack >= 1 && can(HOUSES.bed.recipe.need)) return { act: 'raise', kind: 'bed' };
     }
     const cabin = this.houses('cabin').find(h => (h.stage ?? 0) < CABIN_STAGES && can((h.stage ?? 0) < CABIN_LOGS ? { log: 1 } : ROOF)); return cabin ? { act: 'stack', cabin } : null;
   }
   /** 物置の材料で建てる */
   async raise(p: Person, kind: 'bed' | 'shelter', at: GeoPos, rot: number, box: number): Promise<boolean> { const ok = this.camp.houses.length < MAX_HOUSES && await this.trade(Object.entries(HOUSES[kind].recipe.need) as Loot, [], box, (_, l) => { l.push({ id: Math.max(0, ...l.map(h => h.id)) + 1, kind, lat: at.lat, lon: at.lon, rot }); }); if (ok) learn(p, 'build', 0.004); return ok; }
-  async cord(p: Person, box: number) { const ok = await this.trade([['fiber', 3]], [['cord', 1]], box); if (ok) learn(p, 'build', 0.004); return ok; }
+  /** 物置の材料でできる、ひもの作り方 */
+  private cordWay() { return CORD_WAYS.find(r => Object.entries(r.need).every(([i, n]) => this.has(i, n))); }
+  async cord(p: Person, box: number) { const w = this.cordWay(), ok = !!w && await this.trade(Object.entries(w.need) as Loot, [['cord', 1]], box); if (ok) learn(p, 'build', 0.004); return ok; }
   /** 丸太の家を1つ進める。でき上がったら 'done' */
   async stack(p: Person, id: number, box: number): Promise<'on' | 'done' | null> {
     const now = () => this.camp.houses.find(h => h.id === id && h.kind === 'cabin')?.stage ?? CABIN_STAGES, s = now(); if (s >= CABIN_STAGES) return null; const ok = await this.trade(s < CABIN_LOGS ? [['log', 1]] : Object.entries(ROOF) as Loot, [], box, (_, l) => { const h = l.find(x => x.id === id); if (h) h.stage = s + 1; }, () => now() === s ? [] : false); if (!ok) return null; learn(p, 'build', 0.004); return s + 1 === CABIN_STAGES ? 'done' : 'on';

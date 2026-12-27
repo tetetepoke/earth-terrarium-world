@@ -6,6 +6,19 @@ import type { Camp } from './camp';
 
 /** 作れる物（道具と服）。置く物は camp.ts */
 export const TOOLS_TO_MAKE: Recipe[] = RECIPES.filter(r => !r.place);
+/** ひもの、ほかの作り方。イラクサは生えない土地が多いので、どこにでもある材料でも作れるようにする（樹皮の内側の繊維や草をよる、昔からある作り方） */
+export const CORD_WAYS: Recipe[] = [RECIPES.find(r => r.id === 'cord')!,
+  { id: 'cord_bark', out: 'cord', n: 1, need: { bark: 1 }, tools: ['flake'], minutes: 12, note: '樹皮の内側の繊維をはがして、よる' },
+  { id: 'cord_grass', out: 'cord', n: 1, need: { dry_grass: 4 }, minutes: 12, note: '枯れ草を束ねて、かたくよる' }];
+TOOLS_TO_MAKE.splice(TOOLS_TO_MAKE.indexOf(CORD_WAYS[0]) + 1, 0, ...CORD_WAYS.slice(1));
+const WAY: Record<string, string> = { cord: '繊維から', cord_bark: '樹皮から', cord_grass: '枯れ草から' };
+/** 作る一覧での名前 */
+export const recipeName = (r: Recipe) => ITEMS[r.out as ItemId].name + (WAY[r.id] ? `（${WAY[r.id]}）` : '');
+const HOW: Record<string, string> = { cord: '繊維・樹皮・枯れ草のどれかで作る', flake: '青い石を、石で割って作る' };
+/** 足りない材料のうち、はじめの1つの手に入れ方。足りていれば空 */
+export function howToGet(items: Record<string, number>, r: Pick<Recipe, 'need' | 'tools'>): string {
+  const i = [...Object.entries(r.need), ...(r.tools ?? []).map(t => [t, 1] as const)].find(([k, n]) => (items[k] ?? 0) < n!)?.[0], s = i && (HOW[i] ?? ITEMS[i].source); return s ? `${ITEMS[i!].name}：${s}` : '';
+}
 /** 身につける所。頭・体・脚・足・左手 */
 export const SLOTS_WORN = ['head', 'body', 'legs', 'feet', 'lhand'] as const;
 export const wearSlot = (id: string) => ITEMS[id]?.wear?.slot as string | undefined;
