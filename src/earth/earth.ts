@@ -1,5 +1,7 @@
 // 「地球」の画面。既存の PlanetView（vendor/earth-terrarium）をそのまま使い、画面の部品だけを新しくする。
 // 地球は計算ずみのデータを表示するだけで、科学計算は動かない
+import { easyLand, terrainOf, terrainSource } from '../terrain/world';
+import { useGlobeTerrain, useGlobeWorkers } from './globe';
 import * as THREE from 'three';
 import { PlanetView } from '@et/render/planet-view';
 import { DEFAULT_DISPLAY } from '@et/render/terrain-sampler';
@@ -76,12 +78,14 @@ export class EarthScreen {
     const view = this.view!, f = e.f, n = e.cells;
     this.earth = e;
     view.sunlight = false; view.showClouds = true;
-    view.setPlanet(e.renderSource(), DEFAULT_DISPLAY, e.head.surfacePressurePa);
-    const zero = new Float32Array(n), g = this.geo;
+    // 地面の形は、歩く地形と同じ関数で作る。地質を読めなかったときだけ、元の形のまま
+    const zero = new Float32Array(n), g = this.geo, same = g && terrainOf(e, g), src = same ? Object.assign(e.renderSource(), { world: terrainSource(e, g) }) : e.renderSource(); if (same) useGlobeWorkers(view);
+    view.setPlanet(src, DEFAULT_DISPLAY, e.head.surfacePressurePa);
     if (g) {
-      view.updateTerrain(e.renderSource(), DEFAULT_DISPLAY, { plate: zero, volcanism: g.f.volcanism, seismicity: g.f.seismicity, age: zero, rock: g.rock }, e.grid.center);
+      view.updateTerrain(src, DEFAULT_DISPLAY, { plate: zero, volcanism: g.f.volcanism, seismicity: g.f.seismicity, age: zero, rock: g.rock }, e.grid.center);
       view.updateResources(g.prospects()); view.updateDeposits(g.list, e.grid.center);
     }
+    if (same) useGlobeTerrain(view, src, DEFAULT_DISPLAY, same.T);
     view.setSimState(f.tempC.map(t => t + 273.15), f.seaIce, zero, { sunDir: [0, 0, 1], moonDir: [0, 0, 1], moonPhase: 0, hasMoon: false });
     view.updateAtmosphere(f.precipMm.map(p => p / 3.15576e7), f.cloud.map(c => Math.max(0, c - 0.45) * 0.55), zero, new Float32Array(n * 3), 0, e.grid.center);
     view.updateWater(f.snow, f.glacier, f.lake, f.discharge, f.soil);
@@ -117,14 +121,16 @@ export class EarthScreen {
   }
   /** 場所のカード：様子を見て、降りる・印をつける */
   card(pos: GeoPos, place: Place | null = null) {
-    const e0 = this.earth!, dir = this.vec(toDir(pos)), c = this.cell(dir), e = e0.env(c), sea = e.depthM > 0, name = this.placeName(c), my = ++this.pickId, store = this.host.store;
+    const e0 = this.earth!, at = toDir(pos), dir = this.vec(at), g = this.geo && terrainOf(e0, this.geo).T.sample(at);
+    // 海か陸か・高さは、降りたときに立つ地形と同じ値にする。気候と生き物は、科学計算のセルの値
+    const c = this.cell(dir), e = e0.env(c), cellSea = e.depthM > 0, sea = g ? g.kind === 'sea' : cellSea, lake = g?.kind === 'lake', high = g ? g.water ?? g.height : e.elevM, name = lake ? '湖' : sea === cellSea ? this.placeName(c) : sea ? '浅い海' : '海岸', my = ++this.pickId, store = this.host.store;
     const fact = (k: string, v: string) => `<div><dt>${k}</dt><dd>${v}</dd></div>`;
     const box = sheet(esc(place?.name ?? name), `
       ${place && whatsAt(store, place.pos).length ? `<p class="lead">${whatsAt(store, place.pos).map(esc).join('・')}</p>` : ''}<p class="lead">${place ? `${name}。` : ''}${comfort(e).text}</p>
-      <dl class="facts">${fact(sea ? '水温' : '気温', `${Math.round(e.tempC)}℃`)}${sea ? fact('深さ', `${Math.round(e.depthM).toLocaleString()} m`) : fact('雨', `${Math.round(e.precipMm ?? 0).toLocaleString()} mm/年`) + fact('高さ', `${Math.round(e.elevM).toLocaleString()} m`)}</dl>
-      ${this.ground(c, sea)}<p class="live" aria-live="polite">会えそうな動物を調べています…</p>
-      <button class="go wide" data-a="land">${sea ? '海に降りて泳ぐ' : 'ここに降りる'}</button>
-      <div class="pair">${place ? (place.kind === 'home' ? '' : '<button data-a="home">帰る場所にする</button>') + '<button data-a="name">名前を変える</button><button data-a="del">印を消す</button>' : `${sea ? '' : `<button data-a="mark">${store.home ? '印をつける' : '帰る場所にする'}</button>`}<button data-a="atlas">合う生き物</button>`}</div>`,
+      <dl class="facts">${fact(sea ? '水温' : '気温', `${Math.round(e.tempC)}℃`)}${sea ? fact('深さ', `${Math.round(g ? -g.height : e.depthM).toLocaleString()} m`) : fact('雨', `${Math.round(e.precipMm ?? 0).toLocaleString()} mm/年`) + fact('高さ', `${Math.round(high).toLocaleString()} m`)}${lake ? fact('湖の深さ', `${Math.max(1, Math.round(g!.water! - g!.height)).toLocaleString()} m`) : ''}</dl>
+      ${this.ground(c, sea || lake || cellSea)}<p class="live" aria-live="polite">会えそうな動物を調べています…</p>
+      <button class="go wide" data-a="land">${sea ? '海に降りて泳ぐ' : lake ? '湖の岸に降りる' : 'ここに降りる'}</button>
+      <div class="pair">${place ? (place.kind === 'home' ? '' : '<button data-a="home">帰る場所にする</button>') + '<button data-a="name">名前を変える</button><button data-a="del">印を消す</button>' : `${sea || lake ? '' : `<button data-a="mark">${store.home ? '印をつける' : '帰る場所にする'}</button>`}<button data-a="atlas">合う生き物</button>`}</div>`,
       () => { if (my === this.pickId) this.view!.showMarker(null); });
     if (place) this.view!.showMarker(null); else this.view!.showMarker(dir);
     const on = (a: string, f: (b: HTMLElement) => void) => { const b = box.querySelector<HTMLElement>(`[data-a="${a}"]`); if (b) b.onclick = () => f(b); };
@@ -164,7 +170,7 @@ export class EarthScreen {
     if (!this.earth || !this.good.length) { toast('地球を読み込んでいます。少し待ってください'); return; }
     let c = this.good[Math.floor(Math.random() * this.good.length)];
     // 気候がよくても、焚き火も置けない急な山は選ばない。地形を読めないときは、そのまま出す
-    try { const { easyLand } = await import('../adventure/walk'); for (let i = 0; this.geo && i < 30 && !easyLand(this.earth, this.geo, this.dirOf(c)); i++) c = this.good[Math.floor(Math.random() * this.good.length)]; } catch (e) { console.warn(e); }
+    try { for (let i = 0; this.geo && i < 30 && !easyLand(this.earth, this.geo, this.dirOf(c)); i++) c = this.good[Math.floor(Math.random() * this.good.length)]; } catch (e) { console.warn(e); }
     if (!this.active) return;
     this.view!.flyToStage(1, this.vec(this.dirOf(c))); this.card(toGeo(this.dirOf(c)));
   }

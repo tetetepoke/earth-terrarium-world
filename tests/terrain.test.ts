@@ -11,6 +11,9 @@ import { toDir } from '../src/world/geo';
 import { goodCells } from '../src/world/places';
 import * as THREE from 'three';
 import { Animals } from '../src/adventure/animals';
+import { DEFAULT_DISPLAY } from '@et/render/terrain-sampler';
+import { FieldTexture, makeSurfaceMaterial } from '@et/render/surface-material';
+import { GlobeSampler, LAKE_TAG, buildGlobeNode, lakeShader } from '../src/earth/globe';
 import SITES from '../data/sites.json';
 const load = (p: string) => { const b = gunzipSync(readFileSync(p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 const e = parseEarth(load('vendor/earth-terrarium/public/earth/earth-data.bin')), g = parseGeo(load('data/earth/earth-geo.bin'), e);
@@ -55,6 +58,12 @@ describe('湖', () => {
   it('湖から遠い所の高さは、版1と同じ。川の位置も同じ', () => { let same = 0, n = 0; for (let c = 0; c < G.cellCount; c += 5) { if (e.f.height[c] < e.head.seaLevel || Number.isFinite(T.river[c]) || T.lakeOf[c] >= 0) continue; const d = ctr(c), f = [0, 1, 2, 3].map(q => G.neighbors[c * 4 + q]); if (f.some(o => T.lakeOf[o] >= 0 || Number.isFinite(T.river[o]))) continue; n++; if (T.sample(d).height === T1.sample(d).height) same++; } expect(n).toBeGreaterThan(200); expect(same).toBe(n); });
   it('湖の中に降りるときは、岸に立つ', () => { for (const c of lakeCells.filter((_, i) => i % 12 === 0)) { const q = ashore(T, ctr(c)), s = T.sample(q); expect(s.kind).toBe('land'); expect(groundRadius(T, q).water).toBeNull(); } }, 60000);
   it('湖の中になる家は、島として残る。まわりの湖は変わらない', () => { const home = ctr(lakeCells[40]), K = new WorldTerrain({ ...T.src, keep: [home] }), g0 = groundRadius(K, home); expect(g0.water).toBeNull(); expect(g0.slope).toBeLessThan(0.01); const u = flat([0.1, 0.9, 0.2], home), at = (m: number) => unit(comb([home, 1], [u, m / T.R])); expect(K.sample(at(70)).height).toBeCloseTo(K.sample(home).height, 6); expect(K.sample(at(400)).kind).toBe('lake'); expect(K.sample(at(2000))).toEqual(T.sample(at(2000))); });
+});
+describe('地球の画面', () => {
+  const src = e.renderSource(), S = new GlobeSampler(src, DEFAULT_DISPLAY, T);
+  it('地面の高さは、歩く地形と同じ', () => { for (let c = 0; c < G.cellCount; c += 211) { const d = ctr(c), s = T.sample(d, Math.PI * T.R / 2 / 2 ** 14 / 16); expect(S.displayHeight(0, 0, 0, d, 14) - e.head.seaLevel).toBeCloseTo(s.kind === 'lake' ? s.water! : s.height, 6); } });
+  it('湖は、湖の形の三角形だけに印がつく。印をのぞけば、セルの番号のまま', () => { const c = lakeCells[40], f = G.faceOf(c), { i, j } = G.ijOf(c), m = buildGlobeNode(S, { f, level: 5, x: i >> 1, y: j >> 1 }, 'normal'), l = [...m.terrain.cells], tag = l.filter(x => x % 1 > 0); expect(tag.length).toBeGreaterThan(30); expect(tag.length).toBeLessThan(l.length); for (const x of tag) expect(x % 1).toBeCloseTo(LAKE_TAG, 3); for (const x of l) expect(Math.floor(x + 0.5)).toBe(Math.floor(x)); });
+  it('色の部品は、湖の印を読むように差し替わる。元が変わったら気づける', () => { const s = makeSurfaceMaterial(new FieldTexture(8), false).fragmentShader; expect(lakeShader(s)).toContain('isLake'); expect(() => lakeShader('')).toThrow(); });
 });
 describe('地面の1枚', () => {
   const at = (f: number, l: number, x: number, y: number) => buildNode(T, cl, f, l, x, y), P = (n: ReturnType<typeof at>, k: number) => [0, 1, 2].map(i => n.center[i] + n.pos[k * 3 + i]) as Vec3;
