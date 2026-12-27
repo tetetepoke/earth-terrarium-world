@@ -192,6 +192,18 @@ with sync_playwright() as p:
         ok(f'{name} 今までの冒険のセーブが同じ', pg.evaluate("localStorage.getItem('earthTerrarium.g1.play.v1')") == SAVE)
         pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); ok(f'{name} 開き直しても印・持ち物・仲間が残る', pg.evaluate("__world.store.places.length===4&&__world.store.home!==null&&Object.keys(__world.store.bag).length>0&&__world.store.folk.some(f=>f.p.role==='resident')&&__world.store.camp.village!==null"))
         ok(f'{name} エラーなし', not errs, errs[:3]); c.close()
+    # 湖：ほとりに降りる、水を飲む、泳ぐ。湖を入れる前に建てた家は、島として残る
+    c = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); pg = c.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
+    pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); pg.click('nav [data-t=adventure]'); pg.click('[data-w=lake]'); pg.wait_for_function("__world.walk()?.stats.started", timeout=60000); pg.wait_for_timeout(6000); pg.screenshot(path=f'{out}/lake-1.png'); ok('湖のほとりに降りる', '湖のほとり' in pg.inner_text('.where'))
+    TO = "(m)=>{const w=__world.walk(),R=w.T.R,d=w.dir,f=w.look,p=[0,1,2].map(i=>d[i]+f[i]*m/R),n=Math.hypot(...p);w.wokeAt=1e9;w.dir=p.map(v=>v/n)}"
+    for _ in range(40):
+        if pg.evaluate("__world.walk().T.sample(__world.walk().dir).kind") == 'lake': break
+        pg.evaluate(TO, 2)
+    pg.evaluate("__world.walk().camp.body.water=1"); pg.wait_for_timeout(1500); pg.click('[data-a=drink]'); pg.wait_for_timeout(4000); ok('湖の水を飲む', pg.evaluate("__world.walk().camp.body.water>1.05"), pg.evaluate("__world.walk().camp.body.water"))
+    pg.evaluate(TO, 80); pg.wait_for_timeout(2500); ok('湖で泳ぐ', pg.evaluate("__world.walk().stats.swim") and '湖' in pg.inner_text('.where')); pg.screenshot(path=f'{out}/lake-2.png')
+    pg.evaluate("(()=>{const w=__world.walk();window.at=w.dir;const d=w.dir,q=180/Math.PI,p={lat:Math.asin(d[1])*q,lon:Math.atan2(d[0],d[2])*q};return w.camp.op(()=>true,(b,f,l)=>{l.push({id:1,kind:'shelter',lat:p.lat,lon:p.lon,rot:0})})})()"); pg.wait_for_timeout(500)
+    pg.go_back(); pg.wait_for_timeout(500); pg.goto(URL + '#walk-lake'); pg.reload(); pg.wait_for_function("__world.walk()?.stats.started", timeout=90000); pg.evaluate("(()=>{const w=__world.walk(),p=w.camp.houses[0],q=Math.PI/180;w.wokeAt=1e9;w.dir=[Math.sin(p.lon*q)*Math.cos(p.lat*q),Math.sin(p.lat*q),Math.cos(p.lon*q)*Math.cos(p.lat*q)];const R=w.T.R,m=[0,1,2].map(i=>w.dir[i]-w.look[i]*7/R),n=Math.hypot(...m);w.dir=m.map(v=>v/n)})()"); pg.wait_for_timeout(9000); pg.screenshot(path=f'{out}/lake-3.png')
+    ok('湖の中になる家は、島として残る', pg.evaluate("(()=>{const w=__world.walk(),s=w.T.sample(w.dir);return w.T.keep.length===1&&s.kind==='land'&&!w.stats.swim})()")); ok('湖 エラーなし', not errs, errs[:3]); c.close()
     c = b.new_context(viewport={'width': 390, 'height': 844}); pg = c.new_page(); pg.route('**/earth-data.bin', lambda r: r.abort()); pg.goto(URL); pg.wait_for_selector('#load button'); ok('通信できないときの案内', True); pg.unroute('**/earth-data.bin'); pg.click('#load button'); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); ok('もう一度で表示', True); c.close()
     b.close()
 print('NG:', bad) if bad else print('すべて OK'); sys.exit(bool(bad))

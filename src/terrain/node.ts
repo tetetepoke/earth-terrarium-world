@@ -33,7 +33,7 @@ export function buildNode(T: WorldTerrain, cl: Climate, f: number, level: number
   for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
     const k = j * V + i, d = faceToDir(f, s0 + size * i / SEG, t0 + size * j / SEG), s = T.sample(d, step), h = level < FLAT && s.water !== null ? s.water : s.height, r = R + h;
     H[k] = h; dirs.push([d[0], d[1], d[2]]); pos[k * 3] = d[0] * r - C[0]; pos[k * 3 + 1] = d[1] * r - C[1]; pos[k * 3 + 2] = d[2] * r - C[2];
-    kind[k] = s.kind === 'land' ? 0 : s.kind === 'sea' ? 1 : 2; if (s.water !== null) { W[k] = s.water; wet = true; }
+    kind[k] = s.kind === 'land' ? 0 : s.kind === 'sea' ? 1 : s.kind === 'river' ? 2 : 3; if (s.water !== null) { W[k] = s.water; wet = true; }
     // 気候は、大きな境目をなめらかにするため、少しずらした所のセルを使う
     const w = T.riverDir(d), c = T.grid.cellAt(w[0], w[1], w[2]); env.push({ tempC: cl.tempC[c] - LAPSE * Math.max(0, s.height), precipMm: cl.precipMm[c], elevM: Math.max(0, s.height), depthM: 0, fresh: false, coast: false, ice: false, rock: T.src.rock[c] });
   }
@@ -45,7 +45,7 @@ export function buildNode(T: WorldTerrain, cl: Climate, f: number, level: number
     mix([[118, 118, 128], [186, 152, 122], [158, 112, 100], [150, 128, 150], [188, 170, 124]][e.rock], sm((g - 0.5) / 0.35)); // 急な所は岩
     if (e.tempC < -4) mix([240, 246, 255], sm((-4 - e.tempC) / 3) * (1 - 0.6 * sm((g - 0.7) / 0.4)));
     if (kind[k] === 0 && H[k] < 4 && level > 11) mix([236, 214, 160], sm((4 - H[k]) / 2.5)); // 浜
-    if (kind[k]) { if (level < FLAT) c = kind[k] === 2 ? [70, 150, 214] : [48, 122, 196]; else mix(H[k] < -30 ? [60, 110, 140] : [196, 184, 136], 0.85); }
+    if (kind[k]) { if (level < FLAT) c = kind[k] === 1 ? [48, 122, 196] : kind[k] === 2 ? [70, 150, 214] : [74, 146, 200]; else mix(W[k] - H[k] > 30 ? [60, 110, 140] : [196, 184, 136], 0.85); }
     const q = 0.93 + 0.14 * v; for (let o = 0; o < 3; o++) col[k * 3 + o] = Math.max(0, Math.min(255, c[o] * q));
   }
   const drop = step * 1.2 + 2; RING.forEach((k, i) => { const o = (n + i) * 3; for (let q = 0; q < 3; q++) { pos[o + q] = pos[k * 3 + q] - dirs[k][q] * drop; col[o + q] = col[k * 3 + q]; } });
@@ -80,11 +80,11 @@ export function buildGrove(T: WorldTerrain, cl: Climate, f: number, level: numbe
   }
   return { center: C, list: Float32Array.from(l) };
 }
-/** 川の中なら、いちばん近い岸（水ぎわから少し離れた、ゆるやかな所）。陸や海なら、そのまま */
+/** 川や湖の中なら、いちばん近い岸（水ぎわから少し離れた、ゆるやかな所）。陸や海なら、そのまま */
 export function ashore(T: WorldTerrain, d: Vec3): Vec3 {
-  if (T.sample(d).kind !== 'river') return d;
+  const kind = T.sample(d).kind; if (kind !== 'river' && kind !== 'lake') return d;
   const l = Math.hypot(d[0], d[2]) || 1, E: Vec3 = [d[2] / l, 0, -d[0] / l], N: Vec3 = [-d[1] * d[0] / l, l, -d[1] * d[2] / l];
-  for (let r = 10; r < 5000; r *= 1.12) for (let a = 0; a < 16; a++) { const x = Math.cos(a * Math.PI / 8) * r / T.R, y = Math.sin(a * Math.PI / 8) * r / T.R, p = [0, 1, 2].map(i => d[i] + E[i] * x + N[i] * y), m = Math.hypot(...p), q = p.map(v => v / m) as Vec3, s = T.sample(q); if (s.kind === 'land' && s.bank > 8 && groundRadius(T, q).slope < 0.5) return q; }
+  for (let r = 10; r < (kind === 'lake' ? 1e6 : 5000); r *= 1.12) for (let a = 0; a < 16; a++) { const x = Math.cos(a * Math.PI / 8) * r / T.R, y = Math.sin(a * Math.PI / 8) * r / T.R, p = [0, 1, 2].map(i => d[i] + E[i] * x + N[i] * y), m = Math.hypot(...p), q = p.map(v => v / m) as Vec3, s = T.sample(q); if (s.kind === 'land' && s.bank > 8 && groundRadius(T, q).slope < 0.5) return q; }
   return d;
 }
 /** まわり100 m に、家や焚き火を作れる平らな地面がどのくらいあるか 0〜1 */
