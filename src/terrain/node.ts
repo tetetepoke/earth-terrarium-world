@@ -66,9 +66,11 @@ export function buildGrove(T: WorldTerrain, cl: Climate, f: number, level: numbe
   for (let q = 0; q < (grass ? 150 : 74); q++) {
     const d = faceToDir(f, s0 + size * hash(nx, ny, q + f * 97), t0 + size * hash(ny, nx + 7919, q + f * 31)), g = groundRadius(T, d), h = g.r - T.R, put = (size: number, kind: number, color: number, id = -1) => l.push(d[0] * g.r - C[0], d[1] * g.r - C[1], d[2] * g.r - C[2], size, kind, color, id, hash(q + 500, nx + f, ny)); if (g.water !== null) continue;
     if (level === SMALL_LEVEL) { // 採集できる小さな物。量は今までの冒険と同じくらい
-      if (q > 30) break; const v = hash(q + 300, nx, ny), size = 0.8 + 0.5 * hash(q, ny, nx);
+      // 31〜34：足したチャート。前からある物の番号は変えない
+      if (q > 34) break; const v = hash(q + 300, nx, ny), size = 0.8 + 0.5 * hash(q, ny, nx);
       if (q < 5) { put(0.17 * size, STONE, 0xa4a4ac, q); continue; }
       if (q === 5) { if (v < (T.src.rock[c] === 4 || T.sample(d).bank < 40 ? 0.9 : 0.22)) put(0.17 * size, FLINT, 0x5b8fd6, q); continue; }
+      if (q > 30) { if (v < (T.src.rock[c] === 4 || T.sample(d).bank < 40 ? 0.9 : 0.5)) put(0.24 * size, FLINT, 0x5b8fd6, q); continue; }
       const fl = floraAt({ ...e0, tempC: cl.tempC[c] - LAPSE * h, elevM: h } as CellEnv); if (!fl || h < 3 || g.slope > 0.7) continue; const forest = Math.min(1, fl.trees * 1.3);
       if (q < 22 ? v < (0.4 + forest) / 1.4 : v < 1 - 0.55 * forest) put(q < 13 ? size : q < 22 ? 0.6 * size : 0.75 * size, q < 13 ? BUSH : q < 22 ? HERB : DRY, 0xffffff, q);
       continue;
