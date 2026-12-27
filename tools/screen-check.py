@@ -138,6 +138,14 @@ with sync_playwright() as p:
         try: pg.wait_for_function(f"{beds}>{n0}", timeout=120000); done = True
         except Exception: done = False
         pg.wait_for_timeout(800); shot('4built'); ok(f'{name} 住民が寝床を建てる', done, pg.evaluate("(()=>{const w=__world.walk(),f=w.people.residents[0];return [f.p.doing,!!f.task,JSON.stringify(w.hamlet.buildJob(1)),w.hamlet.stock().branch]})()")); pg.evaluate("(()=>{const w=__world.walk();delete w.hamlet.beds;w.people.residents[0].p.job='gather'})()"); pg.evaluate(AT, ['storage', 0, 4.5]); pg.wait_for_timeout(1000)
+        # 家の中にいる住民が、戸口を通って、家の裏の用事へ行ける
+        walkout = "(()=>{const w=__world.walk(),h=w.camp.houses.find(h=>h.kind==='cabin'&&h.stage===25);if(!h)return null;const f=w.people.residents[0],y=w.yard.frame(h),R=w.T.R,at=(x,z)=>{const m=[0,1,2].map(i=>y.d[i]+y.x[i]*x/R+y.z[i]*z/R),n=Math.hypot(...m);return m.map(v=>v/n)};f.d=at(0,-0.8);f.p.doing='idle';f.p.job=null;window.OUT=false;const to=at(0,-6);f.task={at:()=>to,stop:1.2,speed:1.9,until:w.clock+300,reach:()=>{window.OUT=true;f.task=null}};w.dir=at(5,4);w.look=[0,1,2].map(i=>y.d[i]*0-y.x[i]*.8-y.z[i]*.6);w.face=w.look;return true})()"
+        ok(f'{name} 丸太の家がある', pg.evaluate(walkout) is True)
+        if True:
+            pg.wait_for_timeout(1500); shot('4out')
+            try: pg.wait_for_function("window.OUT", timeout=90000); out_ok = True
+            except Exception: out_ok = False
+            ok(f'{name} 住民が家から出て、裏の用事へ行く', out_ok); pg.evaluate("__world.walk().people.residents[0].p.job='gather'"); pg.evaluate(AT, ['storage', 0, 4.5]); pg.wait_for_timeout(1000)
         # 雨と雪：空が暗くなり、降って、体がぬれる。家の中ではぬれない
         pg.evaluate("(()=>{const w=__world.walk();for(let i=0;i<12&&w.indoors();i++){const m=[0,1,2].map(k=>w.dir[k]-w.look[k]*2/w.T.R),n=Math.hypot(...m);w.dir=m.map(x=>x/n)}})()"); pg.wait_for_timeout(300)
         t0 = pg.evaluate("__world.walk().env().tempC"); pg.evaluate("SKY='rain'"); pg.wait_for_function("__world.walk().stats.sky==='rain'", timeout=20000); pg.wait_for_timeout(1200); shot('0drops'); pg.wait_for_timeout(5000); shot('0rain'); fit('雨'); r = pg.evaluate("(()=>{const w=__world.walk();return [w.around().wet,w.env().tempC,document.querySelector('.where').textContent]})()"); ok(f'{name} 雨でぬれて、気温が下がる', r[0] and r[1] < t0 - 1 and '🌧' in r[2], [t0, r])

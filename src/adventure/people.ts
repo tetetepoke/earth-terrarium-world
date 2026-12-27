@@ -60,13 +60,23 @@ export class People {
   /** 降りた・目を覚ましたとき：仲間をそばに連れてくる */
   gather(me: Vec3, look: Vec3) { const side = cross(look, me); this.mates.forEach((f, i) => { f.d = this.dry(unit(comb([me, 1], [side, (i % 2 ? 1 : -1) * (1.6 + i * 0.5) / this.T.R], [look, -1.2 / this.T.R])), me); f.goal = null; f.arrive = null; }); }
   private dry(d: Vec3, back: Vec3) { return groundRadius(this.T, d).water === null ? d : back; }
-  private walk(f: Folk, to: Vec3, stop: number, speed: number, dt: number, push: (p: Vec3) => Vec3): boolean {
-    const g = this.gap(f.d, to); if (g <= stop) { f.speed = 0; return true; } f.h = flat(comb([f.h, 1], [flat(comb([to, 1], [f.d, -1], [f.h, 1e-12]), f.d), Math.min(3, dt * 10)]), f.d); f.speed += (speed - f.speed) * Math.min(1, dt * 5);
+  /** 建物をよける道（walk.ts が入れる） */
+  route: ((from: Vec3, to: Vec3, stop: number) => Vec3[]) | null = null; private now = 0;
+  private trips = new WeakMap<Folk, { to: Vec3; way: Vec3[]; again: number; /** 進めているかを見る */ from: Vec3; check: number; stuck: number; side: number; until: number }>();
+  private walk(f: Folk, end: Vec3, halt: number, speed: number, dt: number, push: (p: Vec3) => Vec3): boolean {
+    if (this.gap(f.d, end) <= halt) { f.speed = 0; this.trips.delete(f); return true; }
+    let t = this.trips.get(f), to = end, stop = halt; if (!t || this.gap(t.to, end) > 3) this.trips.set(f, t = { to: end, way: [], again: 0, from: f.d, check: this.now + 1, stuck: 0, side: 1, until: 0 });
+    if (this.now >= t.again || this.gap(t.to, end) > 0.6) { t.way = this.route?.(f.d, end, halt) ?? []; t.to = end; t.again = this.now + 0.7; }
+    // 1秒歩いても進んでいなければ（木や岩）、少し横へよける。何度やってもだめなら、あきらめて次の用事にする
+    if (this.now >= t.check) { if (this.gap(f.d, t.from) < 0.2) { if (++t.stuck > 8) { this.trips.delete(f); f.task = null; f.goal = null; f.arrive = null; f.speed = 0; return false; } t.side = t.stuck % 4 < 2 ? 1 : -1; t.until = this.now + 0.5 + t.stuck * 0.15; } else if (this.now > t.until) t.stuck = 0; t.from = f.d; t.check = this.now + 1; }
+    while (t.way.length && this.gap(f.d, t.way[0]) < 0.12) t.way.shift(); if (t.way.length) { to = t.way[0]; stop = 0; }
+    if (this.now < t.until) { const a = flat(comb([to, 1], [f.d, -1], [f.h, 1e-12]), f.d); to = unit(comb([f.d, 1], [cross(a, f.d), t.side * 2 / this.T.R], [a, 0.5 / this.T.R])); stop = 0; }
+    const g = this.gap(f.d, to); f.h = flat(comb([f.h, 1], [flat(comb([to, 1], [f.d, -1], [f.h, 1e-12]), f.d), Math.min(3, dt * 10)]), f.d); f.speed += (speed - f.speed) * Math.min(1, dt * 5);
     const n = unit(comb([f.d, 1], [flat(comb([to, 1], [f.d, -1]), f.d), Math.min(g - stop * 0.8, f.speed * dt) / this.T.R])), r = groundRadius(this.T, n); f.d = unit(push(comb([n, r.r]))); f.h = flat(f.h, f.d); return false;
   }
   /** dt 秒（遊びの min 分）進める */
   step(dt: number, min: number, now: number, s: Scene, help: Help, push: (p: Vec3) => Vec3) {
-    this.since += dt; let i = 0;
+    this.since += dt; this.now = now; let i = 0;
     for (const f of this.all) {
       const p = f.p, far = this.gap(f.d, s.me), mate = p.role === 'follow'; stepNeeds(p, min, s.hour);
       if (p.kcal < 900 && eatFromBag(p)) { f.anim = 'Eat'; f.animUntil = now + 2; }
