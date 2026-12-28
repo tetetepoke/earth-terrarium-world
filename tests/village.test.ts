@@ -5,8 +5,8 @@ import type { Vec3 } from '@et/sim/cubesphere';
 import { CROPS } from '@et/game/village';
 import { peopleForCell, type Person } from '@et/game/people';
 import { Camp, type House } from '../src/adventure/camp';
-import { DAY_MS, type Kind } from '../src/adventure/nature';
-import { MAX_TRIPS, VillageWork, type Spring } from '../src/adventure/village';
+import { type Kind } from '../src/adventure/nature';
+import { VillageWork, type Spring } from '../src/adventure/village';
 import { validFolk } from '../src/adventure/folk-save';
 import { whatsAt } from '../src/world/trail';
 import { makeBackup, parseBackup } from '../src/world/backup';
@@ -38,10 +38,6 @@ describe('村の仕事', () => {
     const { c, v, items } = await town({ raw_meat: 2 }), p = someone('cook'); expect(v.dish()).toBeNull(); expect(await v.cook(p, 1)).toBeNull(); await v.bring([['dry_grass', 1], ['dry_branch', 3]], 1); const d = v.dish()!; expect(d).toBeTruthy(); const got = await v.cook(p, 1); expect(got).toEqual([[d.id, 1]]); expect(items().raw_meat ?? 0).toBeLessThan(2); expect(items().dry_grass).toBeUndefined(); expect(c.fires[0].lit).toBe(true); expect(c.fires[0].fuel).toBeGreaterThan(30);
   });
   it('おなかがすくと物置から食べる。生肉は食べない', async () => { const { v, items } = await town({ raw_meat: 1, cooked_meat: 1 }), p = someone('gather'); p.bag = []; p.kcal = 300; expect(await v.eat(p)).toBe('cooked_meat'); expect(p.kcal).toBeGreaterThan(300); expect(await v.eat(p)).toBeNull(); expect(items()).toEqual({ raw_meat: 1 }); });
-  it('留守の間：時間に合わせて進み、上限がある。物は草木の残りより増えない。続けて呼んでも増えない', async () => {
-    const { c, v, items } = await town(), l = Array.from({ length: 40 }, (_, i) => spring(i)), p = someone('gather'); expect(await v.catchUp([p], () => l, good, false)).toEqual({}); c.clock.skew += 5 * 60000; const a = await v.catchUp([p], () => l, good, false); expect(a.dry_branch).toBe(3); c.clock.skew += 9 * DAY_MS; const b = await v.catchUp([p], () => l, good, false); expect(b.dry_branch).toBe(MAX_TRIPS); expect(items().dry_branch).toBe(3 + MAX_TRIPS); expect(await v.catchUp([p], () => l, good, false)).toEqual({});
-    c.clock.skew += 9 * DAY_MS; const one = [spring(99)], d = await v.catchUp([p, someone('hunt')], () => one, good, false); expect(d).toEqual({ dry_branch: 3, berries: 4 }); await c.tearDown(1); c.clock.skew += DAY_MS; expect(await v.catchUp([p], () => l, good, false)).toEqual({});
-  });
   it('寝る所と、村の段階。遠くの建物は数えない', async () => { const { v } = await town({ cooked_meat: 10 }, [{ kind: 'bed' }, { kind: 'shelter' }, { kind: 'cabin', stage: 10 }, { kind: 'cabin', stage: 25 }, { kind: 'shelter', lat: 12.1 }, { kind: 'fence' }]); expect(v.beds().map(b => b.id)).toEqual([2, 3, 3, 5, 5]); expect(v.stage(0).name).toBe('小さな集落'); expect(v.stage(2).name).toBe('小さな集落'); expect(v.days(0)).toBeGreaterThan(v.days(3)); });
 });
 describe('村の記録', () => {

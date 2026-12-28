@@ -59,6 +59,7 @@ export class Earthworks {
     const n = this.h.ground.standing(p => { const d = unit(p); return far(d) < 40 && moves.some(m => Math.hypot(...comb([m.v.d, 1], [d, -1])) * R < 0.9); }); return n ? `木が${n}本 立っています。先に、石斧で切り倒してください` : null;
   }
   private line: Promise<unknown> = Promise.resolve();
+  /** 並んでいる保存が、全部終わるまで待つ */ async settled() { for (let l; l !== this.line;) { l = this.line; await l; } }
   /** 地面・持ち物・仲間の荷物を、いっしょに保存する。書けたときだけ、地面を描き直す。1つずつ順に行うので、何人で掘っても、同じ土を2回取ることはない */
   commit(moves: () => Move[], work: (h: Hands) => boolean | Taken[], live: Parameters<Camp['op']>[1] = () => {}): Promise<boolean> {
     const run = async () => {

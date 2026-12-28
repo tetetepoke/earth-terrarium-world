@@ -12,12 +12,12 @@ import { comb, cross, dot, flat, unit } from '../terrain/vec';
 import { toDir, toGeo } from '../world/geo';
 import type { WorldStore } from '../world/store';
 
-export interface Folk { key: string; p: Fellow; d: Vec3; h: Vec3; home: Vec3; goal: Vec3 | null; /** 着いたらすること */ arrive: (() => void) | null; speed: number; anim: string; animUntil: number; throwAt: number; helpAt: number; /** 村や指示での今の仕事 */ task: Task | null; /** 今、手に持っている道具 */ tool?: string; /** 向く先 */ face?: Vec3 }
+export interface Folk { key: string; p: Fellow; d: Vec3; h: Vec3; home: Vec3; goal: Vec3 | null; /** 着いたらすること */ arrive: (() => void) | null; speed: number; anim: string; animUntil: number; throwAt: number; helpAt: number; /** 村や指示での今の仕事 */ task: Task | null; /** 今、手に持っている道具 */ tool?: string; /** 向く先 */ face?: Vec3; /** 遠くにいて、away.ts が進めている */ away?: boolean }
 /** 行って、着いたら reach。at が null になったらやめる */
-export interface Task { at: () => Vec3 | null; stop: number; speed: number; until: number; reach: () => void }
+export interface Task { at: () => Vec3 | null; stop: number; speed: number; until: number; reach: () => void; /** 遠くの人のための近道：どこで、何秒かけて、何をするか */ quick?: { sec: number; end: () => Promise<unknown>; text: string; eat?: boolean } }
 /** 人が暮らす区画の細かさ（約1.2 km 四方）と、動かす距離、いっしょに来られる人数 */
 export const CELL_LEVEL = 13, ACTIVE = 500, MAX_FOLLOW = 4, TALK_NEAR = 3.2;
-const FIELDS: (keyof Fellow)[] = ['id', 'name', 'sex', 'age', 'look', 'traits', 'mood', 'kcal', 'energy', 'social', 'bag', 'trust', 'met', 'memories', 'role', 'job', 'skill', 'lastTalkDay', 'giftsDay', 'giftsToday', 'alive', 'arm', 'armWear', 'water', 'hp', 'loose', 'wear', 'back'];
+const FIELDS: (keyof Fellow)[] = ['id', 'name', 'sex', 'age', 'look', 'traits', 'mood', 'kcal', 'energy', 'social', 'bag', 'trust', 'met', 'memories', 'role', 'job', 'skill', 'lastTalkDay', 'giftsDay', 'giftsToday', 'alive', 'arm', 'armWear', 'water', 'hp', 'loose', 'wear', 'back', 'seen'];
 const pick = (p: Fellow) => Object.fromEntries(FIELDS.filter(k => p[k] !== undefined).map(k => [k, p[k]])) as unknown as Fellow;
 /** 話したときの、ためになるひとこと */
 const TIPS = ['青い石は、川のそばでよく見つかるよ', 'シカには、しゃがんで後ろから近づくといい', '火のそばにいれば、けものは寄ってこない', '肉は焼いて食べないと、おなかをこわすよ', 'クマが立ち止まってこっちを見たら、ゆっくり離れるんだ', 'かみつかれる前に、一瞬だけ動きが止まる。そこで跳ぶといい', '毛皮の上着があると、夜がずっと楽になる', '枯れ枝は多めに持っておくと、火が長くもつ', '木の実は、しばらくするとまた実るよ', '山の上は寒い。服を用意してから登るといい', '投げた槍は、拾えばまた使える', '石斧があれば、木を倒して丸太が取れる'];
@@ -27,7 +27,7 @@ type Hour = number;
 export interface Scene { me: Vec3; day: number; hour: Hour; asleep: boolean; /** 戦っている相手。傷ついたか怒っているときだけ */ foe: { d: Vec3; hit: (damage: number) => boolean; name: string } | null }
 export interface Help { /** 近くで採れる物を1つ選ぶ */ find: (from: Vec3) => { at: Vec3; take: () => Promise<string | null> } | null; /** 村に住む人の、次の仕事 */ work?: (f: Folk) => Task | null; /** おなかがすいた住民が、物置から食べる */ eat?: (f: Folk) => void; /** 作業の指示を受けているか */ duty?: (f: Folk) => boolean; /** 水・食べ物・休みが要るとき。あれば eat の代わりに使い、歩いて行く */ needs?: (f: Folk) => Task | null }
 /** のどの渇きと体力。食べ物も水も無いと弱るが、倒れはしない */
-function body(p: Fellow, min: number, work: boolean) { p.water = Math.max(0, (p.water ?? 3) - min * (work ? 2.6 : 1.8) / 1440); const bad = p.water <= 0 || p.kcal <= 0; p.hp = Math.max(bad ? 20 : 0, Math.min(100, (p.hp ?? 100) + min * (bad ? -100 / 2880 : p.doing === 'sleep' ? 100 / 480 : 100 / 1440))); }
+export function body(p: Fellow, min: number, work: boolean) { p.water = Math.max(0, (p.water ?? 3) - min * (work ? 2.6 : 1.8) / 1440); const bad = p.water <= 0 || p.kcal <= 0; p.hp = Math.max(bad ? 20 : 0, Math.min(100, (p.hp ?? 100) + min * (bad ? -100 / 2880 : p.doing === 'sleep' ? 100 / 480 : 100 / 1440))); }
 export class People {
   all: Folk[] = []; events: string[] = []; /** 仲間が飛ばした物。画面に出したら空にする */ shots: { item: string; from: Vec3; to: Vec3; speed: number; hit: boolean }[] = []; private cells = new Set<string>(); private since = 0;
   constructor(private T: WorldTerrain, private store: Pick<WorldStore, 'change' | 'folk'>, private rnd: () => number = Math.random, private tempAt: (d: Vec3) => number = () => 15) {
@@ -83,7 +83,7 @@ export class People {
   step(dt: number, min: number, now: number, s: Scene, help: Help, push: (p: Vec3) => Vec3) {
     this.since += dt; this.now = now; let i = 0;
     for (const f of this.all) {
-      const p = f.p, far = this.gap(f.d, s.me), mate = p.role === 'follow', duty = !!help.duty?.(f), live = duty || p.role === 'resident'; stepNeeds(p, min, s.hour);
+      if (f.away) continue; const p = f.p, far = this.gap(f.d, s.me), mate = p.role === 'follow', duty = !!help.duty?.(f), live = duty || p.role === 'resident'; stepNeeds(p, min, s.hour);
       if (live && help.needs && far <= ACTIVE) body(p, min, !!f.task);
       if (p.kcal < 900 && !(live && help.needs) && eatFromBag(p)) { f.anim = 'Eat'; f.animUntil = now + 2; }
       // 仲間以外は、自分で食べ物を見つけて暮らしている（細かい動きは省く）
