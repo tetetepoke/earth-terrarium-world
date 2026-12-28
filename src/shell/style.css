@@ -66,7 +66,7 @@ html, body, button, a, summary, #sheet, #toast { touch-action: manipulation; }
 .padFocus { outline: 4px solid var(--yellow) !important; outline-offset: 3px; }
 .pad .padAct { outline: 4px solid var(--yellow); outline-offset: 2px; }
 .pad [data-key]::after, .pad .padAct::after { content: attr(data-key); display: inline-grid; place-content: center; min-width: 24px; height: 24px; margin-left: 8px; padding: 0 6px; border-radius: 12px; background: #fff; color: #1b2440; border: 2px solid #1b2440; font-size: 13px; line-height: 1; font-weight: 700; } .pad .padAct::after { content: 'A'; }
-.pad.padMany .padAct::after { content: 'A ↕'; }
+.pad .padNext:not(.padAct)::after { content: 'Rで選ぶ'; display: inline-grid; place-content: center; height: 24px; margin-left: 8px; padding: 0 8px; border-radius: 12px; background: #1b2440; color: #fff; font-size: 12px; line-height: 1; font-weight: 700; }
 .pad #walk .jump, .pad #walk .sneak { display: grid; place-content: center; justify-items: center; } .pad #walk .jump::after, .pad #walk .sneak::after { margin: 3px 0 0; } .pad #walk [hidden] { display: none !important; }
 .pad #walk .tip { visibility: hidden; }
 .padmenu { display: grid; gap: 12px; padding: 6px; } .padmenu button { min-height: 56px; }

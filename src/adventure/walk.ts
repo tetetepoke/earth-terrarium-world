@@ -590,8 +590,8 @@ export class Walk {
   zoomBy(k: number) { this.near = clamp(this.near * k, 3, 14); }
   /** 向いている先の、いちばん近い動物を調べる */
   peek() { const id = this.high ? null : this.animals?.ahead(this.dir, this.look) ?? null; if (id) this.host.met(id); else toast('目の前に動物はいません'); }
-  /** Aですることの順番。眠る・木を切り倒すなどは、間違えないよう、十字キーで選んだときだけ */
-  first(): string[] { return ['lasso', 'trap', 'cut', 'pick', ...(this.target?.pick ? [] : ['chat']), 'farm', 'store', 'stack', 'act', 'chat', this.hearth?.lit ? 'cook' : 'fire', 'pen', 'bench', 'fill', 'drink']; }
+  /** Aですることの順番。眠る・木を切り倒すは、ほかにすることが無いときだけ、はじめから選ばれる */
+  first(): string[] { return ['lasso', 'trap', 'cut', 'pick', ...(this.target?.pick ? [] : ['chat']), 'farm', 'store', 'stack', 'act', 'chat', this.hearth?.lit ? 'cook' : 'fire', 'pen', 'bench', 'fill', 'drink', 'sleep', 'fell']; }
   jump() { if (this.down || this.asleep) return; if (this.crouch) this.sneak(false); if (this.busy <= 0 && this.started && !this.air && !this.swim && !this.high && !this.jumping) { this.rise = JUMP; this.jumping = true; } }
   setHigh(h: boolean) { this.high = h; this.pitch = h ? 0.95 : PITCH; $('[data-a=high]', this.root).textContent = h ? '地面に戻る' : '上から見る'; this.root.classList.toggle('high', h); $('[data-a=jump]', this.root).hidden = h; $('[data-a=bag]', this.root).hidden = h; $('[data-a=sneak]', this.root).hidden = h; }
   turn(yaw: number, pitch: number) { const r = cross(this.look, this.dir); this.look = unit(comb([this.look, Math.cos(yaw)], [r, Math.sin(yaw)])); this.pitch = clamp(this.pitch + pitch, this.high ? 0.3 : -0.1, 1.2); }
