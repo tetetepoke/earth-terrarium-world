@@ -44,7 +44,7 @@ export const WEAPON_RECIPES = ([
 /** 持ちかえる順番：素手、持っている武器 */
 export const ORDER = ['stone_axe', 'spear', 'club', 'hammer', 'bone_dagger', 'throw_stick', 'sling', 'bow', 'atlatl'];
 /** 武器のあとに持ちかえられる、地面を掘る道具 */
-export const CARRY = ['stone_shovel', 'stone_pick', 'dig_stick'];
+export const CARRY = ['stone_shovel', 'stone_pick', 'dig_stick', 'rod_bone', 'rod_wood'];
 /** 次に持つ武器。d：1で次、−1で前。武器が無ければ、今のまま */
 export function nextWeapon(items: Record<string, number>, held: string | null, d: number): string | null { const l: (string | null)[] = [null, ...[...ORDER, ...CARRY].filter(i => items[i] > 0)], i = l.indexOf(held); return l.length === 1 ? held : l[((i < 0 ? 0 : i) + d + l.length) % l.length]; }
 /** 作る一覧に出す、強さと届く距離 */

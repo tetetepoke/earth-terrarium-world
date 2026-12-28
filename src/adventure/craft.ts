@@ -4,6 +4,7 @@ import { Inventory } from '@et/game/inventory';
 import type { Hands, WorldStore } from '../world/store';
 import type { Camp } from './camp';
 import { DIG_RECIPES } from './dig-tools';
+import { FISH_RECIPES } from './fish';
 import { WEAPON_RECIPES } from './weapons';
 
 /** 作れる物（道具と服）。置く物は camp.ts */
@@ -15,7 +16,7 @@ export const CORD_WAYS: Recipe[] = [RECIPES.find(r => r.id === 'cord')!,
 TOOLS_TO_MAKE.splice(TOOLS_TO_MAKE.indexOf(CORD_WAYS[0]) + 1, 0, ...CORD_WAYS.slice(1));
 /** 繊維の、ほかの取り方。イラクサの無い土地でも、繊維の衣を作れるようにする */
 TOOLS_TO_MAKE.splice(TOOLS_TO_MAKE.indexOf(CORD_WAYS[0]), 0, { id: 'fiber_bark', out: 'fiber', n: 3, need: { bark: 1 }, tools: ['flake'], minutes: 10, note: '樹皮の内側をはがして、細くさく' });
-TOOLS_TO_MAKE.push(...DIG_RECIPES, ...WEAPON_RECIPES);
+TOOLS_TO_MAKE.push(...DIG_RECIPES, ...WEAPON_RECIPES, ...FISH_RECIPES);
 const WAY: Record<string, string> = { cord: '繊維から', cord_bark: '樹皮から', cord_grass: '枯れ草から', fiber_bark: '樹皮から' };
 /** 作る一覧での名前 */
 export const recipeName = (r: Recipe) => ITEMS[r.out as ItemId].name + (WAY[r.id] ? `（${WAY[r.id]}）` : '');
