@@ -7,6 +7,7 @@ import { validGeo, type GeoPos } from './geo';
 import { MAX_TRAIL, SAME_KM, apartKm } from './trail';
 import { canonical, isId } from './ids';
 import { MAX_ORDERS, validOrder, type Order } from '../adventure/order-save';
+import { validAway, type Away } from '../adventure/away-save';
 import { MAX_CHUNKS, validCells, validKey, validOld } from '../terrain/edit';
 
 export const WORLD_ID = 'TERRARIUM-1@1';
@@ -22,10 +23,10 @@ export interface Land { id: string; rev: number; updatedAt: number; ownerId: str
 export const landKey = (l: { id: string }) => l.id.slice(3);
 export const validLand = (p: unknown): p is Land => { const v = p as Land; return !!v && typeof v.id === 'string' && v.id.startsWith('e1:') && validKey(v.id.slice(3)) && Number.isInteger(v.rev) && Number.isFinite(v.updatedAt) && typeof v.ownerId === 'string' && v.world === WORLD_ID && validCells(v.cells) && validOld(v.old); };
 /** 持ち物。items の名前は、今までの冒険と同じゲーム内の番号 */
-export interface Bag { id: 'bag'; rev: number; updatedAt: number; ownerId: string; world: string; items: Record<string, number>; /** 道具を使った回数。items と同じ名前 */ wear?: Record<string, number>; /** 手に持っている道具 */ held?: string | null; /** 投げて、まだ拾っていない物 */ thrown?: Thrown[]; /** 体の様子・焚き火・作った料理の栄養 */ body?: BodyState; fires?: Fire[]; dish?: Record<string, Nutrition>; /** 身につけている物、寝床と小屋、遊びの時刻 */ gear?: Record<string, string>; houses?: House[]; clock?: Clock; /** 会ったことのある人と仲間 */ people?: SavedFolk[]; village?: Village; /** 連れて歩いている動物 */ led?: Kept[]; /** 掘った土などの、1つにならない残り [L] */ loose?: Record<string, number>; /** 仲間への指示 */ orders?: Order[] }
+export interface Bag { id: 'bag'; rev: number; updatedAt: number; ownerId: string; world: string; items: Record<string, number>; /** 道具を使った回数。items と同じ名前 */ wear?: Record<string, number>; /** 手に持っている道具 */ held?: string | null; /** 投げて、まだ拾っていない物 */ thrown?: Thrown[]; /** 体の様子・焚き火・作った料理の栄養 */ body?: BodyState; fires?: Fire[]; dish?: Record<string, Nutrition>; /** 身につけている物、寝床と小屋、遊びの時刻 */ gear?: Record<string, string>; houses?: House[]; clock?: Clock; /** 会ったことのある人と仲間 */ people?: SavedFolk[]; village?: Village; /** 連れて歩いている動物 */ led?: Kept[]; /** 掘った土などの、1つにならない残り [L] */ loose?: Record<string, number>; /** 仲間への指示 */ orders?: Order[]; /** 留守の間の記録と設定 */ away?: Away }
 export interface Thrown { item: string; lat: number; lon: number }
 /** 道具の使える回数と、作り方の計算は、持ち物の外（src/adventure/craft.ts）で決める */
-export interface Hands { items: Record<string, number>; wear: Record<string, number>; held: string | null; thrown: Thrown[]; body?: BodyState; fires: Fire[]; dish: Record<string, Nutrition>; gear: Record<string, string>; houses: House[]; clock?: Clock; people?: SavedFolk[]; village?: Village; led?: Kept[]; loose: Record<string, number>; orders?: Order[]; /** 変えた地面。書けたときだけ残る */ land?: { key: string; cells: number[]; old?: number[] }[] }
+export interface Hands { items: Record<string, number>; wear: Record<string, number>; held: string | null; thrown: Thrown[]; body?: BodyState; fires: Fire[]; dish: Record<string, Nutrition>; gear: Record<string, string>; houses: House[]; clock?: Clock; people?: SavedFolk[]; village?: Village; led?: Kept[]; loose: Record<string, number>; orders?: Order[]; away?: Away; /** 変えた地面。書けたときだけ残る */ land?: { key: string; cells: number[]; old?: number[] }[] }
 
 const DB = 'etWorld', STORE = 'places', FOUND = 'discoveries', TAKEN = 'resources', PLAYER = 'player', MAX_NAME = 16;
 const amounts = (o: unknown, whole: boolean) => !!o && typeof o === 'object' && !Array.isArray(o) && Object.entries(o).every(([k, n]) => /^[a-z][a-z0-9_]{0,40}$/.test(k) && Number.isFinite(n) && (n as number) >= 0 && (!whole || Number.isInteger(n)));
@@ -35,7 +36,7 @@ const validHerd = (l: unknown, max: number) => Array.isArray(l) && l.length <= m
 const validInside = (h: House) => (h.herd === undefined || validHerd(h.herd, 6)) && (h.caught === undefined || (typeof h.caught === 'string' && h.caught.length <= 40)) && (h.tick === undefined || nums(h, ['tick'])) && (h.pen === undefined || (validGeo(h.pen) && Number.isInteger(h.pen.room) && h.pen.room >= 1 && h.pen.room <= 6)) && (h.items === undefined || amounts(h.items, true)) && (h.stage === undefined || (Number.isInteger(h.stage) && h.stage >= 0 && h.stage <= 25)) && (h.crop === undefined || (nums(h.crop, ['growth', 'moist', 'at']) && h.crop.growth <= 1 && h.crop.moist <= 1 && typeof h.crop.kind === 'string' && h.crop.kind.length <= 40));
 const validHome = (v: Bag) => (v.gear === undefined || (!!v.gear && typeof v.gear === 'object' && Object.entries(v.gear).every(([k, i]) => ['head', 'body', 'legs', 'feet', 'lhand'].includes(k) && typeof i === 'string' && /^[a-z][a-z0-9_]{0,40}$/.test(i)))) && (v.houses === undefined || (Array.isArray(v.houses) && v.houses.length <= 200 && v.houses.every(h => validGeo(h) && Number.isInteger((h as House).id) && ['bed', 'shelter', 'storage', 'fence', 'farm', 'cabin', 'pen', 'trap', 'workbench'].includes((h as House).kind) && Number.isFinite((h as House).rot) && validInside(h as House)))) && (v.clock === undefined || nums(v.clock, ['min', 'skew'])) && (v.led === undefined || validHerd(v.led, 3)) && (v.village === undefined || (validGeo(v.village) && nums(v.village, ['founded', 'seen']) && typeof v.village.name === 'string' && [...v.village.name].length >= 1 && [...v.village.name].length <= 16)) && (v.people === undefined || (Array.isArray(v.people) && v.people.length <= 40 && v.people.every(validFolk)));
 const validCamp = (v: Bag) => validHome(v) && (v.body === undefined || nums(v.body, ['hp', 'kcal', 'water', 'sick', 'protein', 'fat', 'carb', 'vitC'])) && (v.fires === undefined || (Array.isArray(v.fires) && v.fires.length <= 20 && v.fires.every(f => validGeo(f) && Number.isInteger((f as Fire).id) && typeof (f as Fire).lit === 'boolean' && nums(f, ['fuel'])))) && (v.dish === undefined || (amounts(Object.fromEntries(Object.keys(v.dish ?? {}).map(k => [k, 0])), false) && Object.values(v.dish).every(n => nums(n, FOOD))));
-export const validBag = (p: unknown): p is Bag => { const v = p as Bag; return !!v && v.id === 'bag' && Number.isInteger(v.rev) && Number.isFinite(v.updatedAt) && typeof v.ownerId === 'string' && v.world === WORLD_ID && amounts(v.items, true) && (v.loose === undefined || amounts(v.loose, false)) && (v.orders === undefined || (Array.isArray(v.orders) && v.orders.length <= MAX_ORDERS && v.orders.every(validOrder))) && (v.wear === undefined || amounts(v.wear, true)) && (v.held == null || typeof v.held === 'string') && validCamp(v) && (v.thrown === undefined || (Array.isArray(v.thrown) && v.thrown.length <= 60 && v.thrown.every(t => validGeo(t) && /^[a-z][a-z0-9_]{0,40}$/.test((t as Thrown).item)))); };
+export const validBag = (p: unknown): p is Bag => { const v = p as Bag; return !!v && v.id === 'bag' && Number.isInteger(v.rev) && Number.isFinite(v.updatedAt) && typeof v.ownerId === 'string' && v.world === WORLD_ID && amounts(v.items, true) && (v.loose === undefined || amounts(v.loose, false)) && (v.orders === undefined || (Array.isArray(v.orders) && v.orders.length <= MAX_ORDERS && v.orders.every(validOrder))) && (v.away === undefined || validAway(v.away)) && (v.wear === undefined || amounts(v.wear, true)) && (v.held == null || typeof v.held === 'string') && validCamp(v) && (v.thrown === undefined || (Array.isArray(v.thrown) && v.thrown.length <= 60 && v.thrown.every(t => validGeo(t) && /^[a-z][a-z0-9_]{0,40}$/.test((t as Thrown).item)))); };
 export const cleanName = (s: string, fallback: string) => [...s.replace(/[\u0000-\u001f]/g, '').trim()].slice(0, MAX_NAME).join('') || fallback;
 const uid = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 export const validPlace = (p: unknown): p is Place => { const v = p as Place; return !!v && typeof v.id === 'string' && v.id.length > 0 && v.id.length <= 80 && Number.isInteger(v.rev) && Number.isFinite(v.updatedAt) && typeof v.ownerId === 'string' && v.world === WORLD_ID && validGeo(v.pos) && typeof v.name === 'string' && ['home', 'pin', 'trail'].includes(v.kind); };
@@ -49,6 +50,7 @@ export class WorldStore {
   /** 変えた地面。名前は「e1:面/横/たて」 */ land = new Map<string, Land>();
   get orders(): Order[] { return this.bagRecord?.orders ?? []; }
   get loose(): Record<string, number> { return this.bagRecord?.loose ?? {}; }
+  get away(): Away | null { return this.bagRecord?.away ?? null; }
   bagRecord: Bag | null = null;
   get bag(): Record<string, number> { return this.bagRecord?.items ?? {}; }
   get wear(): Record<string, number> { return this.bagRecord?.wear ?? {}; }
@@ -98,7 +100,7 @@ export class WorldStore {
   /** 見つけた物を記録する。初めてなら true。2回目からは最初の記録を残す */
   async discover(id: string, how: Discovery['how'], pos: GeoPos | null): Promise<boolean> {
     const key = canonical(id); if (this.found.has(key)) return false;
-    const now = Date.now(); await this.putFound([{ id: key, rev: 1, updatedAt: now, ownerId: 'local', world: WORLD_ID, how, firstAt: now, pos }]); return true;
+    const now = Date.now(), d: Discovery = { id: key, rev: 1, updatedAt: now, ownerId: 'local', world: WORLD_ID, how, firstAt: now, pos }; if (this.lazy) { this.found.set(key, d); this.owed.found.add(key); this.fresh.push(key); } else await this.putFound([d]); return true;
   }
   private async putFound(list: Discovery[]) {
     if (this.db) await new Promise<void>((ok, ng) => { const t = this.db!.transaction(FOUND, 'readwrite'); list.forEach(d => t.objectStore(FOUND).put(d)); t.oncomplete = () => ok(); t.onerror = t.onabort = () => ng(t.error ?? new Error('保存できませんでした')); });
@@ -109,18 +111,25 @@ export class WorldStore {
 
   /** 持ち物と、採った跡を、1回の書き込みでいっしょに変える（片方だけ残ることがない）。順番に行うので、続けて押しても数がずれない。f が false を返したら何も変えない */
   private line: Promise<unknown> = Promise.resolve();
+  /** 留守の計算の間だけ true。1回ずつ書かずに手もとだけ変え、次の書き込みでまとめて残す（途中で閉じたら、まとめて無かったことになる） */
+  lazy = false; private owed = { taken: new Set<string>(), land: new Set<string>(), found: new Set<string>(), bag: false }; /** まとめている間に見つけた物 */ fresh: string[] = [];
+  /** 並んでいる書き込みが、全部終わるまで待つ */
+  async settled() { for (let l; l !== this.line;) { l = this.line; await l; } }
+  /** まとめていた分を、今すぐ書く */
+  flush(): Promise<void> { const p = this.line.then(() => this.keep([], null)); this.line = p.catch(() => {}); return p; }
   change(f: (h: Hands) => { id: string; stock: Record<string, number>; felled?: true }[] | false, now = Date.now()): Promise<boolean> {
-    const run = async () => {
-      const h: Hands = { items: { ...this.bag }, wear: { ...this.wear }, held: this.held, thrown: this.thrown, body: this.camp.body ?? undefined, fires: this.camp.fires, dish: { ...this.camp.dish }, gear: { ...this.gear }, houses: this.camp.houses, clock: this.camp.clock ?? undefined, people: this.bagRecord?.people, village: this.bagRecord?.village, led: this.bagRecord?.led, loose: { ...this.loose }, orders: this.bagRecord?.orders }, t = f(h); if (!t) return false; const base = { updatedAt: now, ownerId: 'local', world: WORLD_ID };
+    const lazy = this.lazy, run = async () => {
+      const h: Hands = { items: { ...this.bag }, wear: { ...this.wear }, held: this.held, thrown: this.thrown, body: this.camp.body ?? undefined, fires: this.camp.fires, dish: { ...this.camp.dish }, gear: { ...this.gear }, houses: this.camp.houses, clock: this.camp.clock ?? undefined, people: this.bagRecord?.people, village: this.bagRecord?.village, led: this.bagRecord?.led, loose: { ...this.loose }, orders: this.bagRecord?.orders, away: this.bagRecord?.away }, t = f(h); if (!t) return false; const base = { updatedAt: now, ownerId: 'local', world: WORLD_ID };
       const kept = (k: string) => h.items[k] > 0 || h.houses.some(o => (o.items?.[k] ?? 0) > 0); // 物置に入れても、道具の傷みと料理の栄養は残す
       for (const k of Object.keys(h.items)) if (!h.items[k]) delete h.items[k]; for (const k of Object.keys(h.wear)) if (!h.wear[k] || !kept(k)) delete h.wear[k]; for (const k of Object.keys(h.dish)) if (!kept(k)) delete h.dish[k];
-      await this.keep(t.map(x => ({ ...base, ...x, rev: (this.taken.get(x.id)?.rev ?? 0) + 1 })), { ...base, id: 'bag', rev: (this.bagRecord?.rev ?? 0) + 1, items: h.items, wear: h.wear, held: h.held && h.items[h.held] ? h.held : null, thrown: h.thrown, ...(h.body && { body: h.body }), fires: h.fires, dish: h.dish, gear: Object.fromEntries(Object.entries(h.gear).filter(([, i]) => h.items[i] > 0)), houses: h.houses, ...(h.clock && { clock: h.clock }), ...(h.people && { people: h.people }), ...(h.village && { village: h.village }), ...(h.led?.length && { led: h.led }), ...(Object.keys(h.loose).length && { loose: h.loose }), ...(h.orders?.length && { orders: h.orders }) }, (h.land ?? []).map(l => ({ ...base, id: `e1:${l.key}`, rev: (this.land.get(`e1:${l.key}`)?.rev ?? 0) + 1, cells: l.cells, ...(l.old?.length && { old: l.old }) }))); return true;
+      await this.keep(t.map(x => ({ ...base, ...x, rev: (this.taken.get(x.id)?.rev ?? 0) + 1 })), { ...base, id: 'bag', rev: (this.bagRecord?.rev ?? 0) + 1, items: h.items, wear: h.wear, held: h.held && h.items[h.held] ? h.held : null, thrown: h.thrown, ...(h.body && { body: h.body }), fires: h.fires, dish: h.dish, gear: Object.fromEntries(Object.entries(h.gear).filter(([, i]) => h.items[i] > 0)), houses: h.houses, ...(h.clock && { clock: h.clock }), ...(h.people && { people: h.people }), ...(h.village && { village: h.village }), ...(h.led?.length && { led: h.led }), ...(Object.keys(h.loose).length && { loose: h.loose }), ...(h.orders?.length && { orders: h.orders }), ...(h.away && { away: h.away }) }, (h.land ?? []).map(l => ({ ...base, id: `e1:${l.key}`, rev: (this.land.get(`e1:${l.key}`)?.rev ?? 0) + 1, cells: l.cells, ...(l.old?.length && { old: l.old }) })), lazy); return true;
     };
     const p = this.line.then(run); this.line = p.catch(() => {}); return p;
   }
-  private async keep(taken: Taken[], bag: Bag | null, land: Land[] = []) {
-    if (this.db) await new Promise<void>((ok, ng) => { const t = this.db!.transaction([TAKEN, PLAYER], 'readwrite'); [...taken, ...land].forEach(x => t.objectStore(TAKEN).put(x)); if (bag) t.objectStore(PLAYER).put(bag); t.oncomplete = () => ok(); t.onerror = t.onabort = () => ng(t.error ?? new Error('保存できませんでした')); });
-    land.forEach(x => this.land.set(x.id, x)); taken.forEach(x => this.taken.set(x.id, x)); if (bag) this.bagRecord = bag;
+  private async keep(taken: Taken[], bag: Bag | null, land: Land[] = [], lazy = false) {
+    const o = this.owed; if (lazy) { taken.forEach(x => o.taken.add(x.id)); land.forEach(x => o.land.add(x.id)); o.bag ||= !!bag; }
+    else if (this.db) await new Promise<void>((ok, ng) => { const t = this.db!.transaction([TAKEN, PLAYER, FOUND], 'readwrite'); const late = [...[...o.taken].map(i => this.taken.get(i)), ...[...o.land].map(i => this.land.get(i))]; [...late, ...taken, ...land].forEach(x => x && t.objectStore(TAKEN).put(x)); for (const i of o.found) t.objectStore(FOUND).put(this.found.get(i)); const b = bag ?? (o.bag ? this.bagRecord : null); if (b) t.objectStore(PLAYER).put(b); t.oncomplete = () => ok(); t.onerror = t.onabort = () => ng(t.error ?? new Error('保存できませんでした')); });
+    if (!lazy) this.owed = { taken: new Set(), land: new Set(), found: new Set(), bag: false }; land.forEach(x => this.land.set(x.id, x)); taken.forEach(x => this.taken.set(x.id, x)); if (bag) this.bagRecord = bag;
   }
   /** 控えから戻す：持ち物は、今が空のときだけ戻す（混ぜると増えてしまうため）。採った跡も、そのときだけいっしょに戻す */
   async mergeBag(bag: Bag | null, taken: Taken[], land: Land[] = []): Promise<boolean> {

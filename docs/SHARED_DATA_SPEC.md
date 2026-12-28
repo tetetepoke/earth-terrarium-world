@@ -213,6 +213,10 @@ Safari には、しばらく使わないサイトの保存データを消すこ�
 
 持ち物の記録の `orders`：`{ id, kind(level・dig・fill・wood・haul), lat, lon, rot, w, h, level?, who[人の key], box(物置の番号か null), from?(正は物置、負は指示の山), group?, total, done, state(on・pause・done), made, pile, loose }`。人の記録には `water`(0〜3 L)、`hp`(0〜100)、`loose`、`wear`(道具の傷み)、`back` を足した。変えた地面には `old`(前に草がもどった点)を足した。どれも無い前の記録は、そのまま読める。
 
+### 6.3.3 留守の間
+
+持ち物の記録の `away`：`{ off?(true なら、閉じている間は進めない), sites: [{ id('v' は村、'o番号' は村の外の作業), lat, lon, report?, game?{ n, at } }] }`。`report` は `{ from, to, offline?, read?, news[], got{}, ate{}, used{}, found[], why[], folk[[名前, ようす]] }`。人の記録に `seen`(ここまで進めた遊びの時刻 ms)、`clock` に `at`(保存したときの時刻 ms)を足した。どれも省略でき、前の版の記録と控えはそのまま読める。
+
 ### 6.4 今のセーブからの引っ越し
 
 1. 今のセーブを読み、元のまま控えを作る。

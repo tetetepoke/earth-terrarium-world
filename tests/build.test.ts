@@ -5,7 +5,6 @@ import { RECIPES } from '@et/game/data';
 import { peopleForCell, type Person } from '@et/game/people';
 import { Camp, CABIN_LOGS, CABIN_STAGES, HOUSES, type House } from '../src/adventure/camp';
 import { craftAtBench } from '../src/adventure/craft';
-import { DAY_MS } from '../src/adventure/nature';
 import { VillageWork } from '../src/adventure/village';
 import { WorldStore } from '../src/world/store';
 const P = { lat: 12, lon: 34 }, R = 6371000, open = async () => { const s = new WorldStore(); await s.open(); return s; }, rec = (id: string) => RECIPES.find(r => r.id === id)!;
@@ -29,8 +28,5 @@ describe('建築の仕事', () => {
   it('繊維が無くても、樹皮か枯れ草からひもをよる', async () => { const { cord: _, ...rest } = HOUSES.shelter.recipe.need as Record<string, number>, { v, box } = await town([{ ...rest, bark: 1, dry_grass: 5 }]), p = someone('build'); expect(await v.cord(p, 1)).toBe(true); expect(await v.cord(p, 1)).toBe(true); expect(await v.cord(p, 1)).toBe(false); expect(box()).toMatchObject({ cord: 2, dry_grass: 1 }); expect(box().bark ?? 0).toBe(0); expect(v.buildJob(2)).toEqual({ act: 'raise', kind: 'shelter' }); });
   it('作りかけの丸太の家を、物置の丸太で積む。2人で積んでも、丸太は1本ずつ減る', async () => {
     const { c, v, box } = await town([{ log: 30 }], {}, [{ kind: 'cabin', stage: 1 }]), p = someone('build'); while (c.houses[1].stage! < CABIN_LOGS) { const j = v.buildJob(0)!; expect(j.act).toBe('stack'); await Promise.all([v.stack(p, 2, 1), v.stack(p, 2, 1)]); } expect(30 - (box().log ?? 0)).toBe(CABIN_LOGS - 1); expect(v.buildJob(0)).toBeNull(); await v.bring([['dry_grass', 12], ['branch', 4]], 1); expect(await v.stack(p, 2, 1)).toBe('done'); expect(c.houses[1].stage).toBe(CABIN_STAGES); expect(await v.stack(p, 2, 1)).toBeNull(); expect(v.beds().length).toBe(2);
-  });
-  it('留守の間も建てる。場所が無ければ材料は減らない', async () => {
-    const bed = HOUSES.bed.recipe.need as Record<string, number>, two = Object.fromEntries(Object.entries(bed).map(([k, n]) => [k, n * 3])), { c, v, box } = await town([two]), l = [someone('build')]; c.clock.skew += DAY_MS; await v.catchUp(l, () => [], () => 1, false); expect(box()).toEqual(two); expect(v.raised).toEqual([]); c.clock.skew += DAY_MS; await v.catchUp(l, () => [], () => 1, false, () => ({ at: P, rot: 0 })); expect(v.raised).toEqual(['寝床']); expect(v.beds().length).toBe(1);
   });
 });

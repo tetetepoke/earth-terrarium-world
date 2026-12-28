@@ -10,6 +10,7 @@ import { pastPlaces } from '../world/trail';
 import { toDir, toGeo, validGeo } from '../world/geo';
 import { sites } from '../adventure/sites';
 import type { AtlasScreen } from '../atlas/atlas';
+import { askTime, clock } from '../world/clock';
 import { stopZoom } from './no-zoom';
 import { PadControl } from './pad';
 import type { Spot, Walk } from '../adventure/walk';
@@ -102,10 +103,10 @@ window.addEventListener('popstate', route);
 
 let begun!: () => void; const ready = new Promise<void>(r => { begun = r; });
 void (async () => {
-  const first = fromHash();
+  const first = fromHash(), timed = askTime();
   await store.open();
   void open(first, undefined, true); { const w = walkId(); if (w) void startWalk(spotOf(w)); }
-  await earth.start(); if (earth.earth) await recall(); begun();
+  await earth.start(); if (earth.earth) await recall(); await timed; clock.start(store.camp.clock?.at ?? 0); begun();
   // 地球を待っていた図鑑は、読み込みが終わったら書き直す
   if ((tab as Tab) === 'atlas') (atlas as AtlasScreen | null)?.show();
 })();

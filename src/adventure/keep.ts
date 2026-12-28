@@ -30,8 +30,9 @@ export function oneDay(h: House, rnd: () => number, newId: () => number): PenNew
  * 囲いを今の時刻まで進める。遊んでいる間は1日ずつ（えさが無い日が続くと逃げる）。
  * 2日以上たっていたら留守だったとみなし、入れてあったえさの分だけ進める（留守の間は逃げない）
  */
-export function keepPen(h: House, now: number, rnd: () => number, newId: () => number): PenNews[] {
+export function keepPen(h: House, now: number, rnd: () => number, newId: () => number, calm = false): PenNews[] {
   if (!h.herd?.length || h.tick === undefined || now < h.tick) { h.tick = now; return []; } const days = Math.floor((now - h.tick) / DAY_MS); if (days < 1) return [];
+  if (calm && fodderDays(h) < 1) { h.tick += days * DAY_MS; return []; } // 留守の間は、えさが切れても逃げずに待つ
   if (days === 1) { h.tick += DAY_MS; return oneDay(h, rnd, newId); } const out: PenNews[] = []; for (let i = 0; i < Math.min(days, MAX_AWAY) && fodderDays(h) >= 1; i++) out.push(...oneDay(h, rnd, newId).filter(e => e.type !== 'escaped')); h.tick = now; return out;
 }
 export interface Wild { key: string; sp: SpeciesDef }

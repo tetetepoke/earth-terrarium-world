@@ -6,6 +6,7 @@ import { KCAL_PER_MIN, MAX_KCAL, MAX_WATER, type Activity } from '@et/game/survi
 import { CROPS, growCrop } from '@et/game/village';
 import type { WorldStore } from '../world/store';
 import type { GeoPos } from '../world/geo';
+import { clock as world } from '../world/clock';
 import { DIG, digger, missing, use } from './craft';
 import { DOUSE, FIRE_WET, IGNITE_WET } from './sky';
 import { MAX_LED, PEN, fodderOf, keepPen, setTrap, spOf, type Kept, type PenNews, type Wild } from './keep';
@@ -22,7 +23,8 @@ export interface House { id: number; kind: HouseKind; lat: number; lon: number; 
 export const isPen = (h: House) => h.kind === 'pen' || !!h.pen;
 export const roomOf = (h: House) => h.pen?.room ?? PEN.capacity;
 /** 遊びの時刻。min：経度0度の、はじまりからの分。skew：眠って先に進んだぶん [ms]（植物の育ちに足す） */
-export interface Clock { min: number; skew: number }
+/** at：保存したときの、端末の時計から決めた時刻。時計を戻しても、同じ時間を2回数えないため */
+export interface Clock { min: number; skew: number; at?: number }
 export interface Fire { id: number; lat: number; lon: number; lit: boolean; /** 燃える残りの秒（遊んでいる間だけ減る） */ fuel: number }
 export const freshBody = (): BodyState => ({ hp: 100, kcal: 1800, water: 2.4, sick: 0, protein: 0.7, fat: 0.7, carb: 0.7, vitC: 0.7, temp: 37, fatigue: 10 });
 /** 丸太の家：丸太24本を積み、枯れ草と枝で屋根をふく */
@@ -87,7 +89,8 @@ export class Camp {
   /** はじめて遊ぶときは、降りた所の朝9時から */
   begin(lon: number) { if (this.clock.min < 0) this.clock.min = ((9 - lon / 15 + 24) % 24) * 60; }
   /** 植物などが使う、今の時刻 [ms] */
-  now() { return Date.now() + this.clock.skew; }
+  now() { return this.at ?? world.now() + this.clock.skew; }
+  /** 留守の計算の間だけ使う、計算の中の時刻 */ at: number | null = null;
   /** 体と火を dt 秒進める。消えた火を返す（fuel が残っていれば、雨で消えた）。rain：その火に雨が当たっているか */
   tick(dt: number, act: Activity, env: Around, calm: boolean, rain: (f: Fire) => boolean = () => false): Fire[] {
     const min = act === 'sleep' ? dt * SLEEP_RATE : dt; for (let l = min; l > 0; l -= 1) tickBody(this.body, Math.min(1, l), act, env, calm); this.clock.min += min; this.clock.skew += (min - dt) * 1000;
@@ -97,7 +100,7 @@ export class Camp {
   save() { this.since = 0; return this.op(() => true, () => {}); }
   /** 持ち物・体・火を、1回の書き込みで変える。書けたときだけ、今の体と火にも反映する */
   async op(items: (h: { items: Record<string, number>; wear: Record<string, number>; held: string | null; dish: Record<string, Nutrition> }) => boolean | { id: string; stock: Record<string, number>; felled?: true }[], live: (b: BodyState, f: Fire[], p: House[], l: Kept[]) => void): Promise<boolean> {
-    const ok = await this.store.change(h => { const t = items(h); if (!t) return false; const b = { ...this.body }, f = this.fires.map(x => ({ ...x })); const p = this.houses.map(x => ({ ...x })); const l = this.led.map(x => ({ ...x })); live(b, f, p, l); h.body = b; h.led = l; h.fires = f; h.houses = p; if (this.clock.min >= 0) h.clock = { ...this.clock }; if (this.village) h.village = { ...this.village }; return Array.isArray(t) ? t : []; }, this.now());
+    const ok = await this.store.change(h => { const t = items(h); if (!t) return false; const b = { ...this.body }, f = this.fires.map(x => ({ ...x })); const p = this.houses.map(x => ({ ...x })); const l = this.led.map(x => ({ ...x })); live(b, f, p, l); h.body = b; h.led = l; h.fires = f; h.houses = p; if (this.clock.min >= 0) h.clock = { ...this.clock, at: Math.round(world.now()) }; if (this.village) h.village = { ...this.village }; return Array.isArray(t) ? t : []; }, this.now());
     if (ok) live(this.body, this.fires, this.houses, this.led); return ok;
   }
   /** 村をつくる（移す）。名前だけ変えることもできる */
@@ -113,8 +116,8 @@ export class Camp {
   clear(id: number) { return this.op(h => { if (!this.fires.some(f => f.id === id)) return false; h.items.stone = (h.items.stone ?? 0) + 3; return true; }, (_, f) => { const i = f.findIndex(x => x.id === id); if (i >= 0) f.splice(i, 1); }); }
   /** 寝床・小屋を建てる */
   raise(kind: HouseKind, at: GeoPos, rot: number) {
-    const id = Math.max(0, ...this.houses.map(f => f.id)) + 1, need = HOUSES[kind].recipe; if (this.houses.length >= MAX_HOUSES) return Promise.resolve(false);
-    return this.op(h => { if (missing(h.items, need).length) return false; for (const [i, n] of Object.entries(need.need)) h.items[i] -= n!; return true; }, (_, __, p) => { p.push({ id, kind, lat: at.lat, lon: at.lon, rot, ...(kind === 'storage' && { items: {} }), ...(kind === 'cabin' && { stage: 1 }), ...(kind === 'pen' && { items: {}, herd: [] }), ...((kind === 'pen' || kind === 'trap') && { tick: this.now() }) }); });
+    const now = this.now(), id = Math.max(0, ...this.houses.map(f => f.id)) + 1, need = HOUSES[kind].recipe; if (this.houses.length >= MAX_HOUSES) return Promise.resolve(false);
+    return this.op(h => { if (missing(h.items, need).length) return false; for (const [i, n] of Object.entries(need.need)) h.items[i] -= n!; return true; }, (_, __, p) => { p.push({ id, kind, lat: at.lat, lon: at.lon, rot, ...(kind === 'storage' && { items: {} }), ...(kind === 'cabin' && { stage: 1 }), ...(kind === 'pen' && { items: {}, herd: [] }), ...((kind === 'pen' || kind === 'trap') && { tick: now }) }); });
   }
   private one(id: number, kind: HouseKind) { return this.houses.find(p => p.id === id && p.kind === kind); }
   /** 1つの建物を変える */
@@ -126,7 +129,7 @@ export class Camp {
   /** 家を1つ進める：丸太を1本積む。24本積んだら、屋根をふく */
   stack(id: number) { return this.edit(id, h => { const o = this.one(id, 'cabin'), s = o?.stage ?? 0; if (!o || s >= CABIN_STAGES) return false; const need = s < CABIN_LOGS ? { log: 1 } : ROOF; if (Object.entries(need).some(([i, n]) => (h.items[i] ?? 0) < n!)) return false; for (const [i, n] of Object.entries(need)) h.items[i] -= n!; return true; }, o => { o.stage = (o.stage ?? 0) + 1; }); }
   /** 畑に植える。suit：その土地の気候で育つか 0〜1 */
-  plant(id: number, kind: string, suit: number) { const c = CROPS[kind]; return this.edit(id, h => { const o = this.one(id, 'farm'); if (!o || o.crop || !c || suit <= 0 || (h.items[c.seed] ?? 0) < c.seedN) return false; h.items[c.seed] -= c.seedN; return true; }, o => { o.crop = { kind, growth: 0, moist: 0.6, at: this.now() }; }); }
+  plant(id: number, kind: string, suit: number) { const c = CROPS[kind], now = this.now(); return this.edit(id, h => { const o = this.one(id, 'farm'); if (!o || o.crop || !c || suit <= 0 || (h.items[c.seed] ?? 0) < c.seedN) return false; h.items[c.seed] -= c.seedN; return true; }, o => { o.crop = { kind, growth: 0, moist: 0.6, at: now }; }); }
   /** 水をやる。入れ物は手もとに残る */
   water(id: number) { return this.edit(id, h => { if (!this.one(id, 'farm')?.crop || !(h.items.water_bark > 0)) return false; h.items.water_bark--; h.items.bark_container = (h.items.bark_container ?? 0) + 1; return true; }, o => { if (o.crop) o.crop = { ...o.crop, moist: 1 }; }); }
   /** 収穫する。取れた数を返す */
@@ -159,8 +162,8 @@ export class Camp {
     let items: [string, number][] = [], broke: string | null = null; const ok = await this.edit(pen, h => { const k = this.pen(pen)?.herd?.find(x => x.id === id), blade = ['flake', 'stone_axe', 'spear'].find(i => h.items[i] > 0); if (!k || !blade) return false; items = Object.entries(spOf(k).yields).filter(([, n]) => n! > 0) as [string, number][]; for (const [i, n] of items) h.items[i] = (h.items[i] ?? 0) + n; broke = use(h as Parameters<typeof use>[0], blade, 2) ? blade : null; return true; }, o => { o.herd = (o.herd ?? []).filter(k => k.id !== id); }); return ok ? { items, broke } : null;
   }
   /** 囲いとわなを、今の時刻まで進める。wild：わなのまわりの野生の動物 */
-  keepAll(wild: (h: House) => Wild[]): { pen: { h: House; news: PenNews[] }[]; trap: { h: House; w: Wild }[] } {
-    const now = this.now(), pen: { h: House; news: PenNews[] }[] = [], trap: { h: House; w: Wild }[] = []; for (const h of this.houses) { if (isPen(h)) { const news = keepPen(h, now, this.rnd, this.newId); if (news.length) pen.push({ h, news }); } else if (h.kind === 'trap') { const w = setTrap(h, now, () => wild(h), this.rnd); if (w) trap.push({ h, w }); } } if (pen.length || trap.length) void this.save().catch(e => console.error(e)); return { pen, trap };
+  keepAll(wild: (h: House) => Wild[], calm = false): { pen: { h: House; news: PenNews[] }[]; trap: { h: House; w: Wild }[] } {
+    const now = this.now(), pen: { h: House; news: PenNews[] }[] = [], trap: { h: House; w: Wild }[] = []; for (const h of this.houses) { if (isPen(h)) { const news = keepPen(h, now, this.rnd, this.newId, calm); if (news.length) pen.push({ h, news }); } else if (h.kind === 'trap') { const w = setTrap(h, now, () => wild(h), this.rnd); if (w) trap.push({ h, w }); } } if (pen.length || trap.length) void this.save().catch(e => console.error(e)); return { pen, trap };
   }
   /** 片づける。材料の半分と、物置の中身が戻る。動物のいる囲いは、片づけられない */
   tearDown(id: number) { const o = this.houses.find(p => p.id === id); return o && !o.herd?.length ? this.op(h => { for (const [i, n] of Object.entries(o.items ?? {})) h.items[i] = (h.items[i] ?? 0) + n; for (const [i, n] of Object.entries(o.kind === 'cabin' ? { log: Math.min(CABIN_LOGS, o.stage ?? 0) } : HOUSES[o.kind].recipe.need)) { const k = Math.floor(n! / 2); if (k) h.items[i] = (h.items[i] ?? 0) + k; } return true; }, (_, __, p) => { const i = p.findIndex(x => x.id === id); if (i >= 0) p.splice(i, 1); }) : Promise.resolve(false); }
