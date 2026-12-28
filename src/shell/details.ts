@@ -35,7 +35,7 @@ export function openDetails(earth: EarthScreen, store: WorldStore) {
   };
 }
 async function saveBackup(store: WorldStore) {
-  const f = new File([JSON.stringify(makeBackup(store.places, [...store.found.values()], readRaw(), new Date(), store.bagRecord, [...store.taken.values()]))], backupName(), { type: 'application/json' });
+  const f = new File([JSON.stringify(makeBackup(store.places, [...store.found.values()], readRaw(), new Date(), store.bagRecord, [...store.taken.values()], [...store.land.values()]))], backupName(), { type: 'application/json' });
   try { if (navigator.canShare?.({ files: [f] }) && matchMedia('(pointer: coarse)').matches) { await navigator.share({ files: [f] }); return; } }
   catch (e) { if ((e as Error).name === 'AbortError') return; }
   const a = document.createElement('a'), url = URL.createObjectURL(f); a.href = url; a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 10000);
@@ -44,7 +44,7 @@ async function saveBackup(store: WorldStore) {
 async function loadBackup(f: File, store: WorldStore) {
   try {
     if (f.size > MAX_BACKUP) throw new Error('ファイルが大きすぎます');
-    const b = parseBackup(await f.text()), n = await store.merge(b.places) + await store.mergeFound(b.discoveries), bag = await store.mergeBag(b.bag, b.taken);
+    const b = parseBackup(await f.text()), n = await store.merge(b.places) + await store.mergeFound(b.discoveries), bag = await store.mergeBag(b.bag, b.taken, b.land);
     let old = '';
     if (b.oldGame) {
       if (safeStorage()?.getItem(OLD_KEY) != null) old = '今までの冒険は、今ある記録をそのまま残しました。';

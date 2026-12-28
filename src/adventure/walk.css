@@ -45,3 +45,11 @@
 .items .find { display: block; min-height: 44px; margin-top: 6px; padding: 0 14px; font-size: 13px; }
 /* 武器の持ちかえ */
 #walk .swap { position: absolute; left: calc(var(--l) + 14px); bottom: calc(var(--b) + 14px); width: 56px; height: 56px; padding: 0; border-radius: 50%; background: #0b1640d9; font-size: 26px; touch-action: none; } #walk .swap small { position: absolute; right: -4px; top: -6px; min-width: 22px; padding: 2px 5px; border-radius: 11px; background: var(--yellow); color: var(--ink); font-size: 13px; font-weight: 700; } .pad #walk .swap::after { position: absolute; left: 44px; bottom: -4px; margin: 0; }
+/* 地面を掘る・盛る・整地する */
+#walk .trio { display: flex; gap: 8px; } #walk .trio:not(:has(> :not([hidden]))) { display: none; } #walk .trio .act { padding: 0 16px; font-size: 16px; white-space: nowrap; }
+#walk .jobbar { position: absolute; right: calc(var(--r) + 18px); bottom: calc(var(--b) + 182px); display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 18px; border-radius: 28px; background: #0b1640e6; font-size: 15px; white-space: nowrap; pointer-events: none; } #walk .jobbar[hidden] { display: none; } #walk .jobbar p { height: 7px; margin: 5px 0 0; border-radius: 4px; background: #ffffff33; overflow: hidden; } #walk .jobbar i { display: block; height: 100%; background: var(--yellow); transition: width .4s; } #walk .jobbar button { min-height: 44px; padding: 0 16px; border-radius: 22px; background: #ffffff2e; font-weight: 700; pointer-events: auto; }
+@media (orientation: landscape) and (max-height: 520px) { #walk .jobbar { bottom: calc(var(--b) + 24px); right: calc(var(--r) + 126px); } }
+#walk:has(.jobbar:not([hidden])) .acts { margin-bottom: 72px; }
+.sizes button { flex: 1; padding: 0 4px; white-space: nowrap; } .pads button { flex: 1; padding: 0 6px; } .pads button.go { flex: 2; background: var(--go); color: var(--ink); } .pads button:disabled { background: #ffffff14; color: #8e9cc4; } .pads .hint { outline: 2px solid var(--yellow); }
+.facts.dig { margin: 10px 0 0; } .warn { margin: 8px 0; padding: 10px 14px; border-radius: 14px; background: #5a2b1e; font-size: 14px; line-height: 1.5; }
+.pads { margin-top: 10px; }

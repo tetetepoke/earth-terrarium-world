@@ -3,6 +3,8 @@ import { faceToDir, dirToFace, type Vec3 } from '@et/sim/cubesphere';
 import { floraAt } from '@et/earth/flora';
 import type { CellEnv } from '@et/atlas/habitat';
 import type { WorldTerrain } from './terrain';
+import { FINE, GRID } from './edit';
+import { layerAt, strataAt } from './strata';
 export const SEG = 16, MAX_LEVEL = 18;
 export interface Climate { tempC: Float32Array; precipMm: Float32Array }
 export interface NodeMesh { center: Vec3; pos: Float32Array; col: Uint8Array; water: Float32Array | null }
@@ -31,9 +33,13 @@ export function buildNode(T: WorldTerrain, cl: Climate, f: number, level: number
   const V = SEG + 1, size = 2 / 2 ** level, s0 = -1 + nx * size, t0 = -1 + ny * size, step = nodeSize(T.R, level) / SEG, n = V * V, R = T.R;
   const cd = faceToDir(f, s0 + size / 2, t0 + size / 2), ch = T.sample(cd, step).height, C: Vec3 = [cd[0] * (R + ch), cd[1] * (R + ch), cd[2] * (R + ch)];
   const pos = new Float32Array((n + RING.length) * 3), col = new Uint8Array((n + RING.length) * 3), H = new Float64Array(n), W = new Float64Array(n).fill(NaN), dirs: Vec3[] = [], kind = new Uint8Array(n); let wet = false;
-  const env: (CellEnv & { rock: number })[] = [];
+  const env: (CellEnv & { rock: number })[] = [], E = T.edit?.size ? T.edit : null, k0 = 2 ** (FINE - level), at = (n0: number, i: number) => (n0 * SEG + i) * k0; // at：変えた地面の格子での番号
+  const lift = (i: number, j: number) => E ? E.now(f, at(nx, i), at(ny, j)) / 1000 : 0;
+  // 変えた所の細かい1枚は、いつもの地面の三角形の上に点を足す。だから、となりの1枚とぴったり合う
+  const deep = 2 ** Math.max(0, level - MAX_LEVEL), seen = new Map<number, number>(), corner = (a: number, b: number) => { const k = a * 1e4 + b; let h = seen.get(k); if (h === undefined) { const M = 2 ** MAX_LEVEL * SEG; seen.set(k, h = T.sample(faceToDir(f, -1 + (Math.floor(nx * SEG / deep) + a) * 2 / M, -1 + (Math.floor(ny * SEG / deep) + b) * 2 / M), nodeSize(T.R, MAX_LEVEL) / SEG).height); } return h; };
+  const under = (i: number, j: number) => { const x = i / deep, y = j / deep, a = Math.floor(x), b = Math.floor(y), u = x - a, v = y - b, A = corner(a, b); if (!u && !v) return A; const D = corner(a + 1, b + 1); if (u >= v) { const B = corner(a + 1, b); return A + (B - A) * u + (D - B) * v; } const B = corner(a, b + 1); return A + (D - B) * u + (B - A) * v; };
   for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
-    const k = j * V + i, d = faceToDir(f, s0 + size * i / SEG, t0 + size * j / SEG), s = T.sample(d, step), h = level < FLAT && s.water !== null ? s.water : s.height, r = R + h;
+    const k = j * V + i, d = faceToDir(f, s0 + size * i / SEG, t0 + size * j / SEG), s = T.sample(d, Math.max(step, nodeSize(T.R, MAX_LEVEL) / SEG)), h = level < FLAT && s.water !== null ? s.water : (level > MAX_LEVEL ? under(i, j) : s.height) + lift(i, j), r = R + h;
     H[k] = h; dirs.push([d[0], d[1], d[2]]); pos[k * 3] = d[0] * r - C[0]; pos[k * 3 + 1] = d[1] * r - C[1]; pos[k * 3 + 2] = d[2] * r - C[2];
     kind[k] = s.kind === 'land' ? 0 : s.kind === 'sea' ? 1 : s.kind === 'river' ? 2 : 3; if (s.water !== null) { W[k] = s.water; wet = true; }
     // 気候は、大きな境目をなめらかにするため、少しずらした所のセルを使う
@@ -48,6 +54,7 @@ export function buildNode(T: WorldTerrain, cl: Climate, f: number, level: number
     if (e.tempC < -4) mix([240, 246, 255], sm((-4 - e.tempC) / 3) * (1 - 0.6 * sm((g - 0.7) / 0.4)));
     if (kind[k] === 0 && H[k] < 4 && level > 11) mix([236, 214, 160], sm((4 - H[k]) / 2.5)); // 浜
     if (kind[k]) { if (level < FLAT) c = kind[k] === 1 ? [48, 122, 196] : kind[k] === 2 ? [70, 150, 214] : [74, 146, 200]; else mix(W[k] - H[k] > 30 ? [60, 110, 140] : [196, 184, 136], 0.85); }
+    if (E && level > 14) { const I = at(nx, i), J = at(ny, j); if (E.touched(f, I, J)) { const now = E.now(f, I, J), low = E.low(f, I, J), s = strataAt(T, cl, f, Math.min(2 ** MAX_LEVEL - 1, I >> 6), Math.min(2 ** MAX_LEVEL - 1, J >> 6)), l = now > low + 20 || now > -20 ? s.layers[0][0] : layerAt(s, -now / 1000); mix(l === 'rock' ? [[118, 118, 128], [186, 152, 122], [158, 112, 100], [150, 128, 150], [188, 170, 124]][s.rock] : GROUND[l], 0.94); } }
     const q = 0.93 + 0.14 * v; for (let o = 0; o < 3; o++) col[k * 3 + o] = Math.max(0, Math.min(255, c[o] * q));
   }
   const drop = step * 1.2 + 2; RING.forEach((k, i) => { const o = (n + i) * 3; for (let q = 0; q < 3; q++) { pos[o + q] = pos[k * 3 + q] - dirs[k][q] * drop; col[o + q] = col[k * 3 + q]; } });
@@ -57,6 +64,8 @@ export function buildNode(T: WorldTerrain, cl: Climate, f: number, level: number
   }
   return { center: C, pos, col, water };
 }
+/** 掘ったり盛ったりした地面の色 */
+const GROUND: Record<string, number[]> = { soil: [128, 92, 60], sand: [216, 188, 132], clay: [170, 112, 80] };
 export interface Grove { center: Vec3; /** [x, y, z, 大きさ, 種類, 色, 番号（飾りは −1）, 種を選ぶ乱数] の並び */ list: Float32Array }
 export const STRIDE = 8, GRASS = 5, ROCK = 6, STONE = 7, FLINT = 8, BUSH = 9, HERB = 10, DRY = 11, GRASS_LEVEL = 18, SMALL_LEVEL = 17;
 /** 草木と石の置き方の版。採った記録の番号に入れる。置き方を変えたら上げる */
@@ -66,7 +75,7 @@ export function buildGrove(T: WorldTerrain, cl: Climate, f: number, level: numbe
   const size = 2 / 2 ** level, s0 = -1 + nx * size, t0 = -1 + ny * size, d0 = faceToDir(f, s0 + size / 2, t0 + size / 2), C = d0.map(x => x * T.R) as Vec3, l: number[] = [], grass = level === GRASS_LEVEL;
   const w = T.riverDir(d0), c = T.grid.cellAt(w[0], w[1], w[2]), e0 = { precipMm: cl.precipMm[c], depthM: 0, fresh: false, coast: false, ice: false }, rock = [0x7b7b88, 0xb99a7c, 0x9c7066, 0x958099, 0xbaa87c][T.src.rock[c]];
   for (let q = 0; q < (grass ? 150 : 74); q++) {
-    const d = faceToDir(f, s0 + size * hash(nx, ny, q + f * 97), t0 + size * hash(ny, nx + 7919, q + f * 31)), g = groundRadius(T, d), h = g.r - T.R, put = (size: number, kind: number, color: number, id = -1) => l.push(d[0] * g.r - C[0], d[1] * g.r - C[1], d[2] * g.r - C[2], size, kind, color, id, hash(q + 500, nx + f, ny)); if (g.water !== null) continue;
+    const d = faceToDir(f, s0 + size * hash(nx, ny, q + f * 97), t0 + size * hash(ny, nx + 7919, q + f * 31)), g = natural(T, d), h = g.r - T.R, e = T.edit?.at(d), up = g.r + (e?.h ?? 0), put = (size: number, kind: number, color: number, id = -1) => l.push(d[0] * up - C[0], d[1] * up - C[1], d[2] * up - C[2], size, kind, color, id, hash(q + 500, nx + f, ny)); if (g.water !== null || e?.touched) continue; // 掘ったり、ならしたりした所には、草木も石も無い
     if (level === SMALL_LEVEL) { // 採集できる小さな物。量は今までの冒険と同じくらい
       // 31〜34：足したチャート。前からある物の番号は変えない
       if (q > 34) break; const v = hash(q + 300, nx, ny), size = 0.8 + 0.5 * hash(q, ny, nx);
@@ -96,9 +105,16 @@ export function gentle(T: WorldTerrain, d: Vec3): number {
   const l = Math.hypot(d[0], d[2]) || 1, E: Vec3 = [d[2] / l, 0, -d[0] / l], N: Vec3 = [-d[1] * d[0] / l, l, -d[1] * d[2] / l]; let ok = 0, n = 0;
   for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const p = [0, 1, 2].map(k => d[k] + (E[k] * i + N[k] * j) * 25 / T.R), m = Math.hypot(...p), q = groundRadius(T, p.map(v => v / m) as Vec3); n++; if (q.water === null && q.slope < 0.3) ok++; } return ok / n;
 }
-/** 足元：いちばん細かい格子の三角形の上の高さ。描いている地面と同じ */
+/** 足元：描いている地面と同じ高さ。遊ぶ人が変えた所は、その分を足す */
 export function groundRadius(T: WorldTerrain, d: Vec3): { r: number; water: number | null; slope: number } {
+  const g = natural(T, d), e = T.edit?.at(d); if (!e) return g; const st = nodeSize(T.R, FINE) / SEG, r = g.r + e.h, near = T.sample(d, nodeSize(T.R, MAX_LEVEL) / SEG).water;
+  return { r, slope: Math.hypot(g.gx + e.gx / st, g.gy + e.gy / st), water: near !== null && T.R + near > r ? T.R + near : null };
+}
+/** 変える前の地面の、格子の点の高さ */
+export const latticeDir = (f: number, i: number, j: number) => faceToDir(f, -1 + i * 2 / GRID, -1 + j * 2 / GRID);
+/** 変える前の地面：いちばん細かい格子の三角形の上の高さ */
+export function natural(T: WorldTerrain, d: Vec3): { r: number; water: number | null; slope: number; gx: number; gy: number } {
   const p = dirToFace(d[0], d[1], d[2]), M = 2 ** MAX_LEVEL * SEG, x = (p.s + 1) / 2 * M, y = (p.t + 1) / 2 * M, i = Math.min(M - 1, Math.floor(x)), j = Math.min(M - 1, Math.floor(y)), u = x - i, v = y - j, st = nodeSize(T.R, MAX_LEVEL) / SEG;
   const h = (a: number, b: number) => T.sample(faceToDir(p.f, -1 + (i + a) * 2 / M, -1 + (j + b) * 2 / M), st).height, A = h(0, 0), D = h(1, 1), B = u >= v ? h(1, 0) : h(0, 1), gx = u >= v ? B - A : D - B, gy = u >= v ? D - B : B - A, H = A + gx * u + gy * v;
-  const s = T.sample(d, st); return { r: T.R + H, slope: Math.hypot(gx, gy) / st, water: s.water !== null && s.water > H ? T.R + s.water : null };
+  const s = T.sample(d, st); return { r: T.R + H, gx: gx / st, gy: gy / st, slope: Math.hypot(gx, gy) / st, water: s.water !== null && s.water > H ? T.R + s.water : null };
 }

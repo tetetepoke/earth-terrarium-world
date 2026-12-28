@@ -5,7 +5,7 @@ import { PLANT_CATALOG, plantById, plantSuitability, realmAt, type PlantDef, typ
 import { ITEMS } from '@et/game/data';
 import { DIG, digger, use } from './craft';
 import type { WorldTerrain } from '../terrain/terrain';
-import { BUSH, DRY, FLINT, HERB, LAPSE, STONE, groundRadius } from '../terrain/node';
+import { BUSH, DRY, FLINT, HERB, LAPSE, STONE, natural } from '../terrain/node';
 import { unit } from '../terrain/vec';
 import { toGeo } from '../world/geo';
 import type { WorldStore } from '../world/store';
@@ -35,7 +35,7 @@ export class Nature {
   constructor(private T: WorldTerrain, private e: Earth, private store: Pick<WorldStore, 'taken' | 'bag' | 'held' | 'change' | 'discover'>, private now: () => number = Date.now) {}
   /** その土地の年の気候 */
   env(center: Vec3) {
-    const d = unit(center), w = this.T.riverDir(d), c = this.T.grid.cellAt(...w), h = Math.max(0, groundRadius(this.T, d).r - this.T.R), p = toGeo(d);
+    const d = unit(center), w = this.T.riverDir(d), c = this.T.grid.cellAt(...w), h = Math.max(0, natural(this.T, d).r - this.T.R), p = toGeo(d);
     // 生物地理区は、今までの冒険と同じ推定（現実の地球の同じ緯度・経度の区分を代わりに使う）
     return { tempC: this.e.f.tempC[c] - LAPSE * h, precipMm: this.e.f.precipMm[c], elevM: h, realm: realmAt(p.lat, p.lon), forest: 0 };
   }
