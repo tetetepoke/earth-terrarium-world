@@ -96,7 +96,7 @@ export class Camp {
   }
   save() { this.since = 0; return this.op(() => true, () => {}); }
   /** 持ち物・体・火を、1回の書き込みで変える。書けたときだけ、今の体と火にも反映する */
-  async op(items: (h: { items: Record<string, number>; wear: Record<string, number>; held: string | null; dish: Record<string, Nutrition> }) => boolean | { id: string; stock: Record<string, number> }[], live: (b: BodyState, f: Fire[], p: House[], l: Kept[]) => void): Promise<boolean> {
+  async op(items: (h: { items: Record<string, number>; wear: Record<string, number>; held: string | null; dish: Record<string, Nutrition> }) => boolean | { id: string; stock: Record<string, number>; felled?: true }[], live: (b: BodyState, f: Fire[], p: House[], l: Kept[]) => void): Promise<boolean> {
     const ok = await this.store.change(h => { const t = items(h); if (!t) return false; const b = { ...this.body }, f = this.fires.map(x => ({ ...x })); const p = this.houses.map(x => ({ ...x })); const l = this.led.map(x => ({ ...x })); live(b, f, p, l); h.body = b; h.led = l; h.fires = f; h.houses = p; if (this.clock.min >= 0) h.clock = { ...this.clock }; if (this.village) h.village = { ...this.village }; return Array.isArray(t) ? t : []; }, this.now());
     if (ok) live(this.body, this.fires, this.houses, this.led); return ok;
   }

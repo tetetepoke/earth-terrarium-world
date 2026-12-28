@@ -93,7 +93,10 @@ export class Nature {
     }, this.now());
     return { items, broke, found: items.length ? await this.record(k, items, pos) : [] };
   }
-  private async record(k: Kind, items: [string, number][], pos: Vec3) {
+  /** 仲間が切り倒したときの、取れる物と切り株の記録。もう切ってあれば null */
+  felling(id: string, k: Kind, shape: number, size: number): { items: [string, number][]; mark: { id: string; stock: Record<string, number>; felled: true } } | null { return this.felled(id) ? null : { items: [['log', this.logs(shape, size)], ['branch', 2 + Math.round(size * 2)], ['dry_branch', 2], ['bark', 2]], mark: { id, stock: Object.fromEntries(k.parts.map(p => [p.item, 0])), felled: true } }; }
+  /** 図鑑に残す。前に見つけた物は、増えない */
+  async record(k: Kind, items: [string, number][], pos: Vec3) {
     const found: string[] = [], geo = toGeo(pos);
     for (const [a, name] of [...(k.atlasId ? [[k.atlasId, k.plant?.name ?? '']] : []), ...items.map(([i]) => [ITEMS[i].atlasId, ITEMS[i].name])] as [string, string][]) if (await this.store.discover(a, 'got', geo)) { if (name) found.push(name); }
     return found;

@@ -10,7 +10,7 @@ import { parseGeo } from '../src/earth/geo-data';
 import { Camp, HOUSES } from '../src/adventure/camp';
 import { Digging, Job, STEEP, frameAt, type Plan } from '../src/adventure/dig';
 import { DIGGERS, FILLERS, UNIT, bestDigger, fillable, gain, litres, spend, type Pile } from '../src/adventure/dig-tools';
-import { Edits, FINE, GRID, type Patch } from '../src/terrain/edit';
+import { Edits, FINE, GRID, healed, type Patch } from '../src/terrain/edit';
 import { MAX_LEVEL, SEG, buildGrove, buildNode, gentle, groundRadius, latticeDir, natural, STRIDE, SMALL_LEVEL } from '../src/terrain/node';
 import { WorldTerrain } from '../src/terrain/terrain';
 import { terrainSource } from '../src/terrain/world';
@@ -100,6 +100,10 @@ describe('地面の保存', () => {
   });
   it('平らにした土地には、家を建てる足もとの差がない', async () => {
     const { D } = fresh(), s = await open(), c = new Camp(s); put(D, D.level(F, 5, 5) as Plan); await s.change(h => { Object.assign(h.items, HOUSES.shelter.recipe.need); h.items.flake = 1; return []; }); for (const k of ['shelter', 'cabin', 'storage', 'fence'] as const) { const w = HOUSES[k].w / 2, d = HOUSES[k].d / 2, hs = [[w, d], [-w, d], [w, -d], [-w, -d], [0, 0]].map(([x, z]) => groundRadius(T, away(x, z)).r); expect(Math.max(...hs) - Math.min(...hs)).toBeLessThan(0.004); } expect(await c.raise('shelter', { lat: 1, lon: 2 }, 0)).toBe(true); expect(ITEMS.stone_pick.name).toBe('石のつるはし');
+  });
+  it('日がたつと、ならした所に草がもどる。木は生えない。また掘った所だけ、土にもどる', () => {
+    const { D, E } = fresh(), l = put(D, D.level(F, 5, 5) as Plan), q = dirToFace(...ME), count = (lv: number) => { let n = 0; const M = 2 ** lv; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const v = buildGrove(T, cl, q.f, lv, Math.floor((q.s + 1) / 2 * M) + a, Math.floor((q.t + 1) / 2 * M) + b); n += v.list.length / STRIDE; } return n; }; expect(E.at(ME)!.heal).toBe(0); const bare = count(18), trees = count(16); for (const p of l) E.set({ ...p, heal: healed(30) }); expect(E.at(ME)!.heal).toBe(1); expect(count(18)).toBeGreaterThan(bare); expect(count(16)).toBe(trees); expect([healed(3), healed(12), healed(20)]).toEqual([0, 0.5, 1]);
+    const p = D.dig(F, 'stone_shovel').plan as Plan, n = put(D, p); expect(n[0].old!.length).toBeGreaterThan(100); expect(E.at(ME)!.heal).toBe(0); expect(E.at(away(3.5, 3.5))!.heal).toBe(1); expect(validLand({ id: `e1:${n[0].key}`, rev: 1, updatedAt: 1, ownerId: 'local', world: 'TERRARIUM-1@1', cells: n[0].cells, old: n[0].old })).toBe(true);
   });
   it('点の番号と場所が行き来できる', () => { const q = dirToFace(...ME), i = Math.round((q.s + 1) / 2 * GRID), j = Math.round((q.t + 1) / 2 * GRID), d = latticeDir(q.f, i, j), E = new Edits([{ key: `${q.f}/${i >> 6}/${j >> 6}`, cells: [(j & 63) * 64 + (i & 63), -1234, -1234] } as Patch]); expect(E.at(d)!.h).toBeCloseTo(-1.234, 3); void cross; void fillable; });
 });

@@ -54,7 +54,7 @@ export function buildNode(T: WorldTerrain, cl: Climate, f: number, level: number
     if (e.tempC < -4) mix([240, 246, 255], sm((-4 - e.tempC) / 3) * (1 - 0.6 * sm((g - 0.7) / 0.4)));
     if (kind[k] === 0 && H[k] < 4 && level > 11) mix([236, 214, 160], sm((4 - H[k]) / 2.5)); // 浜
     if (kind[k]) { if (level < FLAT) c = kind[k] === 1 ? [48, 122, 196] : kind[k] === 2 ? [70, 150, 214] : [74, 146, 200]; else mix(W[k] - H[k] > 30 ? [60, 110, 140] : [196, 184, 136], 0.85); }
-    if (E && level > 14) { const I = at(nx, i), J = at(ny, j); if (E.touched(f, I, J)) { const now = E.now(f, I, J), low = E.low(f, I, J), s = strataAt(T, cl, f, Math.min(2 ** MAX_LEVEL - 1, I >> 6), Math.min(2 ** MAX_LEVEL - 1, J >> 6)), l = now > low + 20 || now > -20 ? s.layers[0][0] : layerAt(s, -now / 1000); mix(l === 'rock' ? [[118, 118, 128], [186, 152, 122], [158, 112, 100], [150, 128, 150], [188, 170, 124]][s.rock] : GROUND[l], 0.94); } }
+    if (E && level > 14) { const I = at(nx, i), J = at(ny, j); if (E.touched(f, I, J)) { const now = E.now(f, I, J), low = E.low(f, I, J), s = strataAt(T, cl, f, Math.min(2 ** MAX_LEVEL - 1, I >> 6), Math.min(2 ** MAX_LEVEL - 1, J >> 6)), l = now > low + 20 || now > -20 ? s.layers[0][0] : layerAt(s, -now / 1000); mix(l === 'rock' ? [[118, 118, 128], [186, 152, 122], [158, 112, 100], [150, 128, 150], [188, 170, 124]][s.rock] : GROUND[l], 0.94 * (1 - E.heal(f, I, J) * (l === 'rock' ? 0.5 : 1))); } }
     const q = 0.93 + 0.14 * v; for (let o = 0; o < 3; o++) col[k * 3 + o] = Math.max(0, Math.min(255, c[o] * q));
   }
   const drop = step * 1.2 + 2; RING.forEach((k, i) => { const o = (n + i) * 3; for (let q = 0; q < 3; q++) { pos[o + q] = pos[k * 3 + q] - dirs[k][q] * drop; col[o + q] = col[k * 3 + q]; } });
@@ -75,7 +75,7 @@ export function buildGrove(T: WorldTerrain, cl: Climate, f: number, level: numbe
   const size = 2 / 2 ** level, s0 = -1 + nx * size, t0 = -1 + ny * size, d0 = faceToDir(f, s0 + size / 2, t0 + size / 2), C = d0.map(x => x * T.R) as Vec3, l: number[] = [], grass = level === GRASS_LEVEL;
   const w = T.riverDir(d0), c = T.grid.cellAt(w[0], w[1], w[2]), e0 = { precipMm: cl.precipMm[c], depthM: 0, fresh: false, coast: false, ice: false }, rock = [0x7b7b88, 0xb99a7c, 0x9c7066, 0x958099, 0xbaa87c][T.src.rock[c]];
   for (let q = 0; q < (grass ? 150 : 74); q++) {
-    const d = faceToDir(f, s0 + size * hash(nx, ny, q + f * 97), t0 + size * hash(ny, nx + 7919, q + f * 31)), g = natural(T, d), h = g.r - T.R, e = T.edit?.at(d), up = g.r + (e?.h ?? 0), put = (size: number, kind: number, color: number, id = -1) => l.push(d[0] * up - C[0], d[1] * up - C[1], d[2] * up - C[2], size, kind, color, id, hash(q + 500, nx + f, ny)); if (g.water !== null || e?.touched) continue; // 掘ったり、ならしたりした所には、草木も石も無い
+    const d = faceToDir(f, s0 + size * hash(nx, ny, q + f * 97), t0 + size * hash(ny, nx + 7919, q + f * 31)), g = natural(T, d), h = g.r - T.R, e = T.edit?.at(d), up = g.r + (e?.h ?? 0), put = (size: number, kind: number, color: number, id = -1) => l.push(d[0] * up - C[0], d[1] * up - C[1], d[2] * up - C[2], size, kind, color, id, hash(q + 500, nx + f, ny)); if (g.water !== null || (e?.touched && (level === TREE_LEVEL || hash(q + 900, nx, ny) >= e.heal))) continue; // 掘ったり、ならしたりした所には、草木も石も無い。草は、日がたつともどる
     if (level === SMALL_LEVEL) { // 採集できる小さな物。量は今までの冒険と同じくらい
       // 31〜34：足したチャート。前からある物の番号は変えない
       if (q > 34) break; const v = hash(q + 300, nx, ny), size = 0.8 + 0.5 * hash(q, ny, nx);

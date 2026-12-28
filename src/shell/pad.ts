@@ -27,7 +27,7 @@ export function toward(boxes: Box[], from: Box, way: Way): number[] {
 /** 歩く画面が毎こま読む、スティックとボタンの状態 */
 export const padState = { on: false, x: 0, y: 0, rx: 0, ry: 0, run: false };
 
-export interface PadWalk { readonly started: boolean; attack(): void; jump(): void; sneak(): void; info(): void; openBag(tab?: 'have' | 'make'): void; behind(): void; peek(): void; zoomBy(k: number): void; swap(d: number): void; setHigh(h: boolean): void; first(): string[]; stats: { high: boolean; asleep: boolean } }
+export interface PadWalk { readonly started: boolean; attack(): void; jump(): void; sneak(): void; info(): void; openBag(tab?: 'have' | 'make'): void; openTown(): void; behind(): void; peek(): void; zoomBy(k: number): void; swap(d: number): void; setHigh(h: boolean): void; first(): string[]; stats: { high: boolean; asleep: boolean } }
 interface Hooks { tab(): Tab; open(t: Tab): void; walk(): PadWalk | null; leave(): void; earth: { padMove(lx: number, ly: number, rx: number, ry: number, dt: number): void; padPick(): void } }
 const PRESS = 'button,a[href],summary,select,input:not([type=hidden]):not([type=file]),[role=button]';
 const HELP = [['左スティック', '歩く'], ['右スティック', '見回す'], ['A', '話す・採る・使う'], ['R・十字キー 上下', 'Aですることを選ぶ（掘る・盛る・整地も）'], ['B（押したまま）', '走る'], ['X', 'ジャンプ'], ['Y・ZR', 'なぐる・投げる'], ['L・左スティック押し', 'しゃがむ・立つ'], ['ZL', 'カメラを後ろへ'], ['右スティック押し', '目の前の動物を調べる'], ['十字キー 左右', '武器を持ちかえる'], ['ZL＋右スティック上下', '近づく・離れる'], ['＋', 'メニュー'], ['−', '地図']];
@@ -72,8 +72,8 @@ export class PadControl {
   }
   /** ＋で開くメニュー */
   private menu(w: PadWalk) {
-    const row = (k: string, t: string) => `<button class="btn wide" data-m="${k}">${t}</button>`, b = sheet('メニュー', `<div class="padmenu">${row('bag', '🎒 持ち物')}${row('make', '🔨 作る・建てる')}${row('map', '🗺 地図・今いる所')}${row('high', '🦅 上から見る')}${row('help', '🎮 プロコンの操作')}${row('leave', '🌏 地球へ')}</div>`), on = (k: string, f: () => void) => { $(`[data-m=${k}]`, b).onclick = f; };
-    on('bag', () => w.openBag('have')); on('make', () => w.openBag('make')); on('map', () => w.info()); on('high', () => { hideSheet(); w.setHigh(true); toast('Bで地面に戻ります'); }); on('help', () => this.help()); on('leave', () => { hideSheet(); this.h.leave(); });
+    const row = (k: string, t: string) => `<button class="btn wide" data-m="${k}">${t}</button>`, b = sheet('メニュー', `<div class="padmenu">${row('bag', '🎒 持ち物')}${row('make', '🔨 作る・建てる')}${row('town', '🏘 集落・仲間の作業')}${row('map', '🗺 地図・今いる所')}${row('high', '🦅 上から見る')}${row('help', '🎮 プロコンの操作')}${row('leave', '🌏 地球へ')}</div>`), on = (k: string, f: () => void) => { $(`[data-m=${k}]`, b).onclick = f; };
+    on('bag', () => w.openBag('have')); on('make', () => w.openBag('make')); on('town', () => w.openTown()); on('map', () => w.info()); on('high', () => { hideSheet(); w.setHigh(true); toast('Bで地面に戻ります'); }); on('help', () => this.help()); on('leave', () => { hideSheet(); this.h.leave(); });
   }
   help() { sheet('プロコンの操作', `<dl class="data">${HELP.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><p class="fine">画面では、十字キーか左スティックで選び、Aで決めて、Bでとじます。右スティックで上下に送れます。</p>`); }
   // ---------- 地球・冒険・図鑑 ----------
