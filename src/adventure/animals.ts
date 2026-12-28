@@ -28,6 +28,9 @@ export class Animals {
     for (const o of this.all.values()) if (o.b && o.obj) { for (const e of stepBeast(o.b, dt, now, who, this.T.R, wet, Math.random)) out.push({ o, e }); }
     return out;
   }
+  /** 音を鳴らすための、近くの動物 */
+  creatures(): { key: string; id: string; at: Vec3; fly: boolean; sea: boolean; moving: boolean; run: boolean; kg: number }[] { return [...this.all.values()].filter(o => o.obj && !o.dead && o.b?.mood !== 'dead').map(o => ({ key: o.key, id: o.a.id, at: o.at, fly: o.a.fly, sea: o.a.sea, moving: !o.b || o.b.speed > 0.2, run: !!o.b && o.b.speed > 3, kg: o.b?.sp.massKg ?? entryById(o.a.id)?.animal?.massKg ?? 1 })); }
+  /** ここで暮らせる動物の図鑑番号 */ local(d: Vec3): string[] { return this.source.at(this.T.grid.cellAt(...this.T.riverDir(d))).map(a => a.id); }
   get beasts() { return [...this.all.values()].filter((o): o is One & { b: Beast; obj: THREE.Group } => !!o.b && !!o.obj); }
   /** わなのまわりで暮らす、陸の野生の動物。実際に現れる動物と同じ決め方 */
   census(at: Vec3, r: number): { key: string; sp: SpeciesDef }[] {

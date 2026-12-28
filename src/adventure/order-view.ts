@@ -33,14 +33,14 @@ export class LocalMap {
   private land: HTMLCanvasElement | null = null; private key = '';
   constructor(private T: WorldTerrain, private F: Frame3, public span: number) {}
   /** 画面の割合（0〜1）から場所へ */ at(u: number, v: number): Vec3 { return unit(comb([this.F.at, 1], [this.F.x, (u - 0.5) * this.span / this.T.R], [this.F.z, (0.5 - v) * this.span / this.T.R])); }
-  private xy(d: Vec3): [number, number] { const q = comb([d, this.T.R], [this.F.at, -this.T.R]), dot = (a: Vec3) => q[0] * a[0] + q[1] * a[1] + q[2] * a[2]; return [0.5 + dot(this.F.x) / this.span, 0.5 - dot(this.F.z) / this.span]; }
-  draw(c: HTMLCanvasElement, boxes: MapBox[], dots: MapDot[]) {
+  xy(d: Vec3): [number, number] { const q = comb([d, this.T.R], [this.F.at, -this.T.R]), dot = (a: Vec3) => q[0] * a[0] + q[1] * a[1] + q[2] * a[2]; return [0.5 + dot(this.F.x) / this.span, 0.5 - dot(this.F.z) / this.span]; }
+  draw(c: HTMLCanvasElement, boxes: MapBox[], dots: MapDot[], ground = true) {
     const N = 44, g = c.getContext('2d')!, S = c.width; if (this.key !== `${this.span}`) {
       this.key = `${this.span}`; const m = this.land = document.createElement('canvas'); m.width = m.height = N; const x = m.getContext('2d')!, img = x.createImageData(N, N), H = new Float32Array(N * N), W = new Uint8Array(N * N), B = new Uint8Array(N * N); let lo = Infinity, hi = -Infinity;
       for (let k = 0; k < N * N; k++) { const d = this.at((k % N + 0.5) / N, ((k / N | 0) + 0.5) / N), r = groundRadius(this.T, d); H[k] = r.r; W[k] = +(r.water !== null); B[k] = +!!this.T.edit?.at(d)?.touched; if (!W[k]) { lo = Math.min(lo, r.r); hi = Math.max(hi, r.r); } }
       for (let k = 0; k < N * N; k++) { const t = (H[k] - lo) / Math.max(2, hi - lo), s = k % N ? (H[k] - H[k - 1]) / (this.span / N) * 90 : 0, col = W[k] ? [74, 146, 210] : B[k] ? [168, 128, 88] : [86 + 60 * t, 150 + 40 * t, 74 + 30 * t]; for (let q = 0; q < 3; q++) img.data[k * 4 + q] = Math.max(0, Math.min(255, col[q] + (W[k] ? 0 : s))); img.data[k * 4 + 3] = 255; } x.putImageData(img, 0, 0);
     }
-    g.imageSmoothingEnabled = true; g.drawImage(this.land!, 0, 0, S, S); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = S / 110;
+    g.imageSmoothingEnabled = true; if (ground) g.drawImage(this.land!, 0, 0, S, S); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = S / 110;
     for (const b of boxes) { const p = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => this.xy(unit(comb([b.at.at, 1], [b.at.x, x * b.w / this.T.R], [b.at.z, z * b.h / this.T.R])))); g.beginPath(); p.forEach(([x, y], i) => i ? g.lineTo(x * S, y * S) : g.moveTo(x * S, y * S)); g.closePath(); if (b.fill) { g.fillStyle = b.fill; g.fill(); } g.strokeStyle = b.color; g.stroke(); }
     for (const d of dots) { const [x, y] = this.xy(d.at); if (x < 0 || y < 0 || x > 1 || y > 1) continue; if (d.icon) { g.font = `${S / 17}px system-ui`; g.fillText(d.icon, x * S, y * S); } else { g.fillStyle = d.color!; g.beginPath(); g.arc(x * S, y * S, (d.r ?? 3) * S / 300, 0, 7); g.fill(); } }
   }

@@ -32,7 +32,7 @@ export const RING = (() => { const V = SEG + 1, r: number[] = []; for (let k = 0
 export function buildNode(T: WorldTerrain, cl: Climate, f: number, level: number, nx: number, ny: number): NodeMesh {
   const V = SEG + 1, size = 2 / 2 ** level, s0 = -1 + nx * size, t0 = -1 + ny * size, step = nodeSize(T.R, level) / SEG, n = V * V, R = T.R;
   const cd = faceToDir(f, s0 + size / 2, t0 + size / 2), ch = T.sample(cd, step).height, C: Vec3 = [cd[0] * (R + ch), cd[1] * (R + ch), cd[2] * (R + ch)];
-  const pos = new Float32Array((n + RING.length) * 3), col = new Uint8Array((n + RING.length) * 3), H = new Float64Array(n), W = new Float64Array(n).fill(NaN), dirs: Vec3[] = [], kind = new Uint8Array(n); let wet = false;
+  const pos = new Float32Array((n + RING.length) * 3), col = new Uint8Array((n + RING.length) * 3), H = new Float64Array(n), W = new Float64Array(n).fill(NaN), dirs: Vec3[] = [], kind = new Uint8Array(n), small = new Uint8Array(n); let wet = false;
   const env: (CellEnv & { rock: number })[] = [], E = T.edit?.size ? T.edit : null, k0 = 2 ** (FINE - level), at = (n0: number, i: number) => (n0 * SEG + i) * k0; // at：変えた地面の格子での番号
   const lift = (i: number, j: number) => E ? E.now(f, at(nx, i), at(ny, j)) / 1000 : 0;
   // 変えた所の細かい1枚は、いつもの地面の三角形の上に点を足す。だから、となりの1枚とぴったり合う
@@ -41,7 +41,7 @@ export function buildNode(T: WorldTerrain, cl: Climate, f: number, level: number
   for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
     const k = j * V + i, d = faceToDir(f, s0 + size * i / SEG, t0 + size * j / SEG), s = T.sample(d, Math.max(step, nodeSize(T.R, MAX_LEVEL) / SEG)), h = level < FLAT && s.water !== null ? s.water : (level > MAX_LEVEL ? under(i, j) : s.height) + lift(i, j), r = R + h;
     H[k] = h; dirs.push([d[0], d[1], d[2]]); pos[k * 3] = d[0] * r - C[0]; pos[k * 3 + 1] = d[1] * r - C[1]; pos[k * 3 + 2] = d[2] * r - C[2];
-    kind[k] = s.kind === 'land' ? 0 : s.kind === 'sea' ? 1 : s.kind === 'river' ? 2 : 3; if (s.water !== null) { W[k] = s.water; wet = true; }
+    kind[k] = s.kind === 'land' ? 0 : s.kind === 'sea' ? 1 : s.kind === 'river' ? 2 : 3; if (s.water !== null && !s.small) { W[k] = s.water; wet = true; } small[k] = s.small && s.bank < 1.4 ? s.bank < 0 ? 2 : 1 : 0; // 沢と池の水面は、流れに沿って別に描く（stream-view.ts）
     // 気候は、大きな境目をなめらかにするため、少しずらした所のセルを使う
     const w = T.riverDir(d), c = T.grid.cellAt(w[0], w[1], w[2]); env.push({ tempC: cl.tempC[c] - LAPSE * Math.max(0, s.height), precipMm: cl.precipMm[c], elevM: Math.max(0, s.height), depthM: 0, fresh: false, coast: false, ice: false, rock: T.src.rock[c] });
   }
@@ -54,13 +54,14 @@ export function buildNode(T: WorldTerrain, cl: Climate, f: number, level: number
     if (e.tempC < -4) mix([240, 246, 255], sm((-4 - e.tempC) / 3) * (1 - 0.6 * sm((g - 0.7) / 0.4)));
     if (kind[k] === 0 && H[k] < 4 && level > 11) mix([236, 214, 160], sm((4 - H[k]) / 2.5)); // 浜
     if (kind[k]) { if (level < FLAT) c = kind[k] === 1 ? [48, 122, 196] : kind[k] === 2 ? [70, 150, 214] : [74, 146, 200]; else mix(W[k] - H[k] > 30 ? [60, 110, 140] : [196, 184, 136], 0.85); }
+    if (small[k]) mix(v > 0.62 ? [150, 146, 138] : v > 0.3 ? [178, 160, 122] : [128, 122, 112], small[k] === 2 ? 0.9 : 0.55); // 川底と岸の砂利
     if (E && level > 14) { const I = at(nx, i), J = at(ny, j); if (E.touched(f, I, J)) { const now = E.now(f, I, J), low = E.low(f, I, J), s = strataAt(T, cl, f, Math.min(2 ** MAX_LEVEL - 1, I >> 6), Math.min(2 ** MAX_LEVEL - 1, J >> 6)), l = now > low + 20 || now > -20 ? s.layers[0][0] : layerAt(s, -now / 1000); mix(l === 'rock' ? [[118, 118, 128], [186, 152, 122], [158, 112, 100], [150, 128, 150], [188, 170, 124]][s.rock] : GROUND[l], 0.94 * (1 - E.heal(f, I, J) * (l === 'rock' ? 0.5 : 1))); } }
     const q = 0.93 + 0.14 * v; for (let o = 0; o < 3; o++) col[k * 3 + o] = Math.max(0, Math.min(255, c[o] * q));
   }
   const drop = step * 1.2 + 2; RING.forEach((k, i) => { const o = (n + i) * 3; for (let q = 0; q < 3; q++) { pos[o + q] = pos[k * 3 + q] - dirs[k][q] * drop; col[o + q] = col[k * 3 + q]; } });
   let water: Float32Array | null = null;
   if (wet && level >= FLAT) { // 水面：川岸では地面の下にもぐるので、岸の形がそのまま水ぎわになる
-    water = new Float32Array(n * 3); for (let k = 0; k < n; k++) { let h = W[k]; if (h !== h || kind[k] === 0) { h = -1e9; const i = k % V, j = (k / V) | 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const x = i + a, y = j + b; if (x < 0 || y < 0 || x > SEG || y > SEG) continue; const m = y * V + x; if (kind[m]) h = Math.max(h, W[m]); } if (h < -1e8) h = H[k] - 4; } const r = R + h; water[k * 3] = dirs[k][0] * r - C[0]; water[k * 3 + 1] = dirs[k][1] * r - C[1]; water[k * 3 + 2] = dirs[k][2] * r - C[2]; }
+    water = new Float32Array(n * 3); for (let k = 0; k < n; k++) { let h = W[k]; if (h !== h || kind[k] === 0) { h = -1e9; const i = k % V, j = (k / V) | 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const x = i + a, y = j + b; if (x < 0 || y < 0 || x > SEG || y > SEG) continue; const m = y * V + x; if (kind[m] && W[m] === W[m]) h = Math.max(h, W[m]); } if (h < -1e8) h = H[k] - 4; } const r = R + h; water[k * 3] = dirs[k][0] * r - C[0]; water[k * 3 + 1] = dirs[k][1] * r - C[1]; water[k * 3 + 2] = dirs[k][2] * r - C[2]; }
   }
   return { center: C, pos, col, water };
 }

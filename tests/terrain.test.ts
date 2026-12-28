@@ -38,12 +38,13 @@ describe('継ぎ目のない地形', () => {
     for (let c = 0; c < G.cellCount; c++) { const r = g.receiver[c]; if (r >= 0 && !Number.isNaN(T.river[c]) && !Number.isNaN(T.river[r]) && T.lakeOf[c] < 0 && T.elev0(c) + 1 > T.river[r]) expect(T.river[r]).toBeLessThan(T.river[c]); }
   });
   it('補った分を引くと、科学計算の標高に戻る', () => { for (let c = 0; c < G.cellCount; c += 97) { const d = unit(comb([ctr(c), 1], [[0.3, 0.2, 0.1], 0.004])), s = T.sample(d); expect(s.science + s.added).toBeCloseTo(s.height, 6); expect(s.science).toBeCloseTo(T.science(d), 9); } });
-  it('決めた場所の高さは変わらない（変えるときは版を上げる）', () => { expect(TERRAIN_VERSION).toBe(2); for (const s of SITES.sites.slice(0, 3)) expect(T1.sample(toDir(s)).height).toBe(T.sample(toDir(s)).height); expect(SITES.sites.map(s => Math.round(T.sample(toDir(s)).height * 100) / 100)).toMatchInlineSnapshot(`
+  it('決めた場所の高さは変わらない（変えるときは版を上げる）', () => { expect(TERRAIN_VERSION).toBe(3); for (const s of SITES.sites.slice(0, 3)) expect(T1.sample(toDir(s)).height).toBe(T.sample(toDir(s)).height); expect(SITES.sites.map(s => Math.round(T.sample(toDir(s)).height * 100) / 100)).toMatchInlineSnapshot(`
     [
       610.45,
       2.5,
       2178.93,
       1018.96,
+      1366.57,
     ]
   `); });
 });

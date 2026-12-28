@@ -34,6 +34,10 @@ export const MAX_HOUSES = 200, SLEEP_RATE = 30, DAY_MIN = 1440;
 export const MAX_FIRES = 20, MAX_FUEL = 180, SLOTS = 4;
 /** くべたときに、のびる時間 [分] */
 export const FUEL: Record<string, number> = { dry_branch: 40, log_short: 120 };
+/** くんだままの水は、ときどきおなかをこわす。わかすと安全になる（新しい地球だけの決まり） */
+if (ITEMS.water_bark.food) ITEMS.water_bark.food.rawRisk = 0.05;
+(ITEMS as Record<string, unknown>).boiled_water ??= { ...ITEMS.water_bark, id: 'boiled_water', atlasId: '', name: 'わかした水', icon: '🫖', note: '焚き火でわかした、安全な水', source: '焚き火の「料理する」で、くんだ水をわかす', food: { ...ITEMS.water_bark.food!, rawRisk: 0 } };
+export const isWater = (id: string) => id === 'water_bark' || id === 'boiled_water';
 export const foodLike = (id: string) => !!ITEMS[id]?.food;
 export const FIRE_RECIPE = RECIPES.find(r => r.id === 'campfire')!;
 /** いまの時代（石器）で使える調理方法 */
@@ -187,10 +191,12 @@ export class Camp {
   }
   async eat(id: string): Promise<'ok' | 'sick' | null> {
     const f = this.foodOf(id); if (!f) return null; const sick = this.rnd() < (f.rawRisk ?? 0);
-    const ok = await this.op(h => { if (!(h.items[id] > 0)) return false; h.items[id]--; if (id === 'water_bark') h.items.bark_container = (h.items.bark_container ?? 0) + 1; return true; }, b => eatInto(b, f, sick)); return ok ? sick ? 'sick' : 'ok' : null;
+    const ok = await this.op(h => { if (!(h.items[id] > 0)) return false; h.items[id]--; if (isWater(id)) h.items.bark_container = (h.items.bark_container ?? 0) + 1; return true; }, b => eatInto(b, f, sick)); return ok ? sick ? 'sick' : 'ok' : null;
   }
   /** 川の水を飲む。生水は 5% でおなかをこわす */
   async drink(): Promise<'ok' | 'sick'> { const sick = this.rnd() < 0.05; await this.op(() => true, b => { b.water = Math.min(MAX_WATER, b.water + 0.5); if (sick) b.sick = Math.max(b.sick, 180); }); return sick ? 'sick' : 'ok'; }
+  /** くんだ水を、まとめてわかす。わかした数を返す */
+  async boil(): Promise<number> { let n = 0; const ok = await this.op(h => { n = h.items.water_bark ?? 0; if (!n || !this.fires.some(f => f.lit)) return false; delete h.items.water_bark; h.items.boiled_water = (h.items.boiled_water ?? 0) + n; return true; }, () => {}); return ok ? n : 0; }
   fill() { return this.op(h => { if (!(h.items.bark_container > 0)) return false; h.items.bark_container--; h.items.water_bark = (h.items.water_bark ?? 0) + 1; return true; }, () => {}); }
   /** 気を失ったあと */
   recover() { const b = this.body; b.hp = 100; b.kcal = Math.max(b.kcal, 800); b.water = Math.max(b.water, 1.5); b.sick = 0; b.temp = 37; b.fatigue = Math.min(b.fatigue, 40); return this.save(); }

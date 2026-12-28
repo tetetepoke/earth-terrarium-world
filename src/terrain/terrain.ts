@@ -11,8 +11,9 @@
 import type { Edits } from './edit';
 import { CubeSphereGrid, dirToFace, faceToDir, type Vec3 } from '@et/sim/cubesphere';
 import { Noise3 } from '@et/sim/noise';
+import { STREAM_DETAIL, Streams } from './streams';
 
-export const TERRAIN_VERSION = 2;
+export const TERRAIN_VERSION = 3;
 /** 作る細かさの限界 [m] */
 export const FINEST = 2;
 /** 川として通す最小の流量 [m³/s]（generateRegion と同じ） */
@@ -23,7 +24,8 @@ const ROUGH = [0.6, 0.6, 1, 1, 0.35]; // 岩石の種類ごとの険しさ（gen
 
 export interface TerrainSource { N: number; seed: string; planetRadius: number; seaLevel: number; height: Float32Array; slope: Float32Array; rock: Uint8Array; receiver: Int32Array; discharge: Float32Array;
   /** 湖の水の量。科学計算の値のまま（kg/m²。1000 で 1 m） */ lake?: Float32Array;
-  /** 版1のころに建てた家。湖の中になる所は、島として残す */ keep?: Vec3[] }
+  /** 版1のころに建てた家。湖の中になる所は、島として残す */ keep?: Vec3[];
+  /** 版3から：沢・小川・池。1年の雨 [mm] と気温 [℃]。渡さなければ、版2の地形になる */ rain?: Float32Array; temp?: Float32Array; /** 沢ができる前に作った物。そのまわりの地面は変えない */ hold?: Vec3[] }
 export interface Sample {
   /** 海面からの高さ [m] */ height: number;
   /** 科学計算の標高（セルの間は補間） [m] */ science: number;
@@ -32,6 +34,7 @@ export interface Sample {
   kind: 'land' | 'sea' | 'river' | 'lake';
   /** いちばん近い川か湖の岸までの、およその距離 [m]。水の中は負。遠ければ Infinity */ bank: number;
   /** それは川か、湖か */ by: 'river' | 'lake';
+  /** 沢・小川・池（streams.ts） */ small?: true;
 }
 /** 川の1区間：直線 a→b（向き）、両端の水面の高さ・川幅の半分、深さ、谷底の平地の広さ [川幅の半分の何倍か] */
 export interface Seg { a: Vec3; b: Vec3; za: number; zb: number; ha: number; hb: number; depth: number; plain: number; /** 岸から離れるほど、ならした地面が下がる傾き */ fall: number }
@@ -78,8 +81,9 @@ export class WorldTerrain {
     this.nWarp = new Noise3(src.seed, 'world-terrain-1-warp'); this.nRelief = new Noise3(src.seed, 'world-terrain-1-relief'); this.nRidge = new Noise3(src.seed, 'world-terrain-1-ridge');
     this.nLake = new Noise3(src.seed, 'world-terrain-2-lake'); this.keep = src.keep ?? [];
     this.river = new Float64Array(n).fill(NaN); this.segs = new Array(n); this.lakeOf = new Int16Array(n).fill(-1); if (src.lake) this.findLakes(src.lake);
-    this.traceRivers();
+    this.traceRivers(); if (src.rain && src.temp) this.streams = new Streams(this, src.rain, src.temp, src.hold);
   }
+  /** 沢・小川・池。版2の地形には無い */ streams: Streams | null = null;
 
   // ---------- 科学計算の値の補間 ----------
   /** セルを4つに分けて補間する。中心はそのセルの値、辺の中点は両側の平均、角は接するセルの平均。どの境目でも両側が同じ値になる */
@@ -188,7 +192,9 @@ export class WorldTerrain {
   riverDir(d: Vec3): Vec3 { const s = this.shift(d), q = this.moved(d, s.n, s.w), p = dirToFace(q[0], q[1], q[2]), N = this.grid.N; return this.moved(d, s.n, lerp(s.w, 1, smooth(this.blend(this.elev, this.corner, p.f, (p.s + 1) / 2 * N, (p.t + 1) / 2 * N) / 60))); }
 
   /** detail：作る細かさ [m]。粗くすると、細かい波を順に省く（大きな形は変わらない）。rivers：川の谷を掘るか */
-  sample(d: Vec3, detail = FINEST, rivers = true): Sample {
+  sample(d: Vec3, detail = FINEST, rivers = true): Sample { const s = this.plain(d, detail, rivers); return this.streams && rivers && detail <= STREAM_DETAIL ? this.streams.carve(d, s) : s; }
+  /** 沢・小川・池をほる前の地形 */
+  plain(d: Vec3, detail = FINEST, rivers = true): Sample {
     const g = this.grid, N = g.N, sh = this.shift(d), Q = this.moved(d, sh.n, sh.w), p = dirToFace(Q[0], Q[1], Q[2]), x = (p.s + 1) / 2 * N, y = (p.t + 1) / 2 * N;
     const base = this.blend(this.elev, this.corner, p.f, x, y), rel = this.blend(this.relief, this.reliefCorner, p.f, x, y), rid = this.blend(this.ridge, this.ridgeCorner, p.f, x, y);
     // 起伏は、海面をまたがない大きさまで。海岸の近くほど低くなだらか
