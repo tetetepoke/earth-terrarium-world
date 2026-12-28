@@ -132,6 +132,9 @@ Phase 1 で今の公開ページを開く理由は、セーブを読む版と書
 
 | ファイル | 役目 |
 |---|---|
+| `src/terrain/streams.ts` | 沢・小川・滝・池の道すじと水面。雨・気温・標高から毎回同じ形を作る |
+| `src/adventure/stream-view.ts` | その水面、石・葦・流木・しぶきの絵 |
+| `src/sound/` | 合成音の声(voices)、音量と向き(mixer)、場所・時刻・天気に合わせる(soundscape) |
 | `src/terrain/terrain.ts` | 向き→高さの関数。科学の標高、補った分、川、版 |
 | `src/terrain/node.ts` | 地面1枚・木・草・岩を作る。足元の高さも同じ格子から出す |
 | `src/terrain/ground.ts` | 四分木で並べる。Web Worker で作り、粗い1枚があるうちは穴を見せない |
