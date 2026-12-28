@@ -175,6 +175,10 @@ export class EarthScreen {
     this.view!.flyToStage(1, this.vec(this.dirOf(c))); this.card(toGeo(this.dirOf(c)));
   }
   setMode(m: MapMode) { this.mode = m; this.view?.setMode(m); }
+  /** コントローラー：左で回し、右の上下で近づく・離れる、左右で向きを変える */
+  padMove(lx: number, ly: number, rx: number, ry: number, dt: number) { const c = this.view?.cam; if (!c || !this.earth) return; const h = this.canvas.clientHeight; if (lx || ly) c.pan(-lx * h * 0.7 * dt, -ly * h * 0.7 * dt, h); if (rx) c.rotateHeading(-rx * 1.4 * dt); if (ry) c.zoom(Math.exp(ry * 1.3 * dt)); }
+  /** コントローラー：画面のまん中の場所を選ぶ */
+  padPick() { if (!this.view || !this.earth) return; const d = this.view.focusDir(); this.view.showMarker(d.clone()); this.picked(d); }
   zoom(k: number) { const c = this.view?.cam; if (!c) return; const d = THREE.MathUtils.clamp(c.distance * k, 0.2, c.maxDistance); c.flyTo(c.up(), d, c.maxTilt(d) * 0.9); }
   /** ほかの画面にいる間は描かない（電池とメモリの節約） */
   setActive(on: boolean) { this.active = on; if (this.earth) this.view!.setPaused(!on); }

@@ -11,6 +11,7 @@ import { toDir, toGeo, validGeo } from '../world/geo';
 import { sites } from '../adventure/sites';
 import type { AtlasScreen } from '../atlas/atlas';
 import { stopZoom } from './no-zoom';
+import { PadControl } from './pad';
 import type { Spot, Walk } from '../adventure/walk';
 
 const store = new WorldStore();
@@ -63,7 +64,7 @@ let walk: Walk | null = null, walks = 0; const SPOT = 'etWorld.walk.v1';
 const lastSpot = (): Spot | null => { try { const s = JSON.parse(localStorage.getItem(SPOT) ?? 'null'); return validGeo(s) ? s as Spot : null; } catch { return null; } };
 const keepSpot = (s: Spot) => { try { localStorage.setItem(SPOT, JSON.stringify(s)); } catch { /* 保存できない設定でも歩ける */ } };
 const walkId = () => /^#walk(?:-(\w+))?$/.exec(location.hash);
-const endWalk = () => { walks++; walk?.close(); walk = null; $('#walk').hidden = true; };
+const endWalk = () => { walks++; walk?.close(); walk = null; $('#walk').classList.remove('high'); $('#walk').hidden = true; };
 /** 選んだ場所に主人公が降り立つ */
 function goWalk(s: Spot) { hideSheet(); keepSpot(s); if (location.hash !== '#walk') history.pushState(null, '', '#walk'); void startWalk(s, true); }
 /** 地球で：行った所を選ぶと、そこを見せる */
@@ -75,8 +76,9 @@ const dirOf = (p: { lat: number; lon: number }) => { const [x, y, z] = toDir(p);
 async function recall() {
   const KEY = 'etWorld.trail.v1'; try { if (localStorage.getItem(KEY)) return; if (!store.places.some(p => p.kind === 'trail')) for (const x of pastPlaces(store, lastSpot(), Date.now())) await store.visit(x.pos, earth.placeName(earth.cell(dirOf(x.pos))), x.at); localStorage.setItem(KEY, '1'); } catch (e) { console.error(e); }
 }
+const leaveWalk = () => { endWalk(); const p = lastSpot(); void open('earth'); if (p) earth.visitPos(p); };
 async function startWalk(s: Spot | null, fresh = false) {
-  endWalk(); const my = walks, box = $('#walk'), leave = () => { endWalk(); const p = lastSpot(); void open('earth'); if (p) earth.visitPos(p); }; box.hidden = false; earth.setActive(false);
+  endWalk(); const my = walks, box = $('#walk'), leave = leaveWalk; box.hidden = false; earth.setActive(false);
   box.innerHTML = '<div class="cover" role="status">降りています…</div>';
   const stop = (m: string) => { box.innerHTML = `<div class="empty"><p>${m}</p><button class="go">もどる</button></div>`; $('button', box).onclick = () => { endWalk(); void open('earth'); }; };
   try {
@@ -107,4 +109,5 @@ void (async () => {
   // 地球を待っていた図鑑は、読み込みが終わったら書き直す
   if ((tab as Tab) === 'atlas') (atlas as AtlasScreen | null)?.show();
 })();
+new PadControl({ tab: () => tab, open: t => void open(t), walk: () => walk, leave: () => leaveWalk(), earth });
 (window as unknown as Record<string, unknown>).__world = { earth, store, sheet, tab: () => tab, atlas: () => atlas, walk: () => walk };
