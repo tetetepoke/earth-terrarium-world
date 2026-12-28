@@ -18,6 +18,7 @@ import { hold, use } from './craft';
 import { Digging, Job, PAD, WHY, frameAt, type Frame3, type Move, type Plan } from './dig';
 import { DIGGERS, FILLERS, UNIT, bestDigger, fillable, gain, isDigger, litres, spend, YIELD, type Pile } from './dig-tools';
 import type { Yard } from './yard';
+type Taken = { id: string; stock: Record<string, number>; felled?: true };
 
 export const SIZES = [3, 5, 10, 15];
 const TURN = 1, LAYER: Record<Layer, string> = { soil: '土', sand: '砂', clay: '粘土', rock: '岩' };
@@ -51,20 +52,22 @@ export class Earthworks {
   private again: 'dig' | 'pile' = 'dig';
   private pile(): Pile { return { items: this.h.store.bag, loose: this.h.store.loose }; }
   /** 建物・焚き火・木のそばは変えない */
-  private near(moves: Move[]): string | null {
+  near(moves: Move[]): string | null {
     const R = this.h.T.R; if (!moves.length) return null; const c = moves[moves.length >> 1].v.d, far = (d: Vec3) => Math.hypot(...comb([d, 1], [c, -1])) * R;
     for (const p of this.h.camp.houses) { const f = this.h.yard.frame(p); if (far(f.d) > 40) continue; const s = HOUSES[p.kind as HouseKind], w = Math.max(0.5, s.w / 2) + 0.35, d = Math.max(0.5, s.d / 2) + 0.35; if (moves.some(m => { const q = comb([m.v.d, R], [f.d, -R]); return Math.abs(q[0] * f.x[0] + q[1] * f.x[1] + q[2] * f.x[2]) < w && Math.abs(q[0] * f.z[0] + q[1] * f.z[1] + q[2] * f.z[2]) < d; })) return `${s.name}に近すぎます。離れた所で行うか、先に片づけてください`; }
     for (const p of this.h.camp.fires) { const d = toDir(p) as Vec3; if (far(d) < 40 && moves.some(m => Math.hypot(...comb([m.v.d, 1], [d, -1])) * R < 1.1)) return '焚き火に近すぎます。離れた所で行ってください'; }
     const n = this.h.ground.standing(p => { const d = unit(p); return far(d) < 40 && moves.some(m => Math.hypot(...comb([m.v.d, 1], [d, -1])) * R < 0.9); }); return n ? `木が${n}本 立っています。先に、石斧で切り倒してください` : null;
   }
-  /** 地面と持ち物を、いっしょに保存する。書けたときだけ、地面を描き直す */
-  private async commit(moves: () => Move[], work: (h: Hands) => boolean): Promise<boolean> {
-    const D = this.D; let done: Move[] = [], land: ReturnType<Digging['patches']> = []; this.saving = true;
-    try {
-      const ok = await this.h.camp.op(q => { const h = q as unknown as Hands; if (!work(h)) return false; done = moves(); land = D.patches(done); h.land = land; return true; }, () => {});
-      if (ok && !this.h.closed()) { for (const p of land) this.h.E.set(p); this.h.ground.patch(land, done.map(m => [m.v.f, m.v.i, m.v.j])); } return ok;
-    } finally { this.saving = false; }
+  private line: Promise<unknown> = Promise.resolve();
+  /** 地面・持ち物・仲間の荷物を、いっしょに保存する。書けたときだけ、地面を描き直す。1つずつ順に行うので、何人で掘っても、同じ土を2回取ることはない */
+  commit(moves: () => Move[], work: (h: Hands) => boolean | Taken[], live: Parameters<Camp['op']>[1] = () => {}): Promise<boolean> {
+    const run = async () => {
+      const D = this.D; let done: Move[] = [], land: ReturnType<Digging['patches']> = [];
+      const ok = await this.h.camp.op(q => { const h = q as unknown as Hands, r = work(h); if (!r) return false; done = moves(); if (done.some(m => D.E.now(m.v.f, m.v.i, m.v.j) !== m.v.now)) return false; /* ほかの人が、先に変えていた */ if (done.length) { land = D.patches(done); h.land = land; } return r; }, live);
+      if (ok && !this.h.closed()) { for (const p of land) this.h.E.set(p); if (land.length) this.h.ground.patch(land, done.map(m => [m.v.f, m.v.i, m.v.j])); } return ok;
+    }, p = this.line.then(run); this.line = p.catch(() => {}); return p;
   }
+  private async mine(moves: () => Move[], work: (h: Hands) => boolean) { this.saving = true; try { return await this.commit(moves, work); } finally { this.saving = false; } }
   private async found(ores: string[]) { const l: string[] = []; for (const i of new Set(ores)) if (ITEMS[i].atlasId && await this.h.store.discover(ITEMS[i].atlasId, 'got', toGeo(this.h.me().dir))) l.push(ITEMS[i].name); return l.length ? `（新しい発見：${l.join('・')}）` : ''; }
   private told(before: Record<string, number>, ores: string[]) { const b = this.h.store.bag, l = ['soil', 'sand', 'clay', 'stone', ...new Set(ores)].filter((i, k, a) => a.indexOf(i) === k).map(i => [i, (b[i] ?? 0) - (before[i] ?? 0)] as const).filter(x => x[1] > 0); return l.map(([i, n]) => `${ITEMS[i].icon}${ITEMS[i].name}×${n}`).join('　'); }
 
@@ -73,14 +76,14 @@ export class Earthworks {
     if (typeof p === 'string') { this.down = false; return toast(p === 'none' ? hard ? this.tooHard(hard) : '急すぎて、これより深く掘れません。まわりから広げましょう' : WHY[p]); } if (no) { this.down = false; return toast(no); }
     if (hard && p.cut < 0.02) { this.down = false; return toast(this.tooHard(hard)); }
     const before = { ...this.h.store.bag }, ores: string[] = []; this.h.act(DIGGERS[t].sec, t);
-    window.setTimeout(() => { if (this.h.closed()) return; void this.commit(() => p.moves, h => { for (const [k, l] of Object.entries(p.litres) as [Layer, number][]) gain(h, YIELD[k], l); ores.length = 0; for (const m of p.moves) if (m.to < m.v.now) ores.push(...this.D.cutBy(m.v, m.to).ores); for (const i of ores) h.items[i] = (h.items[i] ?? 0) + 1; if (t !== 'hand' && use(h, t)) broke = true; return true; }).then(async ok => { if (!ok || this.h.closed()) return; const s = this.told(before, ores), n = await this.found(ores); if (this.h.closed()) return; if (broke) { this.down = false; toast(`${ITEMS[t].name}が壊れました`); } else if (s) toast(s + n); this.h.changed(); }).catch(this.h.oops); }, DIGGERS[t].sec * 600); let broke = false;
+    window.setTimeout(() => { if (this.h.closed()) return; void this.mine(() => p.moves, h => { for (const [k, l] of Object.entries(p.litres) as [Layer, number][]) gain(h, YIELD[k], l); ores.length = 0; for (const m of p.moves) if (m.to < m.v.now) ores.push(...this.D.cutBy(m.v, m.to).ores); for (const i of ores) h.items[i] = (h.items[i] ?? 0) + 1; if (t !== 'hand' && use(h, t)) broke = true; return true; }).then(async ok => { if (!ok || this.h.closed()) return; const s = this.told(before, ores), n = await this.found(ores); if (this.h.closed()) return; if (broke) { this.down = false; toast(`${ITEMS[t].name}が壊れました`); } else if (s) toast(s + n); this.h.changed(); }).catch(this.h.oops); }, DIGGERS[t].sec * 600); let broke = false;
   }
   private tooHard(k: Layer) { return k === 'rock' ? 'かたい岩です。「石のつるはし」を持つと掘れます' : `${LAYER[k]}の層です。素手では掘れません。「掘り棒」か「石のシャベル」を使いましょう`; }
   fill() {
     const t = this.tool; if (!t || !this.h.free() || this.saving) return; const { plan: p, hole } = this.D.pile(this.spot(DIGGERS[t].width), t); if (typeof p === 'string') { this.down = false; return toast(p === 'none' ? hole ? '元の高さまで埋まりました' : 'これより急には盛れません。まわりから広げましょう' : WHY[p]); }
     const no = this.near(p.moves), need = p.fill * 1000, have = fillable(this.pile()); if (no) { this.down = false; return toast(no); }
     if (have + 0.01 < need) { const k = have / need; for (const m of p.moves) m.to = m.v.now + Math.floor((m.to - m.v.now) * k); this.down = false; if (k < 0.05 || !p.moves.some(m => m.to > m.v.now)) return toast('土がたりません。地面を掘ると取れます'); }
-    this.h.act(DIGGERS[t].sec * 0.9, t); window.setTimeout(() => { if (this.h.closed()) return; void this.commit(() => p.moves, h => spend(h, p.moves.reduce((a, m) => a + (m.to - m.v.now) * this.D.area(m.v), 0))).then(ok => { if (!this.h.closed() && ok) this.h.changed(); }).catch(this.h.oops); }, DIGGERS[t].sec * 540);
+    this.h.act(DIGGERS[t].sec * 0.9, t); window.setTimeout(() => { if (this.h.closed()) return; void this.mine(() => p.moves, h => spend(h, p.moves.reduce((a, m) => a + (m.to - m.v.now) * this.D.area(m.v), 0))).then(ok => { if (!this.h.closed() && ok) this.h.changed(); }).catch(this.h.oops); }, DIGGERS[t].sec * 540);
   }
 
   // ---------- 一括の整地 ----------
@@ -103,9 +106,9 @@ export class Earthworks {
     }; draw();
   }
   private before: Record<string, number> = {}; private ores: string[] = [];
-  private clearGhost() { if (!this.ghost) return; this.h.scene.remove(this.ghost); this.ghost.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose(); }); this.ghost = null; }
+  clearGhost() { if (!this.ghost) return; this.h.scene.remove(this.ghost); this.ghost.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose(); }); this.ghost = null; }
   /** 完成予定の地面。掘る所は橙、盛る所は青 */
-  private ghostly(F: Frame3, p: Plan | null, size: number) {
+  ghostly(F: Frame3, p: Plan | null, size: number, fine = !!p) {
     this.clearGhost(); const R = this.h.T.R, r0 = groundRadius(this.h.T, F.at).r, O = this.origin = comb([F.at, r0]), g = this.ghost = new THREE.Group(), half = size / 2;
     if (p) {
       const to = new Map(p.moves.map(m => [m.v, m.to])), ix = new Map<string, number>(), pos: number[] = [], col: number[] = [], tri: number[] = [];
@@ -114,7 +117,7 @@ export class Earthworks {
       const m = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3)).setIndex(tri), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.68, depthTest: false, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.frustumCulled = false; m.renderOrder = 3; g.add(m);
     }
     const lift = (x: number, z: number) => { const d = unit(comb([F.at, 1], [F.x, x / R], [F.z, z / R])); return comb([d, (p?.level !== undefined ? R + p.level : groundRadius(this.h.T, d).r) + 0.06], [O, -1]); }, edge: number[] = []; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) edge.push(...lift(a * half, b * half));
-    const l = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(edge, 3)), new THREE.LineBasicMaterial({ color: p ? '#ffffff' : '#ff7a6a', depthTest: false, transparent: true, fog: false })); l.frustumCulled = false; l.renderOrder = 4; g.add(l); this.h.scene.add(g);
+    const l = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(edge, 3)), new THREE.LineBasicMaterial({ color: fine ? '#ffffff' : '#ff7a6a', depthTest: false, transparent: true, fog: false })); l.frustumCulled = false; l.renderOrder = 4; g.add(l); this.h.scene.add(g);
   }
   private bar() { const b = $('.jobbar', this.h.root), j = this.job; b.hidden = !j; if (!j) return; const k = Math.floor(j.done / j.total * 100), t = `⛰️ 整地しています ${k}%`; if ($('b', b).textContent !== t) $('b', b).textContent = t; $('i', b).style.width = `${k}%`; }
   /** 作業をやめる。そこまでの分は残る */
@@ -123,15 +126,15 @@ export class Earthworks {
   tick(dt: number) {
     const j = this.job; if (!j) { if (this.down && this.h.free() && !this.saving && this.seen.dig) this.again === 'dig' ? this.dig() : this.fill(); return; }
     this.wait -= dt; if (this.wait > 0 || this.saving) return; this.wait = TURN; const tool = bestDigger(this.h.store.bag, 0)!; this.h.act(TURN + 0.15, tool); let s: ReturnType<Job['step']> | null = null; const broke: string[] = [];
-    void this.commit(() => s!.moves, h => { s = j.step(TURN, h); for (const [t, n] of Object.entries(s.used)) if (t !== 'hand' && use(h, t, Math.max(1, Math.round(n)))) broke.push(t); return s.moves.length > 0; }).then(async ok => {
+    void this.mine(() => s!.moves, h => { s = j.step(TURN, h); for (const [t, n] of Object.entries(s.used)) if (t !== 'hand' && use(h, t, Math.max(1, Math.round(n)))) broke.push(t); return s.moves.length > 0; }).then(async ok => {
       if (this.h.closed()) return; if (s) this.ores.push(...s.ores); this.h.changed(); if (this.job !== j) return; this.bar(); if (broke.length) toast(`${ITEMS[broke[0]].name}が壊れました。${j.over ? '' : 'ほかの道具で続けます'}`);
-      if (j.stop) return this.halt(`${j.stop}。そこまでの分は残ります`); if (j.over || !ok) { this.job = null; this.bar(); const got = this.told(this.before, this.ores), n = await this.found(this.ores); if (!this.h.closed()) toast(`⛰️ 平らになりました。家や柵を建てられます${got ? `　${got}` : ''}${n}`); }
+      if (!ok && !j.over) { j.undo(s?.moves ?? []); return this.halt('ほかの人が同じ所を変えたので、作業を止めました。もう一度、整地を選んでください'); } if (j.stop) return this.halt(`${j.stop}。そこまでの分は残ります`); if (j.over || !ok) { this.job = null; this.bar(); const got = this.told(this.before, this.ores), n = await this.found(this.ores); if (!this.h.closed()) toast(`⛰️ 平らになりました。家や柵を建てられます${got ? `　${got}` : ''}${n}`); }
     }).catch(e => { if (s) j.undo(s.moves); this.halt('保存できなかったので、作業を止めました。空き容量を確かめてください'); this.h.oops(e); });
   }
   /** 建てる前に、足もとを平らにする。土が足りないときや、まわりに物があるときは、そのまま（前と同じ建て方） */
   async foundation(kind: HouseKind, at: Vec3, face: Vec3): Promise<boolean> {
     if (kind === 'fence' || kind === 'trap') return false; const s = HOUSES[kind], F = frameAt(at, face), p = this.D.level(F, s.w / 2, s.d / 2); if (typeof p === 'string' || !p.moves.some(m => Math.abs(m.to - m.v.now) > 15) || this.near(p.moves)) return false;
-    return this.commit(() => p.moves, h => { const a: Pile = { items: { ...h.items }, loose: { ...h.loose } }; for (const [k, l] of Object.entries(p.litres) as [Layer, number][]) gain(a, YIELD[k], l); if (!spend(a, p.fill * 1000)) return false; h.items = a.items; h.loose = a.loose; return true; });
+    return this.mine(() => p.moves, h => { const a: Pile = { items: { ...h.items }, loose: { ...h.loose } }; for (const [k, l] of Object.entries(p.litres) as [Layer, number][]) gain(a, YIELD[k], l); if (!spend(a, p.fill * 1000)) return false; h.items = a.items; h.loose = a.loose; return true; });
   }
   /** 目印と、完成予定の置き直し */
   draw(rel: (v: Vec3) => THREE.Vector3, frame: number) {

@@ -1,0 +1,17 @@
+// 仲間への指示の記録の形と確かめ（最初の画面でも読むので、地形や3Dは読み込まない）
+export type OrderKind = 'level' | 'dig' | 'fill' | 'wood' | 'haul';
+/** 運ぶ物の種類 */ export type Group = 'all' | 'earth' | 'wood' | 'stone' | 'food';
+/** 1つの指示。どこまで進んだかは、地面・木・物置そのものから分かるので、途中で閉じても続きからできる */
+export interface Order {
+  id: number; kind: OrderKind; /** 範囲の中心、向き [度]、半分の幅と奥行き [m] */ lat: number; lon: number; rot: number; w: number; h: number;
+  /** できあがりの高さ [m] */ level?: number; /** 頼まれている人（People の key） */ who: string[];
+  /** 運ぶ先の物置。null なら現場に積む */ box: number | null; /** 運ぶ元。正は物置、負は指示の現場に積んだ山 */ from?: number; group?: Group;
+  /** はじめの量（m³・本・個）と、木と荷物の済んだ数 */ total: number; done: number; state: 'on' | 'pause' | 'done'; made: number;
+  /** 現場に積んである物と、1個にならない残り [L] */ pile: Record<string, number>; loose: Record<string, number>;
+}
+export const MAX_ORDERS = 20, MAX_HALF = 12;
+const n = (...l: unknown[]) => l.every(x => Number.isFinite(x)), count = (o: unknown, whole: boolean) => !!o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).length <= 80 && Object.entries(o).every(([k, v]) => /^[a-z][a-z0-9_]{0,40}$/.test(k) && Number.isFinite(v) && (v as number) >= 0 && (!whole || Number.isInteger(v)));
+export function validOrder(p: unknown): p is Order {
+  const o = p as Order; return !!o && Number.isInteger(o.id) && o.id > 0 && ['level', 'dig', 'fill', 'wood', 'haul'].includes(o.kind) && n(o.lat, o.lon, o.rot, o.w, o.h, o.total, o.done, o.made) && Math.abs(o.lat) <= 90 && Math.abs(o.lon) <= 180 && o.w > 0 && o.w <= MAX_HALF && o.h > 0 && o.h <= MAX_HALF && o.total >= 0 && o.done >= 0 && (o.level === undefined || n(o.level))
+    && Array.isArray(o.who) && o.who.length <= 12 && o.who.every(k => typeof k === 'string' && k.length <= 40) && (o.box === null || Number.isInteger(o.box)) && (o.from === undefined || Number.isInteger(o.from)) && (o.group === undefined || ['all', 'earth', 'wood', 'stone', 'food'].includes(o.group)) && ['on', 'pause', 'done'].includes(o.state) && count(o.pile, true) && count(o.loose, false);
+}

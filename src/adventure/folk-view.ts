@@ -9,11 +9,11 @@ import { groundRadius } from '../terrain/node';
 import { comb, cross } from '../terrain/vec';
 import type { Folk, People } from './people';
 
-interface Body { o: THREE.Group; mixer: THREE.AnimationMixer; acts: Map<string, THREE.AnimationAction>; cur: string; tag: THREE.Sprite; text: string; y: number; hand: THREE.Object3D | null; arm: string; tool: THREE.Group | null }
+interface Body { o: THREE.Group; mixer: THREE.AnimationMixer; acts: Map<string, THREE.AnimationAction>; cur: string; tag: THREE.Sprite; text: string; y: number; hand: THREE.Object3D | null; arm: string; tool: THREE.Group | null; /** 背負っている荷物 */ load: THREE.Mesh }
 export interface Hero { scene: THREE.Object3D; clips: THREE.AnimationClip[]; scale: number; foot: number }
-const SEE = 160;
+const SEE = 160, PACK = new THREE.DodecahedronGeometry(0.26), SACK = new THREE.MeshLambertMaterial({ color: '#9a7347', flatShading: true });
 export class FolkView {
-  readonly group = new THREE.Group(); private bodies = new Map<string, Body>(); private camps = new Map<string, { o: THREE.Group; smoke: THREE.Mesh; at: Vec3 }>(); hero: Hero | null = null;
+  readonly group = new THREE.Group(); private bodies = new Map<string, Body>(); private camps = new Map<string, { o: THREE.Group; smoke: THREE.Mesh; at: Vec3 }>(); hero: Hero | null = null; /** 頭の上の印と、荷物の量 0〜1 */ mark: ((f: Folk) => { icon: string; load: number }) | null = null;
   constructor(private T: WorldTerrain, /** 手に持った形にした武器 */ private shape: (id: string) => Promise<THREE.Object3D>) {}
   /** 渡した武器を、右手に持たせる */
   private hold(b: Body, arm: string) {
@@ -23,24 +23,24 @@ export class FolkView {
   private body(f: Folk): Body {
     const h = this.hero!, m = cloneSkinned(h.scene), o = new THREE.Group(), k = h.scale * (f.p.sex === 'f' ? 0.96 : 1.02), L = f.p.look; m.scale.setScalar(k); m.position.set(0, h.foot * k, 0); m.rotation.set(0, 0, 0);
     m.traverse(x => { const e = x as THREE.Mesh; if (!e.isMesh) return; e.frustumCulled = false; const c = ((Array.isArray(e.material) ? e.material[0] : e.material) as THREE.MeshStandardMaterial).clone(); if (c.name === 'Skin') c.color.setHex(SKINS[L.skin % SKINS.length]); else if (c.name === 'Hair') c.color.setHex(HAIRS[L.hair % HAIRS.length]); else if (c.name === 'Paint') c.color.setHex(CLOTHS[L.cloth % CLOTHS.length]); e.material = c; });
-    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false })); tag.position.y = 2.05; const shade = new THREE.Mesh(new THREE.CircleGeometry(0.4, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0a1230', transparent: true, opacity: 0.25, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -20, polygonOffsetUnits: -200 })); shade.position.y = 0.05; o.add(m, tag, shade);
-    const mixer = new THREE.AnimationMixer(m); return { o, mixer, acts: new Map(h.clips.map(c => [c.name, mixer.clipAction(c)])), cur: '', tag, text: '', y: 0, hand: m.getObjectByName('RightHand') ?? null, arm: '', tool: null };
+    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false })); tag.position.y = 2.05; const shade = new THREE.Mesh(new THREE.CircleGeometry(0.4, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#0a1230', transparent: true, opacity: 0.25, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -20, polygonOffsetUnits: -200 })); shade.position.y = 0.05; const load = new THREE.Mesh(PACK, SACK); load.position.set(0, 0.98, -0.3); load.visible = false; o.add(m, tag, shade, load);
+    const mixer = new THREE.AnimationMixer(m); return { o, mixer, acts: new Map(h.clips.map(c => [c.name, mixer.clipAction(c)])), cur: '', tag, text: '', y: 0, hand: m.getObjectByName('RightHand') ?? null, arm: '', tool: null, load };
   }
   private label(b: Body, text: string) {
     if (b.text === text) return; b.text = text; const c = document.createElement('canvas'), x = c.getContext('2d')!; c.width = 320; c.height = 80; x.font = '700 40px system-ui, sans-serif'; const w = Math.min(310, x.measureText(text).width + 44); x.fillStyle = '#0b1640c0'; x.beginPath(); x.roundRect((320 - w) / 2, 8, w, 64, 32); x.fill(); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 160, 42);
     const m = b.tag.material; m.map?.dispose(); m.map = new THREE.CanvasTexture(c); m.map.colorSpace = THREE.SRGBColorSpace; m.needsUpdate = true; b.tag.scale.set(1.8, 0.45, 1);
   }
-  private free(b: Body) { this.group.remove(b.o); b.mixer.stopAllAction(); b.tag.material.map?.dispose(); b.tag.material.dispose(); b.o.traverse(x => { const m = (x as THREE.Mesh).isMesh && (x as THREE.Mesh).material; if (m && !Array.isArray(m)) m.dispose(); }); }
+  private free(b: Body) { this.group.remove(b.o); b.mixer.stopAllAction(); b.tag.material.map?.dispose(); b.tag.material.dispose(); b.o.traverse(x => { const m = (x as THREE.Mesh).isMesh && (x as THREE.Mesh).material; if (m && !Array.isArray(m) && m !== SACK) m.dispose(); }); }
   /** foot：主人公の足元（原点） */
   update(P: People, foot: Vec3, me: Vec3, dt: number, now: number, clock: number, dark: boolean) {
     const R = this.T.R, V = (v: Vec3) => new THREE.Vector3(...v), gap = (d: Vec3) => Math.hypot(d[0] - me[0], d[1] - me[1], d[2] - me[2]) * R, seen = new Set<string>();
-    if (this.hero) for (const f of P.all.filter(f => gap(f.d) < SEE).sort((a, b) => gap(a.d) - gap(b.d)).slice(0, 8)) {
+    if (this.hero) for (const f of P.all.filter(f => gap(f.d) < SEE).sort((a, b) => gap(a.d) - gap(b.d)).slice(0, 12)) {
       seen.add(f.key); let b = this.bodies.get(f.key); if (!b) { this.bodies.set(f.key, b = this.body(f)); this.group.add(b.o); b.y = groundRadius(this.T, f.d).r; }
       const g = groundRadius(this.T, f.d), swim = g.water !== null && g.water - g.r > 1.1, y = swim ? g.water! - 1 : g.r; b.y = Math.abs(y - b.y) > 3 ? y : b.y + (y - b.y) * Math.min(1, dt * 14);
       b.o.position.copy(V(comb([f.d, b.y], [foot, -1]))); b.o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(cross(f.d, f.h)), V(f.d), V(f.h)));
       const clip = now < f.animUntil && f.anim ? f.anim : swim ? 'Swim' : f.speed > 3.2 ? 'Run' : f.speed > 0.15 ? 'Walk' : f.p.doing === 'sleep' ? 'Sleep' : f.p.role === 'wild' && dark && gap(f.home) < 200 && gap(f.d) > 5 ? 'Sit' : 'Idle';
       if (clip !== b.cur) { const n = b.acts.get(clip), old = b.acts.get(b.cur); if (n) { n.reset(); const once = clip === 'Sleep' || clip === 'Sit'; n.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity); n.clampWhenFinished = once; n.play(); if (old) old.crossFadeTo(n, 0.2, false); } b.cur = clip; }
-      b.mixer.update(dt); this.hold(b, f.p.arm ?? ''); if (b.tool && b.hand) { b.o.updateMatrixWorld(true); b.o.worldToLocal(b.hand.getWorldPosition(b.tool.position)); b.tool.rotation.x = clip === 'Swing' ? 0.9 : clip === 'Run' ? 0.25 : 0.12; b.tool.visible = !swim && f.p.doing !== 'sleep'; } const need = f.p.met ? topNeed(f.p) : null; b.tag.visible = gap(f.d) < 28; this.label(b, `${f.p.met ? f.p.name : '？'}${need ? ` ${need.icon}` : ''}${f.p.role === 'resident' && f.p.job ? ` ${JOB_ICON[f.p.job]}` : ''}`);
+      b.mixer.update(dt); this.hold(b, f.tool ?? f.p.arm ?? ''); const M = this.mark?.(f); b.load.visible = !!M?.load && !swim; b.load.scale.setScalar(M?.load ? 0.6 + 0.4 * M.load : 1); if (b.tool && b.hand) { b.o.updateMatrixWorld(true); b.o.worldToLocal(b.hand.getWorldPosition(b.tool.position)); b.tool.rotation.x = clip === 'Swing' ? 0.9 : clip === 'Run' ? 0.25 : 0.12; b.tool.visible = !swim && f.p.doing !== 'sleep'; } const need = f.p.met ? topNeed(f.p) : null; b.tag.visible = gap(f.d) < 28; this.label(b, `${f.p.met ? f.p.name : '？'}${need ? ` ${need.icon}` : ''}${M?.icon ? ` ${M.icon}` : f.p.role === 'resident' && f.p.job ? ` ${JOB_ICON[f.p.job]}` : ''}`);
     }
     for (const [k, b] of this.bodies) if (!seen.has(k)) { this.free(b); this.bodies.delete(k); }
     // 野営地：焚き火と、遠くから見える煙

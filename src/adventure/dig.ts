@@ -12,6 +12,8 @@ import { DIGGERS, FILLERS, ORES, UNIT, YIELD, bestDigger, fillable, gain, spend,
 
 /** となりの点（約60 cm）との、高さの差の限り [mm]。これより急だと、くずれる */ export const STEEP = 1500;
 /** 掘れる深さと、盛れる高さ [m]。元の地面から */ export const MAX_DIG = 8, MAX_PILE = 6;
+/** 文明の段階ごとの限り。進んだ道具ができたら、Digging の limit を入れ替える。保存の形は ±20 m まで入る */
+export const LIMITS = { stone: { dig: MAX_DIG, pile: MAX_PILE }, bronze: { dig: 13, pile: 10 }, iron: { dig: 20, pile: 20 } } as const;
 /** 水ぎわから、これより近い所は変えない [m] */ export const SHORE = 5;
 /** 整地した所のまわりの坂（1 m で 1 m） */ const BANK = 1, SKIRT = 6;
 /** 四角のふちまで平らにするために、外側へ余分にならす幅 [m]（点どうしの間かく分） */ export const PAD = 0.9;
@@ -28,6 +30,7 @@ export const frameAt = (at: Vec3, look: Vec3): Frame3 => { const z = unit(comb([
 
 export class Digging {
   private lat = new Map<string, { h: number; dry: boolean }>(); private finds = new Map<number, string[]>();
+  limit: { dig: number; pile: number } = LIMITS.stone;
   constructor(readonly T: WorldTerrain, readonly E: Edits, private cl: Climate, private geo: EarthGeo | null) {}
   /** 元の地面の格子の点。同じ所を何度も調べるので覚えておく */
   private corner(f: number, a: number, b: number) { const k = `${f}/${a}/${b}`; let o = this.lat.get(k); if (!o) { if (this.lat.size > 40000) this.lat.clear(); const s = this.T.sample(latticeDir(f, a * 4, b * 4), nodeSize(this.T.R, MAX_LEVEL) / SEG); this.lat.set(k, o = { h: s.height, dry: s.kind === 'land' && s.bank > SHORE && s.height > 1 }); } return o; }
@@ -54,7 +57,7 @@ export class Digging {
   }
   /** 変える点から、仕事を作る */
   private plan(moves: Move[], verts: Vert[]): Plan | Trouble {
-    moves = moves.filter(m => m.to !== m.v.now); if (!moves.length) return 'none'; if (moves.some(m => !m.v.dry || m.v.base + m.to / 1000 < 0.5)) return 'water'; if (moves.some(m => m.to < -MAX_DIG * 1000 && m.to < m.v.now)) return 'deep'; if (moves.some(m => m.to > MAX_PILE * 1000 && m.to > m.v.now)) return 'high';
+    moves = moves.filter(m => m.to !== m.v.now); if (!moves.length) return 'none'; if (moves.some(m => !m.v.dry || m.v.base + m.to / 1000 < 0.5)) return 'water'; if (moves.some(m => m.to < -this.limit.dig * 1000 && m.to < m.v.now)) return 'deep'; if (moves.some(m => m.to > this.limit.pile * 1000 && m.to > m.v.now)) return 'high';
     if (this.E.size + new Set(moves.map(m => chunkOf(m.v.f, m.v.i, m.v.j)).filter(k => !this.E.has(k))).size > MAX_CHUNKS) return 'full';
     const o: Cut = { litres: {}, ores: [] }; let fill = 0; for (const m of moves) if (m.to < m.v.now) this.cutBy(m.v, m.to, o); else fill += (m.to - m.v.now) * this.area(m.v) / 1000;
     const L = Object.entries(o.litres) as [Layer, number][]; return { moves, verts, litres: o.litres, cut: L.reduce((a, [, n]) => a + n, 0) / 1000, fill, power: Math.max(0, ...L.map(([k, n]) => n > 1 ? HARD[k] : 0)) };
@@ -85,6 +88,13 @@ export class Digging {
     if (g.some(o => o.s > SKIRT - 1.2 && Math.abs(aim(o, level!) - o.h) > 0.05)) return 'steep';
     const p = this.plan(g.map(o => ({ v: o.v, to: Math.abs(aim(o, level!) - o.h) < 0.0006 ? o.v.now : Math.round((aim(o, level!) - o.v.base) * 1000) })), vs); if (typeof p !== 'string') { p.level = level; p.moves.sort((a, b) => high(b.v) - high(a.v)); } return p;
   }
+  /** 掘るだけ（底の高さ level まで）と、埋め戻すだけ（元の地面まで） */
+  carve(F: Frame3, w: number, h: number, level: number): Plan | Trouble {
+    const vs = this.verts(F, w + SKIRT + 2, h + SKIRT + 2); if (!vs) return 'edge'; const p = this.plan(vs.map(v => { const s = Math.hypot(Math.max(0, Math.abs(v.x) - w), Math.max(0, Math.abs(v.z) - h)) * BANK, high = v.base + v.now / 1000, to = Math.min(high, level + s); if (s > SKIRT + 1 && high - to > 0.05) return null; return { v, to: high - to < 0.0006 ? v.now : Math.round((to - v.base) * 1000) }; }).filter((m): m is Move => !!m), vs); if (typeof p !== 'string') p.level = level; return p;
+  }
+  restore(F: Frame3, w: number, h: number): Plan | Trouble { const vs = this.verts(F, w, h); return vs ? this.plan(vs.map(v => ({ v, to: v.now < 0 ? 0 : v.now })), vs) : 'edge'; }
+  /** 同じ点の、今の高さで作り直す */
+  fresh(v: Vert): Vert { return { ...v, now: this.E.now(v.f, v.i, v.j), low: this.E.low(v.f, v.i, v.j) }; }
   /** かかる秒数。層ごとに、持っている中でいちばん速い道具を使う。掘れない層があれば null */
   time(p: Plan, bag: Record<string, number>): number | null {
     let s = 0; for (const [k, l] of Object.entries(p.litres) as [Layer, number][]) { if (l < 1) continue; const t = bestDigger(bag, HARD[k]); if (!t) return null; s += l / 1000 / DIGGERS[t].rate; } return s + p.fill / DIGGERS[bestDigger(bag, 0)!].rate;
@@ -95,9 +105,9 @@ export class Digging {
   }
   /** 変えたあとの、まとまりごとの中身 */
   patches(moves: Move[]): Patch[] {
-    const m = new Map<string, Map<number, [number, number]>>();
-    for (const { v, to } of moves) { const k = chunkOf(v.f, v.i, v.j); let c = m.get(k); if (!c) { m.set(k, c = new Map()); const o = this.E.patch(k).cells; for (let q = 0; q < o.length; q += 3) c.set(o[q], [o[q + 1], o[q + 2]]); } c.set((v.j & 63) * CHUNK + (v.i & 63), [Math.min(TALL, to), Math.max(-DEEP, Math.min(v.low, to))]); }
-    return [...m].map(([key, c]) => ({ key, cells: [...c].sort((a, b) => a[0] - b[0]).flatMap(([q, [a, b]]) => [q, a, b]) }));
+    const m = new Map<string, Map<number, [number, number]>>(), old = new Map<string, Set<number>>();
+    for (const { v, to } of moves) { const k = chunkOf(v.f, v.i, v.j); let c = m.get(k); if (!c) { m.set(k, c = new Map()); const g = this.E.patch(k), o = g.cells; old.set(k, new Set((g.heal ?? 0) >= 1 ? o.filter((_, q) => q % 3 === 0) : g.old)); for (let q = 0; q < o.length; q += 3) c.set(o[q], [o[q + 1], o[q + 2]]); } old.get(k)!.delete((v.j & 63) * CHUNK + (v.i & 63)); c.set((v.j & 63) * CHUNK + (v.i & 63), [Math.min(TALL, to), Math.max(-DEEP, Math.min(v.low, to))]); }
+    return [...m].map(([key, c]) => ({ key, cells: [...c].sort((a, b) => a[0] - b[0]).flatMap(([q, [a, b]]) => [q, a, b]), ...(old.get(key)!.size && { old: [...old.get(key)!] }) }));
   }
 }
 

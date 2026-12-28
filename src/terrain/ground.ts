@@ -28,7 +28,7 @@ export class Ground {
   private waterMat = new THREE.MeshLambertMaterial({ color: '#3f94d8', transparent: true, opacity: 0.82, side: THREE.DoubleSide });
   private trees: THREE.InstancedMesh[]; private treeAt: Vec3 = [0, 0, 0]; private treeKey = '';
   /** 主人公とカメラの間の木は、すかして見せる [m] */ private cut = { value: 0 };
-  /** 幹や岩の場所（ぶつからないように）。[x, y, z, 太さ]、treeAt からの位置 */ private solid: number[] = []; private wood: boolean[] = [];
+  /** 幹や岩の場所（ぶつからないように）。[x, y, z, 太さ]、treeAt からの位置 */ private solid: number[] = []; private wood: boolean[] = []; /** 立っている木、全部 */ trunks: Thing[] = []; /** まわりの草木が、全部そろったか */ get grown() { return this.sowing === 0 && this.treeKey !== ''; }
   private shown: Tile[] = []; private tick = 0;
   waiting = 0;
   /** 採集できる物が何かを決める（Nature） */
@@ -125,7 +125,7 @@ export class Ground {
     }
     for (const [id, k] of need) if (!this.groves.has(id) && !this.flight.has(id) && !this.failed.has(id) && this.flight.size < FLIGHT + 4) { this.flight.add(id); this.worker.postMessage({ id, seq: this.seq, grove: k }); }
     this.sowing = [...need.keys()].filter(k => !this.groves.has(k)).length;
-    const have = [...need.keys()].filter(k => this.groves.has(k)), key = have.join(); if (key === this.treeKey) return; this.treeKey = key; this.treeAt = [...foot]; this.solid = []; this.wood = []; this.things = [];
+    const have = [...need.keys()].filter(k => this.groves.has(k)), key = have.join(); if (key === this.treeKey) return; this.treeKey = key; this.treeAt = [...foot]; this.solid = []; this.wood = []; this.things = []; this.trunks = [];
     const count = this.trees.map(() => 0), m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...up)), p = new THREE.Vector3(), s = new THREE.Vector3(), turn = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), color = new THREE.Color();
     for (const id of have) { const { center: c, list: t } = this.groves.get(id)!; for (let i = 0; i < t.length; i += STRIDE) {
       const kind = t[i + 4], k = t[i + 3], num = t[i + 6]; if (count[kind] >= MANY) continue; let look: Look | null = null;
@@ -134,7 +134,7 @@ export class Ground {
       turn.setFromAxisAngle(Y, k * 40).premultiply(q); m.compose(p, turn, s.setScalar(k)); if (look?.stump) { if (count[STUMP] < MANY) { this.trees[STUMP].setMatrixAt(count[STUMP], m); this.trees[STUMP].setColorAt(count[STUMP]++, color.set('#ffffff')); } continue; }
       this.trees[kind].setMatrixAt(count[kind], m); this.trees[kind].setColorAt(count[kind]++, color);
       const f = look?.fruit ? FRUIT[kind] : 0; if (f && count[f] < MANY) { this.trees[f].setMatrixAt(count[f], m); this.trees[f].setColorAt(count[f]++, color.set(look!.fruit!)); }
-      if (kind < 5) { this.solid.push(p.x, p.y, p.z, 0.25 * k); this.wood.push(true); } else if (kind === 6 && k > 0.55) { this.solid.push(p.x, p.y, p.z, 0.75 * k); this.wood.push(false); }
+      if (kind < 4 && num >= 0) this.trunks.push({ id: `n${NATURE_VERSION}:${id.slice(1)}:${num}`, grove: id, center: c, shape: kind, r: t[i + 7], x: p.x, y: p.y, z: p.z, size: k }); if (kind < 5) { this.solid.push(p.x, p.y, p.z, 0.25 * k); this.wood.push(true); } else if (kind === 6 && k > 0.55) { this.solid.push(p.x, p.y, p.z, 0.75 * k); this.wood.push(false); }
     } }
     this.trees.forEach((t, i) => { t.count = count[i]; t.instanceMatrix.needsUpdate = true; t.instanceColor!.needsUpdate = true; });
     if (this.groves.size > 500) for (const id of this.groves.keys()) if (!need.has(id)) this.groves.delete(id);
