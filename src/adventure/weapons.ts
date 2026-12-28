@@ -50,3 +50,13 @@ export function weaponText(id: string): string {
   if (id === 'arrow') return '弓で使います。落ちた矢は拾えます'; if (id === 'spear') return '近くで突く・18 m まで投げる：強さ30'; if (id === 'stone_axe') return '近くでたたく：強さ14。木も切れます';
   const w = WEAPONS[id], s = w?.shoot; if (!w) return ''; return s ? `${s.range} m まで届く：強さ${s.damage}${s.ammo === id ? '' : `（${ITEMS[s.ammo].name}を使う）`}` : `近くで${w.verb}：強さ${ITEMS[id].tool!.damage}${w.sec > 1 ? '。動きは遅い' : w.sneak ? '。すばやい。しゃがんで不意を突くと3倍' : ''}`;
 }
+/** 仲間が持ったときの戦い方。矢や石は自分で用意し、武器も手入れするので、減りも傷みもしない */
+export interface Style { range: number; /** 強さの幅 */ power: [number, number]; /** 何秒に1度 */ every: number; /** 当てやすさ（0〜1）。勇敢さが加わる */ aim: number; /** 近づいて戦う */ close: boolean; /** 飛ばす物 */ flies: string | null; speed: number; name: string }
+const PACE: Record<string, number> = { stone_axe: 1.8, club: 1.7, hammer: 3, bone_dagger: 1.2, throw_stick: 3, sling: 2.8, bow: 3, atlatl: 4.5 };
+export function styleOf(arm: string | undefined): Style {
+  const it = arm ? ITEMS[arm] : undefined, w = arm ? WEAPONS[arm] : undefined, s = w?.shoot; if (!arm || !it?.tool || arm === 'spear') return { range: 18, power: [25, 45], every: arm ? 3 : 4, aim: arm ? 0.3 : 0.2, close: false, flies: 'spear', speed: 22, name: '石槍' };
+  if (s) return { range: s.range - 6, power: [s.damage * 0.8, s.damage * 1.25], every: PACE[arm], aim: arm === 'bow' ? 0.42 : 0.32, close: false, flies: s.ammo, speed: s.speed, name: it.name };
+  return { range: it.tool.reach + 1, power: [it.tool.damage * 0.8, it.tool.damage * 1.2], every: PACE[arm] ?? 1.8, aim: 0.5, close: true, flies: null, speed: 0, name: it.name };
+}
+/** 持ち物のうち、仲間に渡せる武器 */
+export const givable = (items: Record<string, number>) => ORDER.filter(i => items[i] > 0);

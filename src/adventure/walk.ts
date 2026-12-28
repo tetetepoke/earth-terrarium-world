@@ -48,7 +48,7 @@ import { FolkView } from './folk-view';
 import { Animals, type One } from './animals';
 import { strike, type Beast } from './beasts';
 import { LOCK_KEEP, blowFor, butcher, hitChance, lockFor, pickUp, shootItem, throwItem, wearOut } from './hunt';
-import { WEAPONS, isNew, nextWeapon, weaponText } from './weapons';
+import { WEAPONS, givable, isNew, nextWeapon, styleOf, weaponText } from './weapons';
 import { weaponShape } from './weapon-view';
 import './walk.css';
 
@@ -63,6 +63,8 @@ export interface WalkHost { store: WorldStore; fauna(): Promise<FaunaSource | nu
 
 /** 主人公：探検家C。土地を移っても、同じ物を使い回す */
 const readHero = once(() => retry(() => new GLTFLoader().loadAsync(new URL('./play/atlas/models/HERO_C_primitive.glb', location.href).href)));
+/** 仲間が持ったときの戦い方の説明 */
+const armText = (i: string) => { const s = styleOf(i); return s.close ? `相手に近づいて戦う：強さ${Math.round(s.power[0])}〜${Math.round(s.power[1])}` : `${s.range} m まで離れて戦う：強さ${Math.round(s.power[0])}〜${Math.round(s.power[1])}。狩りの仕事にも使う`; };
 export class Walk {
   private stand: THREE.Mesh | null = null;
   readonly T: WorldTerrain; readonly ground: Ground;
@@ -103,7 +105,7 @@ export class Walk {
     this.stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(sp, 3)), new THREE.PointsMaterial({ color: '#ffffff', size: 2.2, sizeAttenuation: false, transparent: true, depthWrite: false, fog: false })); this.stars.frustumCulled = false; this.stars.renderOrder = -0.5;
     this.hamlet = new VillageWork(this.camp, this.nature, this.T.R);
     this.weather = new Weather(earth.f.precipMm, earth.head.seed); this.sky2 = this.skyNow(); this.gloom = this.sky2 === 'clear' ? 0 : 1;
-    this.people = new People(this.T, host.store, Math.random, d => earth.f.tempC[this.cellOf(d)] - 0.0065 * Math.max(0, this.T.sample(d).height)); this.people.route = (a, b, stop) => this.yard.route(a, b, stop); this.crowd = new FolkView(this.T); this.people.around(this.dir); this.people.first(this.dir, this.look); this.people.gather(this.dir, this.look);
+    this.people = new People(this.T, host.store, Math.random, d => earth.f.tempC[this.cellOf(d)] - 0.0065 * Math.max(0, this.T.sample(d).height)); this.people.route = (a, b, stop) => this.yard.route(a, b, stop); this.crowd = new FolkView(this.T, id => this.gripped(id)); this.people.around(this.dir); this.people.first(this.dir, this.look); this.people.gather(this.dir, this.look);
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { up: { value: new THREE.Vector3() }, low: { value: new THREE.Color('#c4e0f7') }, top: { value: new THREE.Color('#3f86d8') } }, vertexShader: 'varying vec3 p; void main(){ p=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position*10.,1.); }', fragmentShader: 'uniform vec3 up,low,top; varying vec3 p; void main(){ gl_FragColor=vec4(mix(low,top,smoothstep(0.,.75,dot(normalize(p),up))),1.);\n#include <colorspace_fragment>\n}' }));
     this.dome.frustumCulled = false; this.dome.renderOrder = -1;
     this.shade = new THREE.Mesh(new THREE.CircleGeometry(0.42, 20), new THREE.MeshBasicMaterial({ color: '#0a1230', transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -20, polygonOffsetUnits: -200 }));
@@ -192,7 +194,7 @@ export class Walk {
         return { at, take: async () => { if (this.closed) return null; const g = await this.nature.gather(x.t.id, x.k!, at); if (this.closed) return null; G.redress(); return g.items.length ? g.items.map(([i, n]) => `${ITEMS[i].name}×${n}`).join('・') : null; } };
       },
       work: f => this.workFor(f), eat: f => { void this.hamlet.eat(f.p).then(i => { if (i) { f.anim = 'Eat'; f.animUntil = this.clock + 2; } }).catch(e => console.error(e)); },
-    }, p => this.solid(p, false)); this.villageTick();
+    }, p => this.solid(p, false)); this.friendShots(); this.villageTick();
     for (const e of this.people.events.splice(0)) toast(e);
     if (this.frames % 120 === 7) {
       this.people.around(this.dir); void this.people.save().catch(this.oops);
@@ -205,15 +207,22 @@ export class Walk {
     if (!p.met) void this.people.meet(f, day).catch(this.oops); const need = topNeed(p), foods = Object.entries(bag).filter(([i, n]) => n > 0 && foodKcal(i) > 0).sort((a, b) => foodKcal(b[0]) - foodKcal(a[0])), back = '<button class="btn wide" data-t="back">もどる</button>';
     const live = p.role === 'follow' || p.role === 'wait' ? `<button class="btn wide" data-t="live">🏘 村に住んでもらう</button>` : p.role === 'resident' ? '<button class="btn wide" data-t="live">仕事を変える</button><button class="btn wide" data-t="village">🏘 村のようす</button>' : '';
     const role = p.role === 'wild' ? '<button class="btn wide" data-t="invite">仲間に誘う</button>' : p.role === 'follow' ? '<button class="btn wide" data-t="wait">ここで待っていてもらう</button>' : '<button class="btn wide" data-t="follow">いっしょに行く</button>';
-    const main = `<p class="say">「${esc(line)}」</p><div class="bond"><span>${moodIcon(p)} ${p.role === 'wild' ? trustLabel(p.trust) : p.role === 'follow' ? '仲間' : p.role === 'resident' ? `村の住民${p.job ? `・${WORKS.find(w => w.id === p.job)?.name ?? ''}` : ''}` : '仲間（待っている）'}</span><div role="img" aria-label="信頼 ${Math.round(p.trust)}"><i style="width:${Math.round(p.trust)}%"></i></div></div><p class="fine">${traitIcons(p.traits).join('　')}${need ? `<br>${need.icon} ${need.text}` : ''}</p><button class="go wide" data-t="talk">話す</button><button class="btn wide" data-t="food">食べ物をあげる</button>${role}${live}`;
+    const main = `<p class="say">「${esc(line)}」</p><div class="bond"><span>${moodIcon(p)} ${p.role === 'wild' ? trustLabel(p.trust) : p.role === 'follow' ? '仲間' : p.role === 'resident' ? `村の住民${p.job ? `・${WORKS.find(w => w.id === p.job)?.name ?? ''}` : ''}` : '仲間（待っている）'}</span><div role="img" aria-label="信頼 ${Math.round(p.trust)}"><i style="width:${Math.round(p.trust)}%"></i></div></div><p class="fine">${traitIcons(p.traits).join('　')}${need ? `<br>${need.icon} ${need.text}` : ''}</p><button class="go wide" data-t="talk">話す</button><button class="btn wide" data-t="food">食べ物をあげる</button>${p.role === 'wild' ? '' : `<button class="btn wide" data-t="arm">${p.arm ? `${ITEMS[p.arm].icon} 武器を替える（今は${esc(ITEMS[p.arm].name)}）` : '🏹 武器をわたす'}</button>`}${role}${live}`;
     const give = `<p>何をあげますか。おなかがすいているほど喜びます。</p>${foods.length ? `<ul class="items">${foods.map(([i, n]) => `<li><span>${ITEMS[i].icon}</span><div><b>${esc(ITEMS[i].name)}</b><small>持っている数 ${n}</small></div><button class="go" data-g="${i}">あげる</button></li>`).join('')}</ul>` : '<p>あげられる食べ物がありません。</p>'}${back}`;
     const box = sheet(esc(name), food ? give : main), on = (k: string, g: () => void) => { const b = box.querySelector<HTMLElement>(`[data-t=${k}]`); if (b) b.onclick = g; };
     const act = (g: () => Promise<string>) => { box.querySelectorAll('button').forEach(b => { b.disabled = true; }); void g().then(m => { if (!this.closed && !$('#sheet').hidden) this.openTalk(m, false, f); }).catch(e => { this.oops(e); if (!this.closed) hideSheet(); }).finally(() => box.querySelectorAll('button').forEach(b => { b.disabled = false; })); };
-    on('talk', () => act(async () => await this.people.talk(f, day) ? tipFor(f.p, day) : '今日はもう、たくさん話したね。また明日')); on('food', () => this.openTalk(say, true, f)); on('back', () => this.openTalk(say, false, f));
+    on('talk', () => act(async () => await this.people.talk(f, day) ? tipFor(f.p, day) : '今日はもう、たくさん話したね。また明日')); on('food', () => this.openTalk(say, true, f)); on('back', () => this.openTalk(say, false, f)); on('arm', () => this.openArm(f));
     on('live', () => this.askLive(f)); on('village', () => this.openVillage());
     on('invite', () => act(async () => { const x = await this.people.invite(f, day); if (x.ok) { toast(`${f.p.name}が仲間になりました`); return 'うん、いっしょに行こう！'; } return x.why; }));
     on('wait', () => act(async () => { await this.people.role(f, 'wait'); return 'わかった。ここで待ってるね'; })); on('follow', () => act(async () => await this.people.role(f, 'follow') ? 'よし、行こう！' : 'いっしょに歩けるのは4人までだね'));
     box.querySelectorAll<HTMLElement>('[data-g]').forEach(b => b.onclick = () => act(async () => { const i = b.dataset.g!, d = await this.people.give(f, i, day); return d === null ? 'あれ、もう無いみたい' : d > 5 ? `${ITEMS[i].name}だ！ すごくうれしい、ありがとう` : d ? 'ありがとう。助かるよ' : 'ありがとう。でも今日はもう十分だよ'; }));
+  }
+  /** 仲間に武器を渡す・返してもらう */
+  private openArm(f: Folk) {
+    const bag = this.host.store.bag, l = givable(bag), p = f.p, row = (i: string, sub: string, b: string) => `<li><span>${ITEMS[i].icon}</span><div><b>${esc(ITEMS[i].name)}</b><small>${sub}</small></div>${b}</li>`;
+    const box = sheet(`${esc(p.name)}の武器`, `${p.arm ? `<h3>今の武器</h3><ul class="items">${row(p.arm, armText(p.arm), '<button data-arm="">返してもらう</button>')}</ul>` : `<p>今は、自分の石槍を投げて戦います。武器をわたすと、戦い方が変わります。</p>`}<h3>わたせる武器</h3>${l.length ? `<ul class="items">${l.map(i => row(i, `${armText(i)}<br>持っている数 ${bag[i]}`, `<button class="go" data-arm="${i}">わたす</button>`)).join('')}</ul>` : '<p>持っている武器がありません。「持ち物」の「作る」で作れます。</p>'}<p class="fine">矢や石は自分で用意してくれます。わたした武器は、こわれません。</p><button class="btn wide" data-back>もどる</button>`);
+    $('[data-back]', box).onclick = () => this.openTalk('', false, f);
+    box.querySelectorAll<HTMLButtonElement>('[data-arm]').forEach(b => b.onclick = () => { const i = b.dataset.arm || null; box.querySelectorAll('button').forEach(x => { x.disabled = true; }); void this.people.arm(f, i).then(ok => { if (this.closed) return; this.showTool(); this.arms(); if (!$('#sheet').hidden) this.openTalk(!ok ? 'あれ、もう無いみたい' : !i ? 'わかった。返すね' : styleOf(i).close ? `${ITEMS[i].name}だね。近くで戦うよ` : `${ITEMS[i].name}だ！ これなら遠くからねらえるよ`, false, f); }).catch(e => { this.oops(e); if (!this.closed) hideSheet(); }); });
   }
   // ---------- 村と仕事 ----------
   /** 村のまわりの、採れる草木と石 */
@@ -288,9 +297,11 @@ export class Walk {
   private huntFor(f: Folk, c: Vec3): Task | null {
     const taken = new Set([...this.prey].filter(([k]) => k !== f.key).map(([, v]) => v)), o = this.animals?.beasts.filter(o => o !== this.foe && !taken.has(o.key) && o.b.mood !== 'dead' && o.b.sp.huntable && o.b.sp.temperament === 'shy' && o.b.sp.massKg >= 1 && o.b.sp.massKg <= 300 && this.apart(o.b.d, c) < 300).sort((a, b) => this.apart(a.b.d, f.d) - this.apart(b.b.d, f.d))[0]; if (!o) return null; this.prey.set(f.key, o.key); let next = 0;
     const alive = () => !o.dead, cut: Task = { at: () => alive() ? o.b.d : null, stop: 1.4, speed: 2.6, until: this.clock + 90, reach: () => { if (!alive()) { f.task = null; return; } f.anim = 'PickUp'; f.animUntil = this.clock + 1.8; this.animals?.remove(o); if (this.carcass === o) this.carcass = null; this.prey.delete(f.key); const loot = (Object.entries(o.b.sp.yields) as Loot).filter(([, n]) => n > 0); f.task = this.carry(f, b => this.hamlet.bring(loot, b)); } };
-    return { at: () => alive() ? o.b.d : null, stop: 10, speed: 3, until: this.clock + 100, reach: () => {
+    const S = styleOf(f.p.arm && !styleOf(f.p.arm).close ? f.p.arm : undefined), far = Math.max(10, S.range * 0.6); // 離れてねらえる武器なら、気づかれにくい
+    return { at: () => alive() ? o.b.d : null, stop: far, speed: 3, until: this.clock + 100, reach: () => {
       if (o.b.mood === 'dead') { f.task = cut; return; } f.h = flat(comb([o.b.d, 1], [f.d, -1], [f.h, 1e-12]), f.d); if (this.clock < next) return; next = this.clock + 3; f.anim = 'Swing'; f.animUntil = this.clock + 0.8; const s = skillOf(f.p, 'hunt'); f.p.skill = { ...f.p.skill, hunt: Math.min(1, s + 0.004) };
-      if (Math.random() < 0.15 + f.p.traits.brave * 0.15 + s * 0.3 && strike(o.b, 40 + Math.random() * 30, this.clock, f.d)) { f.task = cut; if (this.apart(f.d, this.dir) < 60) toast(`${f.p.name}が、${o.b.sp.name}をしとめました`); }
+      const hit = Math.random() < 0.15 + (S.aim - 0.2) * 0.6 + f.p.traits.brave * 0.15 + s * 0.3; this.people.shots.push({ item: S.flies!, from: f.d, to: o.b.d, speed: S.speed, hit });
+      if (hit && strike(o.b, 40 + Math.random() * 30, this.clock, f.d)) { f.task = cut; if (this.apart(f.d, this.dir) < 60) toast(`${f.p.name}が、${o.b.sp.name}をしとめました`); }
     } };
   }
   /** 寝る所を割り当て、村にいる間は時刻を進める。久しぶりに戻ったら、留守の間の仕事をまとめて進める */
@@ -468,6 +479,13 @@ export class Walk {
     }
     this.glow.intensity = light ? 7 + Math.sin(this.clock * 11) * 0.8 : 0; if (light) this.glow.position.copy(light).addScaledVector(new THREE.Vector3(...this.dir), 1);
   }
+  /** 仲間が飛ばした矢などを、画面に出す */
+  private friendShots() {
+    for (const s of this.people.shots.splice(0)) {
+      const m = this.apart(s.from, s.to); if (this.apart(s.from, this.dir) > 80 || this.flying.length > 12) continue; const at = (d: Vec3, h: number) => comb([d, groundRadius(this.T, d).r + h]), side = cross(s.to, flat(comb([s.to, 1], [s.from, -1], [this.look, 1e-12]), s.to)), to = s.hit ? s.to : unit(comb([s.to, 1], [side, 1.4 / this.T.R]));
+      const obj = new THREE.Group(); this.scene.add(obj); void this.shape(s.item).then(x => obj.add(x)).catch(e => console.warn(e)); this.flying.push({ obj, from: at(s.from, 1.3), to: at(to, s.hit ? 0.6 : 0.1), t: 0, dur: Math.max(0.12, m / s.speed), done: () => {} });
+    }
+  }
   private swing(sec: number) { const c = this.acts.Swing; this.busy = sec; if (c) { c.setLoop(THREE.LoopOnce, 1); this.play('Swing', c.getClip().duration / sec, true); } }
   attack() {
     const o = this.foe, held = this.host.store.held, blow = o && blowFor(held, this.gapTo(o), this.host.store.bag); if (!this.free()) return; if (blow?.kind === 'empty') return toast(`${blow.label.replace(/^\S+ /, '')}。「作る」で用意しましょう`); if (!o || !blow) { this.swing(0.55); return; } // 届く相手がいなくても、空振りはできる
@@ -558,8 +576,12 @@ export class Walk {
   /** 手に持った道具を見せる */
   private showTool() {
     const id = this.host.store.held; if (id === (this.tool?.id ?? null) || !this.hand) return; if (this.tool) this.hero.remove(this.tool.obj); this.tool = null; if (!id) return;
-    const obj = new THREE.Group(), it = ITEMS[id], tool = this.tool = { id, obj }, h = it.holdM ?? 0.3; this.hero.add(obj);
-    void this.shape(id).then(m => { if (this.tool !== tool) return; m.position.y -= h * ({ spear: 0.35, stone_axe: 0.15, bow: 0.5, sling: 1, club: 0.12, hammer: 0.2, bone_dagger: 0.15, atlatl: 0.15, throw_stick: 0.1 }[id] ?? 0.3); if (isNew(id)) { m.position.z += id === 'bow' ? 0.04 - 0.17 * h : 0.09; m.position.x -= 0.04; } obj.add(m); }).catch(e => console.warn('道具の形を読めませんでした', e));
+    const obj = new THREE.Group(), tool = this.tool = { id, obj }; this.hero.add(obj);
+    void this.gripped(id).then(m => { if (this.tool === tool) obj.add(m); }).catch(e => console.warn('道具の形を読めませんでした', e));
+  }
+  /** 手に持つ高さに合わせた、道具の形 */
+  private async gripped(id: string): Promise<THREE.Object3D> {
+    const m = await this.shape(id), h = ITEMS[id].holdM ?? 0.3; m.position.y -= h * ({ spear: 0.35, stone_axe: 0.15, bow: 0.5, sling: 1, club: 0.12, hammer: 0.2, bone_dagger: 0.15, atlatl: 0.15, throw_stick: 0.1 }[id] ?? 0.3); if (isNew(id)) { m.position.z += id === 'bow' ? 0.04 - 0.17 * h : 0.09; m.position.x -= 0.04; } return m;
   }
   /** 武器を持ちかえる。d：1で次、−1で前 */
   swap(d = 1) {

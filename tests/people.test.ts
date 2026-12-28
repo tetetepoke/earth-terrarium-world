@@ -77,6 +77,19 @@ describe('記録', () => {
   it('控えを戻しても、今いる仲間は消えない', async () => { const s = await open(), P = new People(T, s); P.first(ME, LOOK); await befriend(P, P.all[0]); const old = { ...s.bagRecord!, items: { stone: 2 }, people: [] }; expect(await s.mergeBag(old, [])).toBe(true); expect(s.folk).toHaveLength(1); expect(s.bag.stone).toBe(2); });
 });
 
+describe('仲間に武器をわたす', () => {
+  const foe = (m: number, hits: number[]) => ({ d: unit(comb([ME, 1], [LOOK, m / T.R])), name: 'シカ', hit: (n: number) => { hits.push(n); return false; } }), pal = async (rnd = () => 0.1) => { const s = await open(), P = new People(T, s, rnd); P.first(ME, LOOK); const f = await befriend(P, P.all[0]); P.gather(ME, LOOK); return { s, P, f }; };
+  it('わたすと持ち物から減り、替えると前の武器が戻る。傷みもいっしょに戻る。開き直しても持っている', async () => {
+    const { s, P, f } = await pal(); expect(await P.arm(f, 'bow')).toBe(false); await s.change(h => { Object.assign(h.items, { bow: 1, club: 1, arrow: 3 }); h.wear.bow = 30; h.held = 'bow'; return []; }); expect(await P.arm(f, 'arrow')).toBe(false); expect(await P.arm(f, 'bow')).toBe(true); expect(s.bag).toEqual({ club: 1, arrow: 3 }); expect(s.held).toBeNull();
+    const again = new People(T, await open()); expect(again.mates[0].p.arm).toBe('bow'); const b = parseBackup(JSON.stringify(makeBackup([], [], null, new Date(0), s.bagRecord, []))); expect(b.bag!.people![0].p.arm).toBe('bow');
+    expect(await P.arm(f, 'club')).toBe(true); expect(s.bag).toEqual({ bow: 1, arrow: 3 }); expect(s.wear.bow).toBe(30); expect(await P.arm(f, null)).toBe(true); expect(s.bag.club).toBe(1); expect(f.p.arm).toBeUndefined(); expect(await P.arm(f, null)).toBe(false); expect(validFolk({ ...s.folk[0], p: { ...s.folk[0].p, arm: 5 } })).toBe(false);
+  });
+  it('仲間でない人には、わたせない', async () => { const s = await open(), P = new People(T, s); P.first(ME, LOOK); await give(s, { bow: 1 }); expect(await P.arm(P.all[0], 'bow')).toBe(false); expect(s.bag.bow).toBe(1); });
+  it('弓なら遠くから射る。こん棒なら走って近づき、何度もたたく。大槌は強いが遅い', async () => {
+    const go = async (arm: string | null, m: number) => { const { s, P, f } = await pal(); if (arm) { await give(s, { [arm]: 1 }); await P.arm(f, arm); } const hits: number[] = [], x = foe(m, hits); run(P, 12, scene({ foe: x })); return { n: hits.length, max: Math.max(0, ...hits), gap: gap(f.d, x.d), shots: P.shots.map(o => o.item) }; };
+    const none = await go(null, 23), bow = await go('bow', 23), club = await go('club', 14), hammer = await go('hammer', 14); expect(none.n).toBe(0); expect(bow.n).toBeGreaterThan(2); expect(bow.shots[0]).toBe('arrow'); expect(bow.gap).toBeGreaterThan(15); expect(club.gap).toBeLessThan(2.2); expect(club.n).toBeGreaterThan(4); expect(club.shots).toEqual([]); expect(hammer.n).toBeLessThan(club.n); expect(hammer.max).toBeGreaterThan(club.max);
+  });
+});
 describe('建物をよけて歩く', () => {
   const F = (rot: number) => frameOf({ ...toGeo(ME), rot }), place = (f: ReturnType<typeof frameOf>, x: number, z: number): Vec3 => unit(comb([f.d, 1], [f.x, x / T.R], [f.z, z / T.R]));
   /** 住民を from に立たせ、to への用事を頼む。着くまでの秒数（着かなければ Infinity） */
