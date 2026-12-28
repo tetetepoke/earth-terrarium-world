@@ -34,6 +34,7 @@ import { KeepView, penMesh } from './keep-view';
 import { DEFAULT_VILLAGE_NAME, VILLAGE_R } from '@et/game/village';
 import { MAX_RESIDENTS, VillageWork, WORKS, lootText, type Loot, type Spring, type Work } from './village';
 import { skillOf } from '@et/game/people';
+import { once, retry } from './hero';
 import { seek, toSeek, type Spot as Sought } from './seek';
 import { Yard, cabinText, tooClose, type Fold } from './yard';
 import { CABIN_LOGS, CABIN_STAGES, HOUSE_KINDS, ROOF, HOUSES, isPen, roomOf, dayWarmth, hourAt, sunDir, type House, type HouseKind, Camp, FIRE_RECIPE, MAX_FUEL, SLOTS, WAYS, cookProblem, cookables, cookables1, resultOf, type Fire } from './camp';
@@ -58,7 +59,10 @@ const TALL = 1.6, HIGH = 5000, PITCH = 0.42, JUMP = 6.6, FALL = 22; // 高さ約
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 export interface WalkHost { store: WorldStore; fauna(): Promise<FaunaSource | null>; met(id: string): void; leave(): void; moved(p: GeoPos): void; /** 世界地図に今いる所を描く */ map(c: HTMLCanvasElement, here: GeoPos): void; /** 行った所の一覧 */ trail(here: GeoPos): void }
 
+/** 主人公：探検家C。土地を移っても、同じ物を使い回す */
+const readHero = once(() => retry(() => new GLTFLoader().loadAsync(new URL('./play/atlas/models/HERO_C_primitive.glb', location.href).href)));
 export class Walk {
+  private stand: THREE.Mesh | null = null;
   readonly T: WorldTerrain; readonly ground: Ground;
   /** 立っている向き（地球の中心から）、カメラの向く方角、主人公の向く方角 */ dir: Vec3; look: Vec3; face: Vec3;
   private pitch = PITCH; private near = 6.5; private dist = 6.5; private high = false; private radius: number; private swim = false;
@@ -111,11 +115,11 @@ export class Walk {
   /** 主人公：探検家C（10の動作つき） */
   private async loadHero() {
     try {
-      const g = await new GLTFLoader().loadAsync(new URL('./play/atlas/models/HERO_C_primitive.glb', location.href).href), m = g.scene; if (this.closed) return;
+      const g = await readHero(), m = cloneSkinned(g.scene); if (this.closed) return; if (this.stand) { this.hero.remove(this.stand); this.stand = null; }
       const b = new THREE.Box3().setFromObject(m), k = TALL / (b.max.y - b.min.y); this.crowd.hero = { scene: cloneSkinned(m), clips: g.animations, scale: k, foot: -b.min.y }; m.scale.setScalar(k); m.position.y = -b.min.y * k; m.traverse(o => { o.frustumCulled = false; }); this.hero.add(m); this.hand = m.getObjectByName('RightHand') ?? null; this.showTool(); m.userData.animations = g.animations; this.rig = new GearRig(this.hero, m); this.dressUp();
       this.mixer = new THREE.AnimationMixer(m); for (const n of ['Idle', 'Walk', 'Run', 'Swim', 'Jump', 'PickUp', 'Swing', 'Sleep']) { const c = g.animations.find(a => a.name === n); if (c) this.acts[n] = this.mixer.clipAction(c); }
       if (this.acts.Jump) { this.acts.Jump.setLoop(THREE.LoopOnce, 1); this.acts.Jump.clampWhenFinished = true; } if (this.acts.PickUp) { this.acts.PickUp.setLoop(THREE.LoopOnce, 1); this.acts.PickUp.clampWhenFinished = true; } this.play('Idle');
-    } catch (e) { console.error(e); const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1), new THREE.MeshLambertMaterial({ color: '#ffa93b' })); m.position.y = 0.8; this.hero.add(m); }
+    } catch (e) { console.error(e); const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1), new THREE.MeshLambertMaterial({ color: '#ffa93b' })); m.position.y = 0.8; if (!this.closed && !this.stand) { this.stand = m; this.hero.add(m); toast('主人公の姿を読み込めません。通信が戻ると、自動で直ります'); } if (!this.closed) window.setTimeout(() => { if (!this.closed) void this.loadHero(); }, 5000); } // 仮の姿のまま遊べる。読めたら入れ替える
     this.heroReady = true;
   }
   private play(n: string, speed = 1, again = false) { this.blend.play(n, speed, n === 'Jump' || n === 'PickUp' || n === 'Swing' ? 0.08 : 0.2, again); }
