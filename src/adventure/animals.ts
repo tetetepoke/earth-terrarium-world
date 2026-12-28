@@ -7,7 +7,7 @@ import type { FaunaSource, GroundAnimal } from '@et/render/ground-fauna';
 import { entryById } from '@et/atlas/entries';
 import type { WorldTerrain } from '../terrain/terrain';
 import { groundRadius } from '../terrain/node';
-import { cross, unit, comb, flat } from '../terrain/vec';
+import { dot, cross, unit, comb, flat } from '../terrain/vec';
 import type { SpeciesDef } from '@et/game/catalog';
 import { fighter, makeBeast, stepBeast, type Beast, type BeastEvent, type Person } from './beasts';
 
@@ -97,6 +97,10 @@ export class Animals {
     }
   }
   /** 画面で押した所にいる動物の図鑑ID。小さな動物は、すぐ近くなら押したことにする */
+  /** 向いている方（左右に約35度、30 m まで）の、いちばん近い動物 */
+  ahead(me: Vec3, look: Vec3): string | null {
+    let best: string | null = null, m = 30; for (const o of this.all.values()) { if (!o.obj) continue; const to = flat(comb([o.b?.d ?? o.home, 1], [me, -1], [look, 1e-12]), me), g = Math.hypot(...comb([o.b?.d ?? o.home, 1], [me, -1])) * this.T.R; if (g < m && dot(unit(to), look) > 0.82) { m = g; best = o.a.id; } } return best;
+  }
   pick(ray: THREE.Ray): string | null {
     let best: string | null = null, bd = 1; const c = new THREE.Vector3();
     for (const o of this.all.values()) { if (!o.obj) continue; c.set(...(o.b?.d ?? o.home)).multiplyScalar(o.high * 0.5).add(o.obj.position); const far = ray.origin.distanceTo(c), d = ray.distanceToPoint(c) / (o.long * 0.45 + far * 0.03); if (d < bd) { bd = d; best = o.a.id; } }

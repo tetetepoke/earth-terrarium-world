@@ -40,6 +40,7 @@ import { CABIN_LOGS, CABIN_STAGES, HOUSE_KINDS, ROOF, HOUSES, isPen, roomOf, day
 import { comb, cross, dot, flat, unit } from '../terrain/vec';
 import { toDir, toGeo, type GeoPos } from '../world/geo';
 import { $, esc, sheet, hideSheet, toast } from '../shell/ui';
+import { padState } from '../shell/pad';
 import { foodKcal, greeting, moodIcon, topNeed, traitIcons, trustLabel } from '@et/game/people';
 import { People, tipFor, type Folk, type Task } from './people';
 import { FolkView } from './folk-view';
@@ -75,12 +76,12 @@ export class Walk {
   readonly people: People; private crowd: FolkView; private mate: Folk | null = null;
   private asleep = false; private rig: GearRig | null = null; private built = new Map<number, { obj: THREE.Group; at: Vec3; look: string }>(); private stars: THREE.Points; private light = 1;
   private hurtAt = -99; private crouch = false; private foe: (One & { b: Beast }) | null = null; private carcass: (One & { b: Beast }) | null = null; private near2: { item: string; lat: number; lon: number } | null = null; private flying: { obj: THREE.Object3D; from: Vec3; to: Vec3; t: number; dur: number; done: () => void }[] = []; private lying = new Map<string, { obj: THREE.Group; at: Vec3 }>(); private down = false; /** 降りた・目を覚ました時刻。10秒は襲われない */ private wokeAt = 0;
-  private keys = new Set<string>(); private stick: { id: number; x: number; y: number; dx: number; dy: number } | null = null; private fingers = new Map<number, { x: number; y: number; sx: number; sy: number }>(); private pad: boolean[] = []; private padRun = false;
-  private raf = 0; private last = 0; private frames = 0; private slow = 0; private off: (() => void)[] = []; private started = false; private closed = false; private clock = 0; private saveAt = 0;
+  private keys = new Set<string>(); private stick: { id: number; x: number; y: number; dx: number; dy: number } | null = null; private fingers = new Map<number, { x: number; y: number; sx: number; sy: number }>(); private padRun = false;
+  private raf = 0; private last = 0; private frames = 0; private slow = 0; private off: (() => void)[] = []; started = false; private closed = false; private clock = 0; private saveAt = 0;
   fps = 0;
 
   constructor(private root: HTMLElement, private earth: Earth, g: EarthGeo, readonly spot: Spot, private host: WalkHost) {
-    root.innerHTML = `<canvas aria-label="主人公が見ている景色"></canvas><button class="chip left" data-a="back">地球へ</button><button class="chip" data-a="high">上から見る</button><button class="where" data-a="info"></button><button class="chip bag" data-a="bag">持ち物</button><div class="acts"><button class="act hit" data-a="hit" hidden></button><button class="act" data-a="cut" hidden></button><button class="act" data-a="pick" hidden></button><button class="act" data-a="lasso" hidden></button><button class="act" data-a="pen" hidden></button><button class="act" data-a="trap" hidden></button><button class="act" data-a="chat" hidden></button><button class="act" data-a="farm" hidden></button><button class="act" data-a="store" hidden></button><button class="act" data-a="bench" hidden></button><button class="act" data-a="stack" hidden></button><button class="act" data-a="cook" hidden></button><button class="act" data-a="fire" hidden></button><button class="act" data-a="fill" hidden></button><button class="act" data-a="drink" hidden></button><button class="act" data-a="sleep" hidden></button><button class="act" data-a="fell" hidden></button><button class="act" data-a="act" hidden></button></div><button class="jump" data-a="jump">ジャンプ</button><button class="sneak" data-a="sneak" aria-pressed="false">しゃがむ</button><div class="vitals"><div role="img" class="hp"><span>❤️</span><div><i></i></div></div><div role="img" class="food"><span>🍖</span><div><i></i></div></div><div role="img" class="water"><span>💧</span><div><i></i></div></div><div role="img" class="tired" hidden><span>😪</span><div><i></i></div></div><p class="temp" hidden></p></div><div class="foe" hidden><b></b><div><i></i></div></div><div class="pain"></div><div class="dream" hidden><b></b><button class="go" data-a="wake">起きる</button></div><div class="stick" hidden><i></i></div><div class="seek" hidden><div><b></b><p><i aria-hidden="true">⬆️</i><span></span></p></div><button data-a="unseek" aria-label="探すのをやめる">×</button></div><p class="tip">左をなぞると歩き、右をなぞると見回せます</p><div class="cover" role="status">降りています…</div>`;
+    root.innerHTML = `<canvas aria-label="主人公が見ている景色"></canvas><button class="chip left" data-a="back">地球へ</button><button class="chip" data-a="high">上から見る</button><p class="chip padonly" data-key="＋">メニュー</p><p class="chip padonly low" data-key="B">地面に戻る</p><button class="where" data-a="info" data-key="−"></button><button class="chip bag" data-a="bag">持ち物</button><div class="acts"><button class="act hit" data-a="hit" data-key="Y" hidden></button><button class="act" data-a="cut" hidden></button><button class="act" data-a="pick" hidden></button><button class="act" data-a="lasso" hidden></button><button class="act" data-a="pen" hidden></button><button class="act" data-a="trap" hidden></button><button class="act" data-a="chat" hidden></button><button class="act" data-a="farm" hidden></button><button class="act" data-a="store" hidden></button><button class="act" data-a="bench" hidden></button><button class="act" data-a="stack" hidden></button><button class="act" data-a="cook" hidden></button><button class="act" data-a="fire" hidden></button><button class="act" data-a="fill" hidden></button><button class="act" data-a="drink" hidden></button><button class="act" data-a="sleep" hidden></button><button class="act" data-a="fell" hidden></button><button class="act" data-a="act" hidden></button></div><button class="jump" data-a="jump" data-key="X">ジャンプ</button><button class="sneak" data-a="sneak" data-key="L" aria-pressed="false">しゃがむ</button><div class="vitals"><div role="img" class="hp"><span>❤️</span><div><i></i></div></div><div role="img" class="food"><span>🍖</span><div><i></i></div></div><div role="img" class="water"><span>💧</span><div><i></i></div></div><div role="img" class="tired" hidden><span>😪</span><div><i></i></div></div><p class="temp" hidden></p></div><div class="foe" hidden><b></b><div><i></i></div></div><div class="pain"></div><div class="dream" hidden><b></b><button class="go" data-a="wake" data-key="A">起きる</button></div><div class="stick" hidden><i></i></div><div class="seek" hidden><div><b></b><p><i aria-hidden="true">⬆️</i><span></span></p></div><button data-a="unseek" aria-label="探すのをやめる">×</button></div><p class="tip">左をなぞると歩き、右をなぞると見回せます</p><div class="cover" role="status">降りています…</div>`;
     const t = terrainOf(earth, g), old = host.store.camp; this.T = t.T; islands(t, [...old.houses, ...(old.village ? [old.village] : [])].map(p => toDir(p) as Vec3));
     this.gl = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('canvas', root), antialias: true, powerPreference: 'high-performance' });
     this.gl.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -138,7 +139,7 @@ export class Walk {
     };
     this.on(c, 'pointerup', up); this.on(c, 'pointercancel', up); this.on(c, 'lostpointercapture', up);
     c.addEventListener('wheel', e => { this.near = clamp(this.near + e.deltaY * 0.01, 3, 14); }, { passive: true });
-    this.on(window, 'keydown', e => { if ((e.target as HTMLElement).closest?.('input') || !$('#sheet').hidden) return; this.keys.add(e.code); if (e.code === 'KeyE' && !e.repeat) this.main(); if (e.code === 'KeyF' && !e.repeat) this.attack(); if (e.code === 'KeyC' && !e.repeat) this.sneak(); if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.jump(); } }); this.on(window, 'keyup', e => this.keys.delete(e.code)); this.on(window, 'blur', () => this.keys.clear());
+    this.on(window, 'keydown', e => { if ((e.target as HTMLElement).closest?.('input') || !$('#sheet').hidden) return; this.keys.add(e.code); if (e.code === 'KeyE' && !e.repeat) this.main(); if (e.code === 'KeyF' && !e.repeat) this.attack(); if (e.code === 'KeyC' && !e.repeat) this.sneak(); if (e.code === 'KeyI' && !e.repeat) this.openBag(); if (e.code === 'KeyM' && !e.repeat) this.info(); if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.jump(); } }); this.on(window, 'keyup', e => this.keys.delete(e.code)); this.on(window, 'blur', () => this.keys.clear());
     this.on(c as unknown as Window, 'webglcontextlost' as 'blur', e => { e.preventDefault(); this.fail('表示が止まりました。地球へ戻って、もう一度降りてください'); });
     const btn = (a: string, f: () => void) => { $(`[data-a=${a}]`, this.root).onclick = f; };
     btn('back', () => this.host.leave()); btn('info', () => this.info()); btn('bag', () => this.openBag()); btn('high', () => this.setHigh(!this.high));
@@ -463,7 +464,7 @@ export class Walk {
   }
   private swing(sec: number) { const c = this.acts.Swing; this.busy = sec; if (c) { c.setLoop(THREE.LoopOnce, 1); this.play('Swing', c.getClip().duration / sec, true); } }
   attack() {
-    const o = this.foe, held = this.host.store.held, blow = o && blowFor(held, this.gapTo(o)); if (!o || !blow || !this.free()) return;
+    const o = this.foe, held = this.host.store.held, blow = o && blowFor(held, this.gapTo(o)); if (!this.free()) return; if (!o || !blow) { this.swing(0.55); return; } // 届く相手がいなくても、空振りはできる
     const to = comb([o.b.d, 1], [this.dir, -1]); if (Math.hypot(...to) * this.T.R > 0.05) this.face = flat(to, this.dir); this.swing(0.55); const oops = (e: unknown) => { console.error(e); toast('保存できませんでした。空き容量を確かめてください'); };
     if (blow.kind === 'melee') { window.setTimeout(() => { if (this.closed || this.down || this.gapTo(o) > 3.4) return; this.hitFoe(o, blow.damage); if (held && ITEMS[held].durability) wearOut(this.host.store, held).then(b => { if (b && !this.closed) { toast(`${ITEMS[held].name}が壊れました`); this.showTool(); } }, oops); }, 260); return; }
     // 投げる：相手の動きを先読みする
@@ -580,8 +581,15 @@ export class Walk {
     box.querySelectorAll<HTMLElement>('[data-eat]').forEach(b => b.onclick = act(async () => { const i = b.dataset.eat!, x = await this.camp.eat(i); this.vitals(); if (x) toast(x === 'sick' ? `${ITEMS[i].name}で、おなかをこわしました` : `${ITEMS[i].name}を${i === 'water_bark' ? '飲みました' : '食べました'}`); }));
     box.querySelectorAll<HTMLButtonElement>('[data-make],[data-many]').forEach(b => b.onclick = () => { b.disabled = true; const many = !!b.dataset.many, q = TOOLS_TO_MAKE.find(x => x.id === (b.dataset.make ?? b.dataset.many))!; void act(async () => { const d = bench ? await craftAtBench(this.camp, st, q, boxes.map(x => x.id), many ? MANY : 1).then(x => ({ ok: x.n > 0, found: x.found, n: x.n * q.n })) : { ...await craft(st, q), n: q.n }; if (d.ok) toast(`${ITEMS[q.out].icon}${ITEMS[q.out].name}${d.n > 1 ? `×${d.n}` : ''}を作りました${d.found ? '（新しい発見）' : ''}`); })(); });
   }
+  // ---------- コントローラー ----------
+  behind() { this.look = this.face; }
+  zoomBy(k: number) { this.near = clamp(this.near * k, 3, 14); }
+  /** 向いている先の、いちばん近い動物を調べる */
+  peek() { const id = this.high ? null : this.animals?.ahead(this.dir, this.look) ?? null; if (id) this.host.met(id); else toast('目の前に動物はいません'); }
+  /** Aですることの順番。眠る・木を切り倒すなどは、間違えないよう、十字キーで選んだときだけ */
+  first(): string[] { return ['lasso', 'trap', 'cut', 'pick', ...(this.target?.pick ? [] : ['chat']), 'farm', 'store', 'stack', 'act', 'chat', this.hearth?.lit ? 'cook' : 'fire', 'pen', 'bench', 'fill', 'drink']; }
   jump() { if (this.down || this.asleep) return; if (this.crouch) this.sneak(false); if (this.busy <= 0 && this.started && !this.air && !this.swim && !this.high && !this.jumping) { this.rise = JUMP; this.jumping = true; } }
-  setHigh(h: boolean) { this.high = h; this.pitch = h ? 0.95 : PITCH; $('[data-a=high]', this.root).textContent = h ? '地面に戻る' : '上から見る'; $('[data-a=jump]', this.root).hidden = h; $('[data-a=bag]', this.root).hidden = h; $('[data-a=sneak]', this.root).hidden = h; }
+  setHigh(h: boolean) { this.high = h; this.pitch = h ? 0.95 : PITCH; $('[data-a=high]', this.root).textContent = h ? '地面に戻る' : '上から見る'; this.root.classList.toggle('high', h); $('[data-a=jump]', this.root).hidden = h; $('[data-a=bag]', this.root).hidden = h; $('[data-a=sneak]', this.root).hidden = h; }
   turn(yaw: number, pitch: number) { const r = cross(this.look, this.dir); this.look = unit(comb([this.look, Math.cos(yaw)], [r, Math.sin(yaw)])); this.pitch = clamp(this.pitch + pitch, this.high ? 0.3 : -0.1, 1.2); }
   // ---------- 足りない材料を探す ----------
   private sought: Sought | null = null;
@@ -601,9 +609,8 @@ export class Walk {
   private input(): [number, number] {
     let x = this.stick?.dx ?? 0, y = -(this.stick?.dy ?? 0); const k = this.keys, any = (...a: string[]) => a.some(c => k.has(c));
     const kx = +any('KeyD', 'ArrowRight') - +any('KeyA', 'ArrowLeft'), ky = +any('KeyW', 'ArrowUp') - +any('KeyS', 'ArrowDown'); if (kx || ky) { const s = 0.7 / Math.hypot(kx, ky); x = kx * s; y = ky * s; }
-    // Proコン：左＝移動、右＝見回す、A＝採る・拾う、ZR＝攻撃、B＝走る、X＝ジャンプ、左スティック押し＝しゃがむ、ZL＝カメラを後ろへ
-    const g = navigator.getGamepads?.().find(p => p?.connected); this.padRun = any('ShiftLeft', 'ShiftRight');
-    if (g) { const d = (v = 0) => Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82, down = (i: number) => !!g.buttons[i]?.pressed && !this.pad[i]; if (d(g.axes[0]) || d(g.axes[1])) { x = d(g.axes[0]); y = -d(g.axes[1]); } if (d(g.axes[2]) || d(g.axes[3])) this.turn(d(g.axes[2]) * 0.045, d(g.axes[3]) * 0.03); if (down(3)) this.jump(); if (down(1)) this.main(); if (down(7)) this.attack(); if (down(10)) this.sneak(); if (down(6)) this.look = this.face; this.padRun ||= !!g.buttons[0]?.pressed; this.pad = g.buttons.map(b => b.pressed); }
+    // コントローラーのボタンは shell/pad.ts が受け持つ。ここでは、スティックだけを読む
+    const q = padState; this.padRun = any('ShiftLeft', 'ShiftRight') || q.run; if (q.x || q.y) { x = q.x; y = q.y; } if (q.rx || q.ry) this.turn(q.rx * 0.045, q.ry * 0.03);
     const l = Math.hypot(x, y); return l > 1 ? [x / l, y / l] : [x, y];
   }
   /** dt 秒ぶん動く。x・y はカメラから見た右・前（倒し具合 0〜1） */

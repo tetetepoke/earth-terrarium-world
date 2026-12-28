@@ -202,6 +202,46 @@ with sync_playwright() as p:
         ok(f'{name} 今までの冒険のセーブが同じ', pg.evaluate("localStorage.getItem('earthTerrarium.g1.play.v1')") == SAVE)
         pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); ok(f'{name} 開き直しても印・持ち物・仲間が残る', pg.evaluate("__world.store.places.length===4&&__world.store.home!==null&&Object.keys(__world.store.bag).length>0&&__world.store.folk.some(f=>f.p.role==='resident')&&__world.store.camp.village!==null"))
         ok(f'{name} エラーなし', not errs, errs[:3]); c.close()
+    # プロコンだけで遊ぶ（パソコンの画面。マウスもキーボードも使わない）
+    c = b.new_context(viewport={'width': 1280, 'height': 760}); pg = c.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
+    pg.add_init_script("window.PAD={id:'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)',index:0,connected:true,mapping:'standard',axes:[0,0,0,0],buttons:Array.from({length:18},()=>({pressed:false,value:0}))};navigator.getGamepads=()=>[null,PAD]")
+    K = dict(B=0, A=1, Y=2, X=3, L=4, R=5, ZL=6, ZR=7, MINUS=8, PLUS=9, LS=10, RS=11, UP=12, DOWN=13, LEFT=14, RIGHT=15)
+    def pad(*ks, ms=260):
+        for k in ks: pg.evaluate("async i=>{const f=n=>new Promise(r=>{const g=()=>n--?requestAnimationFrame(g):r();g()});PAD.buttons[i].pressed=true;await f(3);PAD.buttons[i].pressed=false;await f(3)}", K[k]); pg.wait_for_timeout(ms)
+    def stick(x, y, ms, i=0): pg.evaluate("([x,y,i])=>{PAD.axes[i]=x;PAD.axes[i+1]=y}", [x, y, i]); pg.wait_for_timeout(ms); pg.evaluate("i=>{PAD.axes[i]=0;PAD.axes[i+1]=0}", i); pg.wait_for_timeout(200)
+    FOCUS = "(document.querySelector('.padFocus')?.textContent??'').trim()"
+    def goto(text, n=60, keys=('DOWN', 'RIGHT', 'UP', 'LEFT')):
+        k = 0
+        for _ in range(n):
+            f = pg.evaluate(FOCUS)
+            if text in f: return True
+            pad(keys[k], ms=60)
+            if pg.evaluate(FOCUS) == f: k = (k + 1) % len(keys)
+        return False
+    pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); pg.wait_for_timeout(1500)
+    q0 = pg.evaluate("__world.earth.view.cam.q.toArray().join()"); stick(1, 0, 700); ok('プロコン：地球を回す', q0 != pg.evaluate("__world.earth.view.cam.q.toArray().join()")); d0 = pg.evaluate("__world.earth.view.cam.distance"); stick(0, -1, 700, 2); ok('プロコン：地球に近づく', pg.evaluate("__world.earth.view.cam.distance") < d0); pg.wait_for_timeout(500); pg.screenshot(path=f'{out}/pad-1.png')
+    pad('A', ms=700); ok('プロコン：まん中の場所を選ぶ', not pg.evaluate("document.querySelector('#sheet').hidden") and pg.evaluate(FOCUS) != '', pg.evaluate(FOCUS)); pg.screenshot(path=f'{out}/pad-2.png'); pad('B'); ok('プロコン：Bでとじる', pg.evaluate("document.querySelector('#sheet').hidden"))
+    pad('R', ms=900); ok('プロコン：Rで冒険へ', pg.evaluate("document.body.dataset.tab") == 'adventure'); ok('プロコン：湖のほとりを選ぶ', goto('湖のほとり'), pg.evaluate(FOCUS)); pg.screenshot(path=f'{out}/pad-3.png'); pad('A'); pg.wait_for_function("__world.walk()?.stats.started", timeout=90000); pg.wait_for_timeout(5000); pg.evaluate("__world.walk().wokeAt=1e9"); pg.screenshot(path=f'{out}/pad-4.png')
+    W = "__world.walk()"; p0 = pg.evaluate(W + ".dir"); stick(0, -0.9, 1500); ok('プロコン：歩く', pg.evaluate("p=>Math.hypot(...__world.walk().dir.map((v,i)=>v-p[i]))*6371000>0.5", p0)); look = pg.evaluate(W + ".look.join()"); stick(1, 0, 500, 2); ok('プロコン：見回す', look != pg.evaluate(W + ".look.join()"))
+    pad('L'); ok('プロコン：しゃがむ', pg.evaluate(W + ".crouch")); pad('L'); ok('プロコン：立つ', not pg.evaluate(W + ".crouch"))
+    pg.evaluate("(()=>{window.TOP=0;const w=__world.walk(),f=()=>{TOP=Math.max(TOP,w.air);requestAnimationFrame(f)};f()})()"); pad('X', ms=1500); ok('プロコン：ジャンプ', pg.evaluate("TOP>0.2"), pg.evaluate("TOP"))
+    pg.evaluate("(()=>{window.SWUNG=false;const w=__world.walk(),f=()=>{SWUNG||=w.stats.act==='Swing';requestAnimationFrame(f)};f()})()"); pad('Y', ms=600); ok('プロコン：なぐる', pg.evaluate('SWUNG')); pg.wait_for_timeout(1500)
+    pg.evaluate("__world.store.change(h=>{Object.assign(h.items,{dry_grass:9,stone:1,flint:2,branch:8,berries:3});return[]})"); pad('PLUS', ms=500); pg.screenshot(path=f'{out}/pad-5.png'); ok('プロコン：＋でメニュー', '持ち物' in pg.evaluate(FOCUS), pg.evaluate(FOCUS)); pad('A', ms=500); ok('プロコン：持ち物を開く', pg.is_visible('#sheet [data-tab=have]')); k0 = pg.evaluate("__world.store.bag.berries"); ok('プロコン：食べるを選ぶ', goto('食べる'), pg.evaluate(FOCUS)); pg.screenshot(path=f'{out}/pad-6.png'); pad('A', ms=700); ok('プロコン：食べる', pg.evaluate("__world.store.bag.berries??0") < k0)
+    pad('R', ms=500); ok('プロコン：Rで「作る」へ', pg.evaluate("document.querySelector('#sheet [data-tab=make]').getAttribute('aria-selected')") == 'true'); got = False
+    for _ in range(40):
+        if pg.evaluate("document.querySelector('.padFocus')?.dataset.make") == 'cord_grass': got = True; break
+        pad('DOWN', ms=60)
+    pad('A', ms=700); ok('プロコン：ひもを作る', got and pg.evaluate("__world.store.bag.cord") == 1, pg.evaluate("__world.store.bag.cord")); ok('プロコン：作ったあとも選んだまま', pg.evaluate("document.querySelector('.padFocus')?.dataset.make") == 'cord_grass', pg.evaluate("document.querySelector('.padFocus')?.dataset.make")); pad('PLUS', ms=400); ok('プロコン：＋でとじる', pg.evaluate("document.querySelector('#sheet').hidden"))
+    # 話す：人のそばへ行って A
+    pg.evaluate("(()=>{const w=__world.walk(),f=w.people.all.sort((a,b)=>w.apart(a.d,w.dir)-w.apart(b.d,w.dir))[0],m=f.d.map((v,i)=>v-w.look[i]*1.6/w.T.R),n=Math.hypot(...m);w.dir=m.map(v=>v/n);w.face=w.look;f.goal=null})()"); pg.wait_for_selector('[data-a=chat].padAct', timeout=20000); pg.wait_for_timeout(600); pg.screenshot(path=f'{out}/pad-7.png'); pad('A', ms=800); ok('プロコン：Aで話す', not pg.evaluate("document.querySelector('#sheet').hidden") and pg.evaluate(FOCUS) != '', pg.evaluate(FOCUS)); pad('B', ms=400)
+    # 文字の入力
+    pg.evaluate("(()=>{const b=__world.sheet('名前',`<form class=\"rename\"><label>名前<input maxlength=\"16\" value=\"あ\"></label><button class=\"go\">決める</button></form>`);b.querySelector('form').onsubmit=e=>{e.preventDefault();window.NAMED=b.querySelector('input').value}})()"); pg.wait_for_timeout(300); pad('A', ms=400); ok('プロコン：文字の入力が開く', pg.is_visible('#kana')); pg.screenshot(path=f'{out}/pad-8.png'); goto('か', 30, ('RIGHT', 'LEFT')); pad('A'); ok('プロコン：決めるへ', goto('決める', 40, ('DOWN', 'RIGHT'))); pad('A', ms=400); goto('決める', 10, ('DOWN', 'RIGHT')); pad('A', ms=400); ok('プロコン：名前を入れる', pg.evaluate("window.NAMED") == 'あか', pg.evaluate("window.NAMED")); pad('B', ms=400)
+    pad('MINUS', ms=700); ok('プロコン：−で地図', pg.is_visible('#sheet .atlasmap')); pad('B', ms=400); pad('PLUS', ms=400); goto('上から見る'); pad('A', ms=900); ok('プロコン：上から見る', pg.evaluate(W + ".stats.high")); pad('B', ms=600); ok('プロコン：Bで地面に戻る', not pg.evaluate(W + ".stats.high"))
+    pad('PLUS', ms=400); ok('プロコン：地球へを選ぶ', goto('地球へ')); pad('A', ms=1500); ok('プロコン：地球へ戻る', pg.evaluate("!__world.walk()&&document.body.dataset.tab==='earth'")); pad('B', ms=400)
+    pad('L', ms=3500); ok('プロコン：図鑑へ', pg.evaluate("document.body.dataset.tab") == 'atlas'); pg.wait_for_selector('#atGrid button', timeout=30000); seen = set()
+    for _ in range(9): pad('DOWN', ms=80); seen.add(pg.evaluate("(()=>{const f=document.querySelector('.padFocus'),r=f?.getBoundingClientRect();return f?Math.round(r.x)+'|'+f.textContent.trim().slice(0,12):''})()"))
+    pg.screenshot(path=f'{out}/pad-9.png'); ok('プロコン：図鑑の一覧を下へ選べる', len(seen) >= 6, sorted(seen)); pad('A', ms=1500); ok('プロコン：図鑑を開く', pg.is_visible('#atDetail')); pg.screenshot(path=f'{out}/pad-10.png'); pad('B', ms=600); ok('プロコン：図鑑の一覧へ戻る', not pg.is_visible('#atDetail'))
+    pg.mouse.click(640, 300); ok('マウスを使うと、プロコンの印が消える', not pg.evaluate("document.body.classList.contains('pad')")); ok('プロコン エラーなし', not errs, errs[:3]); c.close()
     # 湖：ほとりに降りる、水を飲む、泳ぐ。湖を入れる前に建てた家は、島として残る
     c = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); pg = c.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
     pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); 
