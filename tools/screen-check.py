@@ -233,7 +233,12 @@ with sync_playwright() as p:
         pad('DOWN', ms=60)
     pad('A', ms=700); ok('プロコン：ひもを作る', got and pg.evaluate("__world.store.bag.cord") == 1, pg.evaluate("__world.store.bag.cord")); ok('プロコン：作ったあとも選んだまま', pg.evaluate("document.querySelector('.padFocus')?.dataset.make") == 'cord_grass', pg.evaluate("document.querySelector('.padFocus')?.dataset.make")); pad('PLUS', ms=400); ok('プロコン：＋でとじる', pg.evaluate("document.querySelector('#sheet').hidden"))
     # 話す：人のそばへ行って A
-    pg.evaluate("(()=>{const w=__world.walk(),f=w.people.all.sort((a,b)=>w.apart(a.d,w.dir)-w.apart(b.d,w.dir))[0],m=f.d.map((v,i)=>v-w.look[i]*1.6/w.T.R),n=Math.hypot(...m);w.dir=m.map(v=>v/n);w.face=w.look;f.goal=null})()"); pg.wait_for_selector('[data-a=chat].padAct', timeout=20000); pg.wait_for_timeout(600); pg.screenshot(path=f'{out}/pad-7.png'); pad('A', ms=800); ok('プロコン：Aで話す', not pg.evaluate("document.querySelector('#sheet').hidden") and pg.evaluate(FOCUS) != '', pg.evaluate(FOCUS)); pad('B', ms=400)
+    pg.evaluate("(()=>{const w=__world.walk(),f=w.people.all.sort((a,b)=>w.apart(a.d,w.dir)-w.apart(b.d,w.dir))[0],m=f.d.map((v,i)=>v-w.look[i]*1.6/w.T.R),n=Math.hypot(...m);w.dir=m.map(v=>v/n);w.face=w.look;f.goal=null})()"); pg.wait_for_selector('[data-a=chat]:not([hidden])', timeout=20000); pg.wait_for_timeout(900); turns = []
+    for _ in range(8): # そばに採れる物があると、そちらが先に選ばれる。Rで「話す」に合わせる
+        turns.append(pg.evaluate("document.querySelector('.padAct')?.dataset.a"))
+        if turns[-1] == 'chat': break
+        pad('R')
+    ok('プロコン：話すを選べる', turns[-1] == 'chat', turns); pg.screenshot(path=f'{out}/pad-7.png'); pad('A', ms=800); ok('プロコン：Aで話す', not pg.evaluate("document.querySelector('#sheet').hidden") and pg.evaluate(FOCUS) != '', pg.evaluate(FOCUS)); pad('B', ms=400)
     # 眠る：Aだけで眠って、Aで起きる。することが2つ以上なら、Rで選ぶ
     pg.evaluate("window.HOME0=__world.walk().dir")
     for k in range(16): # 陸の上で、そばに動物も人もいない所を探す
