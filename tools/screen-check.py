@@ -233,7 +233,12 @@ with sync_playwright() as p:
         pad('DOWN', ms=60)
     pad('A', ms=700); ok('プロコン：ひもを作る', got and pg.evaluate("__world.store.bag.cord") == 1, pg.evaluate("__world.store.bag.cord")); ok('プロコン：作ったあとも選んだまま', pg.evaluate("document.querySelector('.padFocus')?.dataset.make") == 'cord_grass', pg.evaluate("document.querySelector('.padFocus')?.dataset.make")); pad('PLUS', ms=400); ok('プロコン：＋でとじる', pg.evaluate("document.querySelector('#sheet').hidden"))
     # 話す：人のそばへ行って A
-    pg.evaluate("(()=>{const w=__world.walk(),f=w.people.all.sort((a,b)=>w.apart(a.d,w.dir)-w.apart(b.d,w.dir))[0],m=f.d.map((v,i)=>v-w.look[i]*1.6/w.T.R),n=Math.hypot(...m);w.dir=m.map(v=>v/n);w.face=w.look;f.goal=null})()"); pg.wait_for_selector('[data-a=chat].padAct', timeout=20000); pg.wait_for_timeout(600); pg.screenshot(path=f'{out}/pad-7.png'); pad('A', ms=800); ok('プロコン：Aで話す', not pg.evaluate("document.querySelector('#sheet').hidden") and pg.evaluate(FOCUS) != '', pg.evaluate(FOCUS)); pad('B', ms=400)
+    pg.evaluate("(()=>{const w=__world.walk(),f=w.people.all.sort((a,b)=>w.apart(a.d,w.dir)-w.apart(b.d,w.dir))[0],m=f.d.map((v,i)=>v-w.look[i]*1.6/w.T.R),n=Math.hypot(...m);w.dir=m.map(v=>v/n);w.face=w.look;f.goal=null})()"); pg.wait_for_selector('[data-a=chat]:not([hidden])', timeout=20000); pg.wait_for_timeout(900); turns = []
+    for _ in range(8): # そばに採れる物があると、そちらが先に選ばれる。Rで「話す」に合わせる
+        turns.append(pg.evaluate("document.querySelector('.padAct')?.dataset.a"))
+        if turns[-1] == 'chat': break
+        pad('R')
+    ok('プロコン：話すを選べる', turns[-1] == 'chat', turns); pg.screenshot(path=f'{out}/pad-7.png'); pad('A', ms=800); ok('プロコン：Aで話す', not pg.evaluate("document.querySelector('#sheet').hidden") and pg.evaluate(FOCUS) != '', pg.evaluate(FOCUS)); pad('B', ms=400)
     # 眠る：Aだけで眠って、Aで起きる。することが2つ以上なら、Rで選ぶ
     pg.evaluate("window.HOME0=__world.walk().dir")
     for k in range(16): # 陸の上で、そばに動物も人もいない所を探す
@@ -254,6 +259,32 @@ with sync_playwright() as p:
     for _ in range(9): pad('DOWN', ms=80); seen.add(pg.evaluate("(()=>{const f=document.querySelector('.padFocus'),r=f?.getBoundingClientRect();return f?Math.round(r.x)+'|'+f.textContent.trim().slice(0,12):''})()"))
     pg.screenshot(path=f'{out}/pad-9.png'); ok('プロコン：図鑑の一覧を下へ選べる', len(seen) >= 6, sorted(seen)); pad('A', ms=1500); ok('プロコン：図鑑を開く', pg.is_visible('#atDetail')); pg.screenshot(path=f'{out}/pad-10.png'); pad('B', ms=600); ok('プロコン：図鑑の一覧へ戻る', not pg.is_visible('#atDetail'))
     pg.mouse.click(640, 300); ok('マウスを使うと、プロコンの印が消える', not pg.evaluate("document.body.classList.contains('pad')")); ok('プロコン エラーなし', not errs, errs[:3]); c.close()
+    # 武器：作る一覧、持った姿、弓で射る、矢を拾う、持ちかえる
+    c = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); pg = c.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
+    pg.goto(URL + '#walk-lake'); pg.wait_for_function("__world.walk()?.stats.started", timeout=90000); pg.wait_for_timeout(4000); pg.evaluate("__world.walk().wokeAt=1e9"); NW = ['club', 'hammer', 'bone_dagger', 'throw_stick', 'sling', 'bow', 'atlatl']
+    ok('武器が無いときは、持ちかえるボタンを出さない', not pg.is_visible('[data-a=swap]')); pg.evaluate("__world.store.change(h=>{Object.assign(h.items,{branch:20,stone:9,cord:20,flake:6,bone:6});return[]})"); pg.click('[data-a=bag]'); pg.click('[data-tab=make]'); pg.wait_for_timeout(400)
+    for w in NW + ['arrow']: pg.click(f'[data-make={w}]'); pg.wait_for_function(f"(__world.store.bag.{w}??0)>0", timeout=8000); pg.wait_for_timeout(250)
+    ok('武器を7つと矢を作る', True); pg.evaluate("document.querySelector('[data-make=bow]').scrollIntoView({block:'center'})"); pg.wait_for_timeout(200); pg.screenshot(path=f'{out}/weapon-make.png'); r = pg.evaluate(FIT); ok('武器の一覧 収まり', not r, r[:4]); pg.click('#sheet button[data-x]')
+    for w in NW:
+        for _ in range(12):
+            if pg.evaluate("__world.store.held") == w: break
+            pg.click('[data-a=swap]'); pg.wait_for_timeout(350)
+        pg.evaluate("(()=>{const w=__world.walk();w.near=3.2;w.pitch=.15;const l=w.look;w.face=[l[1]*w.dir[2]-l[2]*w.dir[1],l[2]*w.dir[0]-l[0]*w.dir[2],l[0]*w.dir[1]-l[1]*w.dir[0]]})()"); pg.wait_for_timeout(1500); pg.screenshot(path=f'{out}/weapon-{w}.png')
+        ok(f'持つ {w}', pg.evaluate("__world.store.held") == w and pg.evaluate("__world.walk().tool?.obj.children.length") == 1)
+    r = pg.evaluate(FIT); ok('持ちかえるボタン 収まり', not r, r[:4])
+    for _ in range(12):
+        if pg.evaluate("__world.store.held") == 'bow': break
+        pg.click('[data-a=swap]'); pg.wait_for_timeout(350)
+    AIM = '''m=>{const w=__world.walk(),R=w.T.R,l=w.animals.beasts.filter(o=>o.b.mood!=='dead'&&o.b.sp.temperament==='shy');const o=window.MARKED&&l.includes(MARKED)?MARKED:l.sort((a,b)=>b.b.sp.massKg-a.b.sp.massKg)[0];if(!o)return null;window.MARKED=o;const b=o.b,q=b.d.map((v,i)=>v-b.h[i]*m/R),n=Math.hypot(...q);w.dir=q.map(v=>v/n);w.near=6.5;w.pitch=.3;const f=b.h;w.look=f;w.face=f;b.mood='graze';b.timer=9;b.speed=0;w.foe=o;return b.sp.name}'''; hit = False; who = None
+    for k in range(20):
+        who = pg.evaluate(AIM, 14)
+        if not who: pg.evaluate("__world.walk().turn(0.8,0)"); pg.keyboard.down('KeyW'); pg.wait_for_timeout(1500); pg.keyboard.up('KeyW'); continue
+        pg.wait_for_timeout(500)
+        if not pg.is_visible('[data-a=hit]'): continue
+        lab = pg.inner_text('[data-a=hit]'); h0 = pg.evaluate("MARKED.b.hp"); a0 = pg.evaluate("__world.store.bag.arrow"); pg.screenshot(path=f'{out}/weapon-aim.png'); pg.click('[data-a=hit]'); pg.wait_for_timeout(120); pg.screenshot(path=f'{out}/weapon-shot.png'); pg.wait_for_timeout(1800); hit = pg.evaluate("MARKED.b.hp") < h0
+        if hit: break
+    ok('弓で射って当てる', hit and '射る' in lab, [who, lab]); ok('矢が1本減る', pg.evaluate("__world.store.bag.arrow??0") < 4, pg.evaluate("__world.store.bag.arrow")); t = pg.evaluate("__world.store.thrown.filter(t=>t.item==='arrow').length"); ok('矢が落ちている', t > 0, t)
+    pg.evaluate("(()=>{const w=__world.walk(),t=__world.store.thrown.find(t=>t.item==='arrow'),q=Math.PI/180;w.dir=[Math.sin(t.lon*q)*Math.cos(t.lat*q),Math.sin(t.lat*q),Math.cos(t.lon*q)*Math.cos(t.lat*q)];w.wokeAt=1e9})()"); pg.wait_for_timeout(1800); pg.screenshot(path=f'{out}/weapon-arrow.png'); n = pg.evaluate("__world.store.bag.arrow??0"); pg.click('[data-a=pick]'); pg.wait_for_timeout(1200); ok('矢を拾う', pg.evaluate("__world.store.bag.arrow") == n + 1); ok('武器 エラーなし', not errs, errs[:3]); c.close()
     # 湖：ほとりに降りる、水を飲む、泳ぐ。湖を入れる前に建てた家は、島として残る
     c = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); pg = c.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
     pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); 
