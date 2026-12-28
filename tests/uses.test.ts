@@ -26,7 +26,7 @@ const wild = new Set(['stone', 'flint', 'log', ...PLANT_CATALOG.flatMap(p => p.p
 
 describe('材料と道具の点検', () => {
   it('作る物・建てる物の材料と道具は、すべて手に入る', () => {
-    const got = new Set<string>(wild); for (let n = -1; n !== got.size;) { n = got.size; for (const r of TOOLS_TO_MAKE) if ([...Object.keys(r.need), ...(r.tools ?? [])].every(i => got.has(i))) got.add(r.out); }
+    const got = new Set<string>(wild); for (let n = -1; n !== got.size;) { n = got.size; for (const r of TOOLS_TO_MAKE) if ([...Object.keys(r.need), ...(r.tools ?? [])].every(i => got.has(i))) got.add(r.out); if (got.has('rod_wood')) got.add('raw_fish'); } // 竿があれば、魚が釣れる
     for (const r of TOOLS_TO_MAKE) expect(got.has(r.out), r.id).toBe(true); for (const i of [...HOUSE_KINDS.flatMap(k => [...Object.keys(HOUSES[k].recipe.need), ...(HOUSES[k].recipe.tools ?? [])]), ...Object.keys(ROOF), ...Object.keys(FIRE_RECIPE.need)]) expect(got.has(i), i).toBe(true);
   });
   it('作れる物・拾える物は、すべて使い道があり、足りない材料は、すべて手に入れ方が出る', () => {

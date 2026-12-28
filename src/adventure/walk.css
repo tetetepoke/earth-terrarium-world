@@ -65,3 +65,11 @@
 .stat { display: grid; grid-template-columns: 76px 1fr 86px; gap: 10px; align-items: center; margin: 8px 0; font-size: 14px; } .stat > div { height: 9px; border-radius: 5px; background: #ffffff2a; overflow: hidden; } .stat i { display: block; height: 100%; } .stat small { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .notes { margin: 6px 0 12px; padding: 0; list-style: none; } .notes li { padding: 6px 0; border-top: 1px solid #ffffff1f; line-height: 1.5; } .notes li:first-child { border-top: 0; }
 .vol { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .vol span { flex: none; } .vol .ways { flex-wrap: nowrap; margin: 4px 0; } .vol .ways button { min-width: 48px; padding: 0 12px; }
+/* 釣り：合わせるボタンを大きく。ジャンプとしゃがむは、しまう */
+#walk.angling .jump, #walk.angling .sneak { display: none; }
+#walk .act[data-a=strike] { min-height: 104px; min-width: 176px; border-radius: 52px; background: var(--go); font-size: 21px; } #walk .act[data-a=cast] { background: var(--go); }
+#walk.angling .acts { bottom: calc(var(--b) + 88px); gap: 14px; }
+#walk .reel { position: absolute; left: calc(var(--l) + 16px); bottom: calc(var(--b) + 92px); width: calc(100vw - 236px); min-height: 84px; display: grid; align-content: center; justify-items: center; line-height: 1.45; padding: 10px 12px; border-radius: 22px; background: #0b1640d9; text-align: center; font-size: 17px; pointer-events: none; } #walk .reel b { white-space: pre-line; } #walk .reel[hidden] { display: none; }
+#walk .reel div { display: none; width: 100%; height: 12px; margin-top: 8px; border-radius: 6px; background: #ffffff30; overflow: hidden; } #walk .reel.fight div { display: block; } #walk .reel i { display: block; height: 100%; background: #6fe0a8; } #walk .reel.danger i { background: #ff6a55; }
+#walk .reel.hot { background: #e2483d; } #walk .reel.hot:not(.fight) { font-size: 20px; }
+@media (orientation: landscape) and (max-height: 520px) { #walk .reel { left: 50%; bottom: auto; top: calc(var(--t) + 14px); transform: translateX(-50%); width: 250px; min-height: 0; } #walk.angling .acts { bottom: calc(var(--b) + 24px); right: calc(var(--r) + 24px); } #walk .act[data-a=strike] { min-height: 92px; } }
