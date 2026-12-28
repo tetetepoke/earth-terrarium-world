@@ -27,10 +27,10 @@ export function toward(boxes: Box[], from: Box, way: Way): number[] {
 /** 歩く画面が毎こま読む、スティックとボタンの状態 */
 export const padState = { on: false, x: 0, y: 0, rx: 0, ry: 0, run: false };
 
-export interface PadWalk { readonly started: boolean; attack(): void; jump(): void; sneak(): void; info(): void; openBag(tab?: 'have' | 'make'): void; behind(): void; peek(): void; zoomBy(k: number): void; setHigh(h: boolean): void; first(): string[]; stats: { high: boolean; asleep: boolean } }
+export interface PadWalk { readonly started: boolean; attack(): void; jump(): void; sneak(): void; info(): void; openBag(tab?: 'have' | 'make'): void; behind(): void; peek(): void; zoomBy(k: number): void; swap(d: number): void; setHigh(h: boolean): void; first(): string[]; stats: { high: boolean; asleep: boolean } }
 interface Hooks { tab(): Tab; open(t: Tab): void; walk(): PadWalk | null; leave(): void; earth: { padMove(lx: number, ly: number, rx: number, ry: number, dt: number): void; padPick(): void } }
 const PRESS = 'button,a[href],summary,select,input:not([type=hidden]):not([type=file]),[role=button]';
-const HELP = [['左スティック', '歩く'], ['右スティック', '見回す'], ['A', '話す・採る・使う'], ['R・十字キー 上下', 'Aですることを選ぶ'], ['B（押したまま）', '走る'], ['X', 'ジャンプ'], ['Y・ZR', 'なぐる・投げる'], ['L・左スティック押し', 'しゃがむ・立つ'], ['ZL', 'カメラを後ろへ'], ['右スティック押し', '目の前の動物を調べる'], ['十字キー 左右', '近づく・離れる'], ['＋', 'メニュー'], ['−', '地図']];
+const HELP = [['左スティック', '歩く'], ['右スティック', '見回す'], ['A', '話す・採る・使う'], ['R・十字キー 上下', 'Aですることを選ぶ'], ['B（押したまま）', '走る'], ['X', 'ジャンプ'], ['Y・ZR', 'なぐる・投げる'], ['L・左スティック押し', 'しゃがむ・立つ'], ['ZL', 'カメラを後ろへ'], ['右スティック押し', '目の前の動物を調べる'], ['十字キー 左右', '武器を持ちかえる'], ['ZL＋右スティック上下', '近づく・離れる'], ['＋', 'メニュー'], ['−', '地図']];
 
 export class PadControl {
   private prev: boolean[] = []; private index = -1; private focus: HTMLElement | null = null; private key = ''; private at: Box | null = null; private layer: HTMLElement | null = null; private held = 0; private way: Way | '' = ''; private last = 0; private act = ''; private lost = 9;
@@ -68,7 +68,7 @@ export class PadControl {
     if (!l.some(b => name(b) === this.act)) this.act = ''; const auto = w.first().find(a => l.some(b => name(b) === a)) ?? ''; let i = l.findIndex(b => name(b) === (this.act || auto));
     const up = down(B.UP) || down(B.R); if (l.length && (up || down(B.DOWN))) { i = i < 0 ? (up ? l.length - 1 : 0) : (i + (up ? -1 : 1) + l.length) % l.length; this.act = name(l[i]); } // Rを押すたびに、上のボタンへ移る
     for (const b of document.querySelectorAll('.padAct')) if (b !== l[i]) b.classList.remove('padAct'); l[i]?.classList.add('padAct'); const next = l.length > 1 || i < 0 ? l[i < 0 ? l.length - 1 : (i - 1 + l.length) % l.length] : undefined; for (const b of document.querySelectorAll('.padNext')) if (b !== next) b.classList.remove('padNext'); next?.classList.add('padNext');
-    if (down(B.A) && l[i]) { this.act = ''; this.tap(l[i]); } if (down(B.X)) w.jump(); if (down(B.Y) || down(B.ZR)) w.attack(); if (down(B.L) || down(B.LS)) w.sneak(); if (down(B.ZL)) w.behind(); if (down(B.RS)) w.peek(); if (down(B.LEFT)) w.zoomBy(1.3); if (down(B.RIGHT)) w.zoomBy(1 / 1.3);
+    if (down(B.A) && l[i]) { this.act = ''; this.tap(l[i]); } if (down(B.X)) w.jump(); if (down(B.Y) || down(B.ZR)) w.attack(); if (down(B.L) || down(B.LS)) w.sneak(); if (down(B.ZL)) w.behind(); if (down(B.RS)) w.peek(); if (down(B.LEFT)) w.swap(-1); if (down(B.RIGHT)) w.swap(1); if (p.b[B.ZL] && p.ax[3]) { w.zoomBy(Math.exp(p.ax[3] * 0.03)); padState.ry = 0; }
   }
   /** ＋で開くメニュー */
   private menu(w: PadWalk) {

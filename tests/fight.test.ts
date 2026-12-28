@@ -5,8 +5,9 @@ import type { Vec3 } from '@et/sim/cubesphere';
 import { ALL_SPECIES } from '@et/game/catalog';
 import { ITEMS } from '@et/game/data';
 import { fighter, makeBeast, stepBeast, strike, territory, type Beast, type Person } from '../src/adventure/beasts';
-import { blowFor, butcher, hitChance, pickUp, throwItem } from '../src/adventure/hunt';
-import { hold } from '../src/adventure/craft';
+import { blowFor, butcher, hitChance, lockFor, pickUp, shootItem, throwItem } from '../src/adventure/hunt';
+import { TOOLS_TO_MAKE, craft, hold, holdable, usable } from '../src/adventure/craft';
+import { ORDER, WEAPONS, WEAPON_RECIPES, nextWeapon } from '../src/adventure/weapons';
 import { WorldStore } from '../src/world/store';
 import { makeBackup, parseBackup } from '../src/world/backup';
 import { comb, unit } from '../src/terrain/vec';
@@ -48,4 +49,20 @@ describe('武器と解体', () => {
   });
   it('使い切った槍は折れて、地面に残らない', async () => { const s = await open(); await s.change(h => { h.items.spear = 1; h.wear.spear = ITEMS.spear.durability! - 1; return []; }); expect(await throwItem(s, 'spear', P)).toEqual({ ok: true, broke: true }); expect(s.thrown).toEqual([]); expect(s.bag.spear).toBeUndefined(); });
   it('解体には刃物が要る。肉と毛皮と骨が、カタログの量だけ取れる', async () => { const s = await open(); expect(await butcher(s, DEER)).toBeNull(); expect(s.bag).toEqual({}); await s.change(h => { h.items.flake = 1; return []; }); const g = (await butcher(s, DEER))!; expect(Object.fromEntries(g.items)).toEqual(DEER.yields); expect(s.bag.raw_meat).toBe(DEER.yields.raw_meat); expect(s.wear.flake).toBe(2); });
+});
+
+describe('武器を増やす', () => {
+  beforeEach(() => { (globalThis as { indexedDB: IDBFactory }).indexedDB = new IDBFactory(); });
+  const open = async () => { const s = new WorldStore(); await s.open(); return s; }, P = { lat: 1, lon: 2 }, give = (s: WorldStore, x: Record<string, number>) => s.change(h => { Object.assign(h.items, x); return []; });
+  it('どの武器も、拾える材料から作れて、持てる。強さと届く距離は、武器ごとにちがう', async () => {
+    const s = await open(); for (const r of WEAPON_RECIPES) { expect(TOOLS_TO_MAKE).toContain(r); for (const i of [...Object.keys(r.need), ...(r.tools ?? [])]) expect(['branch', 'stone', 'cord', 'flake', 'bone'], i).toContain(i); await give(s, { branch: 5, stone: 5, cord: 5, flake: 5, bone: 5 }); const n = s.bag[r.out] ?? 0; expect((await craft(s, r)).ok).toBe(true); expect(s.bag[r.out]).toBe(n + r.n); expect(usable(r.out)).toBe(true); }
+    expect(s.found.has('')).toBe(false); expect(holdable('arrow')).toBe(false); for (const w of Object.keys(WEAPONS)) { expect(holdable(w)).toBe(true); expect(ORDER).toContain(w); } expect(new Set(Object.keys(WEAPONS).map(w => `${ITEMS[w as 'spear'].tool!.damage}/${WEAPONS[w].shoot?.damage}/${WEAPONS[w].sec}`)).size).toBe(Object.keys(WEAPONS).length);
+    const b = parseBackup(JSON.stringify(makeBackup([], [], null, new Date(0), s.bagRecord, []))); expect(b.bag!.items.bow).toBe(1); expect((await open()).bag.arrow).toBe(4);
+  });
+  it('弓は40 m まで届き、矢が無いと射れない。すぐそばなら、弓でたたく', () => { expect(blowFor('bow', 39, { arrow: 1 })).toMatchObject({ kind: 'throw', ammo: 'arrow', damage: 27 }); expect(blowFor('bow', 41, { arrow: 1 })).toBeNull(); expect(blowFor('bow', 20, {})!.kind).toBe('empty'); expect(blowFor('bow', 1, {})!.kind).toBe('melee'); expect(blowFor('hammer', 2)!.damage).toBe(40); expect(blowFor('throw_stick', 1)!.kind).toBe('melee'); expect(blowFor('throw_stick', 15)!.ammo).toBe('throw_stick'); expect(lockFor('bow')).toBeGreaterThan(40); expect(lockFor('spear')).toBe(24); });
+  it('射ると矢が1本減り、弓も傷む。落ちた矢は拾える。5回目に折れる', async () => {
+    const s = await open(); await give(s, { bow: 1, arrow: 2 }); await hold(s, 'bow'); let lost = 0; for (let i = 0; i < 5; i++) { const x = await shootItem(s, 'bow', P); expect(x.ok).toBe(true); if (x.lost) lost++; else expect(await pickUp(s, s.thrown[0])).toBe(true); expect(s.held).toBe('bow'); } expect(lost).toBe(1); expect(s.bag.arrow).toBe(1); expect(s.wear.bow).toBe(5);
+    await shootItem(s, 'bow', P); expect(s.bag.arrow).toBeUndefined(); expect((await shootItem(s, 'bow', P)).ok).toBe(false); await give(s, { throw_stick: 1, stone: 1, sling: 1 }); expect((await shootItem(s, 'throw_stick', P)).ok).toBe(true); expect(s.bag.throw_stick).toBeUndefined(); expect((await shootItem(s, 'sling', P)).ok).toBe(true); expect(s.thrown.map(t => t.item)).toEqual(['arrow', 'throw_stick', 'stone']);
+  });
+  it('持ちかえ：素手と、持っている武器を順に回る', () => { const b = { bow: 1, spear: 1, arrow: 9, flake: 2 }; expect(nextWeapon(b, null, 1)).toBe('spear'); expect(nextWeapon(b, 'spear', 1)).toBe('bow'); expect(nextWeapon(b, 'bow', 1)).toBeNull(); expect(nextWeapon(b, null, -1)).toBe('bow'); expect(nextWeapon(b, 'flake', 1)).toBe('spear'); expect(nextWeapon({}, null, 1)).toBeNull(); });
 });

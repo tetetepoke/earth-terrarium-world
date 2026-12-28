@@ -3,6 +3,7 @@ import { ITEMS, RECIPES, type ItemId, type Recipe } from '@et/game/data';
 import { Inventory } from '@et/game/inventory';
 import type { Hands, WorldStore } from '../world/store';
 import type { Camp } from './camp';
+import { WEAPON_RECIPES, isNew } from './weapons';
 
 /** 作れる物（道具と服）。置く物は camp.ts */
 export const TOOLS_TO_MAKE: Recipe[] = RECIPES.filter(r => !r.place);
@@ -11,6 +12,7 @@ export const CORD_WAYS: Recipe[] = [RECIPES.find(r => r.id === 'cord')!,
   { id: 'cord_bark', out: 'cord', n: 1, need: { bark: 1 }, tools: ['flake'], minutes: 12, note: '樹皮の内側の繊維をはがして、よる' },
   { id: 'cord_grass', out: 'cord', n: 1, need: { dry_grass: 4 }, minutes: 12, note: '枯れ草を束ねて、かたくよる' }];
 TOOLS_TO_MAKE.splice(TOOLS_TO_MAKE.indexOf(CORD_WAYS[0]) + 1, 0, ...CORD_WAYS.slice(1));
+TOOLS_TO_MAKE.push(...WEAPON_RECIPES);
 const WAY: Record<string, string> = { cord: '繊維から', cord_bark: '樹皮から', cord_grass: '枯れ草から' };
 /** 作る一覧での名前 */
 export const recipeName = (r: Recipe) => ITEMS[r.out as ItemId].name + (WAY[r.id] ? `（${WAY[r.id]}）` : '');
@@ -28,7 +30,7 @@ const sum = (gear: Gear, k: 'insulation' | 'defense') => Object.values(gear).red
 export const warmth = (gear: Gear) => Math.min(0.9, sum(gear, 'insulation')), guard = (gear: Gear) => Math.min(0.6, sum(gear, 'defense') * 0.06);
 /** 新しい地球で、もう使い道がある物 */
 const USEFUL = new Set<string>(['flake', 'cord', 'stone_axe', 'log_short', 'spear', 'hand_drill', 'bark_container']);
-export const usable = (id: string) => USEFUL.has(id) || !!wearSlot(id);
+export const usable = (id: string) => USEFUL.has(id) || isNew(id) || !!wearSlot(id);
 export const holdable = (id: string) => ['weapon', 'tool'].includes(ITEMS[id]?.category);
 const inv = (items: Record<string, number>) => { const v = new Inventory(); for (const [k, n] of Object.entries(items)) if (n > 0) v.items.set(k, n); return v; };
 export const missing = (items: Record<string, number>, r: Recipe) => inv(items).missing(r);
@@ -62,12 +64,12 @@ export async function craftAtBench(camp: Camp, store: Bag, r: Recipe, boxes: num
     }
     return n > 0;
   }, (_, __, p) => { for (const b of p) { const x = rest.get(b.id); if (x) b.items = { ...x }; } });
-  return { n: ok ? n : 0, found: ok && await store.discover(ITEMS[r.out as ItemId].atlasId, 'made', null) };
+  return { n: ok ? n : 0, found: ok && !!ITEMS[r.out as ItemId].atlasId && await store.discover(ITEMS[r.out as ItemId].atlasId, 'made', null) };
 }
 export async function craft(store: Bag, r: Recipe): Promise<{ ok: boolean; found: boolean }> {
   const out = r.out as ItemId;
   const ok = await store.change(h => make(h, r) ? [] : false);
-  return { ok, found: ok && await store.discover(ITEMS[out].atlasId, 'made', null) };
+  return { ok, found: ok && !!ITEMS[out].atlasId && await store.discover(ITEMS[out].atlasId, 'made', null) };
 }
 export const hold = (store: Bag, id: string | null) => store.change(h => { if (id && !(h.items[id] > 0)) return false; h.held = id; return []; });
 /** 着る。もう着ていたら脱ぐ */
