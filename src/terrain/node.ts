@@ -61,7 +61,7 @@ export function buildNode(T: WorldTerrain, cl: Climate, f: number, level: number
   const drop = step * 1.2 + 2; RING.forEach((k, i) => { const o = (n + i) * 3; for (let q = 0; q < 3; q++) { pos[o + q] = pos[k * 3 + q] - dirs[k][q] * drop; col[o + q] = col[k * 3 + q]; } });
   let water: Float32Array | null = null;
   if (wet && level >= FLAT) { // 水面：川岸では地面の下にもぐるので、岸の形がそのまま水ぎわになる
-    water = new Float32Array(n * 3); for (let k = 0; k < n; k++) { let h = W[k]; if (h !== h || kind[k] === 0) { h = -1e9; const i = k % V, j = (k / V) | 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const x = i + a, y = j + b; if (x < 0 || y < 0 || x > SEG || y > SEG) continue; const m = y * V + x; if (kind[m]) h = Math.max(h, W[m]); } if (h < -1e8) h = H[k] - 4; } const r = R + h; water[k * 3] = dirs[k][0] * r - C[0]; water[k * 3 + 1] = dirs[k][1] * r - C[1]; water[k * 3 + 2] = dirs[k][2] * r - C[2]; }
+    water = new Float32Array(n * 3); for (let k = 0; k < n; k++) { let h = W[k]; if (h !== h || kind[k] === 0) { h = -1e9; const i = k % V, j = (k / V) | 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) { const x = i + a, y = j + b; if (x < 0 || y < 0 || x > SEG || y > SEG) continue; const m = y * V + x; if (kind[m] && W[m] === W[m]) h = Math.max(h, W[m]); } if (h < -1e8) h = H[k] - 4; } const r = R + h; water[k * 3] = dirs[k][0] * r - C[0]; water[k * 3 + 1] = dirs[k][1] * r - C[1]; water[k * 3 + 2] = dirs[k][2] * r - C[2]; }
   }
   return { center: C, pos, col, water };
 }
