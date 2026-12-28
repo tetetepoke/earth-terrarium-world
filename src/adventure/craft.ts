@@ -3,7 +3,7 @@ import { ITEMS, RECIPES, type ItemId, type Recipe } from '@et/game/data';
 import { Inventory } from '@et/game/inventory';
 import type { Hands, WorldStore } from '../world/store';
 import type { Camp } from './camp';
-import { WEAPON_RECIPES, isNew } from './weapons';
+import { WEAPON_RECIPES } from './weapons';
 
 /** 作れる物（道具と服）。置く物は camp.ts */
 export const TOOLS_TO_MAKE: Recipe[] = RECIPES.filter(r => !r.place);
@@ -12,14 +12,16 @@ export const CORD_WAYS: Recipe[] = [RECIPES.find(r => r.id === 'cord')!,
   { id: 'cord_bark', out: 'cord', n: 1, need: { bark: 1 }, tools: ['flake'], minutes: 12, note: '樹皮の内側の繊維をはがして、よる' },
   { id: 'cord_grass', out: 'cord', n: 1, need: { dry_grass: 4 }, minutes: 12, note: '枯れ草を束ねて、かたくよる' }];
 TOOLS_TO_MAKE.splice(TOOLS_TO_MAKE.indexOf(CORD_WAYS[0]) + 1, 0, ...CORD_WAYS.slice(1));
+/** 繊維の、ほかの取り方。イラクサの無い土地でも、繊維の衣を作れるようにする */
+TOOLS_TO_MAKE.splice(TOOLS_TO_MAKE.indexOf(CORD_WAYS[0]), 0, { id: 'fiber_bark', out: 'fiber', n: 3, need: { bark: 1 }, tools: ['flake'], minutes: 10, note: '樹皮の内側をはがして、細くさく' });
 TOOLS_TO_MAKE.push(...WEAPON_RECIPES);
-const WAY: Record<string, string> = { cord: '繊維から', cord_bark: '樹皮から', cord_grass: '枯れ草から' };
+const WAY: Record<string, string> = { cord: '繊維から', cord_bark: '樹皮から', cord_grass: '枯れ草から', fiber_bark: '樹皮から' };
 /** 作る一覧での名前 */
 export const recipeName = (r: Recipe) => ITEMS[r.out as ItemId].name + (WAY[r.id] ? `（${WAY[r.id]}）` : '');
-const HOW: Record<string, string> = { cord: '繊維・樹皮・枯れ草のどれかで作る', flake: '青い石を、石で割って作る' };
+const HOW: Record<string, string> = { cord: '繊維・樹皮・枯れ草のどれかで作る', flake: '青い石を、石で割って作る', fiber: 'イラクサ（細長い草）から取るか、樹皮から作る', hide: '動物を倒して、石の刃で解体する', bone: '動物を倒して、石の刃で解体する' };
 /** 足りない材料のうち、はじめの1つの手に入れ方。足りていれば空 */
 export function howToGet(items: Record<string, number>, r: Pick<Recipe, 'need' | 'tools'>): string {
-  const i = [...Object.entries(r.need), ...(r.tools ?? []).map(t => [t, 1] as const)].find(([k, n]) => (items[k] ?? 0) < n!)?.[0], s = i && (HOW[i] ?? ITEMS[i].source); return s ? `${ITEMS[i!].name}：${s}` : '';
+  const i = [...Object.entries(r.need), ...(r.tools ?? []).map(t => [t, 1] as const)].find(([k, n]) => (items[k] ?? 0) < n!)?.[0], s = i && (HOW[i] ?? ITEMS[i].source ?? (TOOLS_TO_MAKE.some(q => q.out === i) ? '「道具と服」で作る' : '')); return s ? `${ITEMS[i!].name}：${s}` : '';
 }
 /** 身につける所。頭・体・脚・足・左手 */
 export const SLOTS_WORN = ['head', 'body', 'legs', 'feet', 'lhand'] as const;
@@ -28,9 +30,9 @@ type Gear = Record<string, string>;
 const sum = (gear: Gear, k: 'insulation' | 'defense') => Object.values(gear).reduce((a, i) => a + (ITEMS[i]?.wear?.[k] ?? 0), 0);
 /** 服の暖かさ 0〜0.9 と、けがを減らす割合 0〜0.6 */
 export const warmth = (gear: Gear) => Math.min(0.9, sum(gear, 'insulation')), guard = (gear: Gear) => Math.min(0.6, sum(gear, 'defense') * 0.06);
-/** 新しい地球で、もう使い道がある物 */
-const USEFUL = new Set<string>(['flake', 'cord', 'stone_axe', 'log_short', 'spear', 'hand_drill', 'bark_container']);
-export const usable = (id: string) => USEFUL.has(id) || isNew(id) || !!wearSlot(id);
+/** 掘る道具。持っていれば、根や畑の作物が多く取れる */
+export const DIG: Record<string, number> = { stone_shovel: 2, dig_stick: 1 };
+export const digger = (items: Record<string, number>) => Object.keys(DIG).find(i => items[i] > 0) ?? null;
 export const holdable = (id: string) => ['weapon', 'tool'].includes(ITEMS[id]?.category);
 const inv = (items: Record<string, number>) => { const v = new Inventory(); for (const [k, n] of Object.entries(items)) if (n > 0) v.items.set(k, n); return v; };
 export const missing = (items: Record<string, number>, r: Recipe) => inv(items).missing(r);

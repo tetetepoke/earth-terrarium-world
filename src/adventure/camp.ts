@@ -6,7 +6,7 @@ import { KCAL_PER_MIN, MAX_KCAL, MAX_WATER, type Activity } from '@et/game/survi
 import { CROPS, growCrop } from '@et/game/village';
 import type { WorldStore } from '../world/store';
 import type { GeoPos } from '../world/geo';
-import { missing, use } from './craft';
+import { DIG, digger, missing, use } from './craft';
 import { DOUSE, FIRE_WET, IGNITE_WET } from './sky';
 import { MAX_LED, PEN, fodderOf, keepPen, setTrap, spOf, type Kept, type PenNews, type Wild } from './keep';
 
@@ -30,6 +30,9 @@ export const CABIN_LOGS = 24, CABIN_STAGES = 25, ROOF: Partial<Record<ItemId, nu
 export const HOUSES = Object.fromEntries(HOUSE_KINDS.map(k => [k, k === 'cabin' ? { ...BUILDS.cabin, recipe: { id: 'cabin', out: 'cabin', n: 1, need: { log: 1 }, minutes: 10, place: true, note: '' }, w: 3.6, d: 3.6, maxRise: 0.9 } : { recipe: RECIPES.find(r => r.id === k)!, ...BUILDS[k], ...(k === 'farm' && { maxRise: 1 }) }])) /* 畑は坂に沿わせるので、今までより急な坂にも作れる */ as unknown as Record<HouseKind, { recipe: typeof RECIPES[number]; name: string; icon: string; w: number; d: number; maxRise: number; note: string }>;
 export const MAX_HOUSES = 200, SLEEP_RATE = 30, DAY_MIN = 1440;
 export const MAX_FIRES = 20, MAX_FUEL = 180, SLOTS = 4;
+/** くべたときに、のびる時間 [分] */
+export const FUEL: Record<string, number> = { dry_branch: 40, log_short: 120 };
+export const foodLike = (id: string) => !!ITEMS[id]?.food;
 export const FIRE_RECIPE = RECIPES.find(r => r.id === 'campfire')!;
 /** いまの時代（石器）で使える調理方法 */
 export const WAYS: Method[] = METHODS.filter(m => m.era === 'stone');
@@ -127,7 +130,7 @@ export class Camp {
   /** 水をやる。入れ物は手もとに残る */
   water(id: number) { return this.edit(id, h => { if (!this.one(id, 'farm')?.crop || !(h.items.water_bark > 0)) return false; h.items.water_bark--; h.items.bark_container = (h.items.bark_container ?? 0) + 1; return true; }, o => { if (o.crop) o.crop = { ...o.crop, moist: 1 }; }); }
   /** 収穫する。取れた数を返す */
-  async harvest(id: number): Promise<{ item: string; n: number } | null> { let got: { item: string; n: number } | null = null; const ok = await this.edit(id, h => { const c = this.one(id, 'farm')?.crop; if (!c || c.growth < 1) return false; const q = CROPS[c.kind]; got = { item: q.seed, n: q.yieldN }; h.items[q.seed] = (h.items[q.seed] ?? 0) + q.yieldN; return true; }, o => { delete o.crop; }); return ok ? got : null; }
+  async harvest(id: number): Promise<{ item: string; n: number } | null> { let got: { item: string; n: number } | null = null; const ok = await this.edit(id, h => { const c = this.one(id, 'farm')?.crop; if (!c || c.growth < 1) return false; const q = CROPS[c.kind]; const dig = digger(h.items), n = q.yieldN + (dig ? DIG[dig] : 0); if (dig) use(h as Parameters<typeof use>[0], dig); got = { item: q.seed, n }; h.items[q.seed] = (h.items[q.seed] ?? 0) + n; return true; }, o => { delete o.crop; }); return ok ? got : null; }
   /** 畑を今の時刻まで育てる。land：その土地の年の平均気温と、作物ごとの育ちやすさ。rain：その時刻 [分] に雨が降っていたか */
   grow(land: (o: House, kind: string) => { tempC: number; suit: number }, rain: (o: House, min: number, tempC: number) => boolean = () => false) {
     const now = this.now(); for (const o of this.houses) { const c = o.crop; if (!c) continue; let min = Math.max(0, now - c.at) / 1000; if (min < 1) { if (now < c.at) c.at = now; continue; } const n = { ...c, at: now }; if (n.growth < 1) { const l = land(o, c.kind); for (min = Math.min(min, 200 * DAY_MIN); min > 0 && n.growth < 1; min -= 30) growCrop(n, Math.min(30, min), l.tempC, rain(o, now / 1000 - min, l.tempC), l.suit); } o.crop = n; }
@@ -167,7 +170,9 @@ export class Camp {
     const ok = await this.op(h => { if (!(h.items.hand_drill > 0)) return false; if (spent) { if (!(h.items.dry_grass > 0)) { why = 'no_grass'; return false; } h.items.dry_grass--; } use(h as Parameters<typeof use>[0], 'hand_drill'); return true; }, (_, f) => { const x = f.find(q => q.id === id); if (x) { if (spent) x.fuel = 30; x.lit = luck; } });
     return ok ? luck ? 'lit' : 'smoke' : why;
   }
-  feed(id: number) { return this.op(h => { if (!(h.items.dry_branch > 0)) return false; h.items.dry_branch--; return true; }, (_, f) => { const x = f.find(q => q.id === id); if (x) x.fuel += 40; }); }
+  /** くべる物：枯れ枝。無いときや、火が小さいときは、短い丸太 */
+  fuelOf(id: number, items: Record<string, number>): string | null { const small = (this.fires.find(f => f.id === id)?.fuel ?? 0) <= MAX_FUEL - FUEL.log_short; return items.log_short > 0 && (small || !(items.dry_branch > 0)) ? 'log_short' : items.dry_branch > 0 ? 'dry_branch' : null; }
+  feed(id: number) { let i: string | null = null; return this.op(h => { i = this.fuelOf(id, h.items); if (!i) return false; h.items[i]--; return true; }, (_, f) => { const x = f.find(q => q.id === id); if (x) x.fuel += FUEL[i!]; }); }
   /** 料理する。同じ料理を持っていたら、栄養は平均する（方法で変わるため） */
   async cook(ing: string[], way: Method): Promise<{ dish: string; found: boolean } | null> {
     const r = resultOf(ing, way); if (!r) return null;

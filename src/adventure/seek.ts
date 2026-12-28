@@ -17,7 +17,10 @@ export function toSeek(items: Record<string, number>, r: { need: Partial<Record<
 }
 /** 近い所から順に、少しずつ広げて探す */
 export function seek(T: WorldTerrain, cl: Climate, N: Nature, me: Vec3, item: string): Spot | null {
-  const E = unit(cross(Math.abs(me[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], me)), U = cross(me, E), foot = comb([me, T.R + T.sample(me).height]), level = SMALL.has(item) ? SMALL_LEVEL : TREE_LEVEL, M = 2 ** level, st = nodeSize(T.R, level) * 0.5, n = Math.ceil(SEEK_FAR / st), seen = new Set<string>(); let best: Spot | null = null;
+  const l = SMALL.has(item) ? SMALL_LEVEL : TREE_LEVEL; return scan(T, cl, N, me, item, l) ?? (item === 'branch' || item === 'fiber' ? scan(T, cl, N, me, item, l === TREE_LEVEL ? SMALL_LEVEL : TREE_LEVEL) : null); // 枝は低木から、繊維はエンセーテからも取れる
+}
+function scan(T: WorldTerrain, cl: Climate, N: Nature, me: Vec3, item: string, level: number): Spot | null {
+  const E = unit(cross(Math.abs(me[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], me)), U = cross(me, E), foot = comb([me, T.R + T.sample(me).height]), M = 2 ** level, st = nodeSize(T.R, level) * 0.5, n = Math.ceil(SEEK_FAR / st), seen = new Set<string>(); let best: Spot | null = null;
   const cells = Array.from({ length: (2 * n + 1) ** 2 }, (_, k) => [(k % (2 * n + 1) - n) * st, (Math.floor(k / (2 * n + 1)) - n) * st]).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
   for (const [x, y] of cells) {
     const g = Math.hypot(x, y); if (g > SEEK_FAR || (best && g - st * 3 > best.m)) break; const p = dirToFace(...comb([me, 1], [E, x / T.R], [U, y / T.R])), c = (v: number) => Math.min(M - 1, Math.floor((v + 1) / 2 * M)), key = `${p.f}/${level}/${c(p.s)}/${c(p.t)}`; if (seen.has(key)) continue; seen.add(key);
