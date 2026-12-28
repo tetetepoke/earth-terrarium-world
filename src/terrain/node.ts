@@ -13,6 +13,8 @@ export const nodeSize = (R: number, level: number) => Math.PI * R / 2 / 2 ** lev
 export const LAPSE = 0.0065;
 /** 0〜1 の決まった乱数。整数の計算だけなので、どの端末でも同じ値になる（採った木や石を、場所で覚えるため） */
 export function hash(a: number, b: number, c: number) { let h = Math.imul(Math.floor(a * 16) | 0, 0x9e3779b1) ^ Math.imul((Math.floor(b * 16) | 0) + 0x5bd1e995, 0x85ebca6b) ^ Math.imul((Math.floor(c * 16) | 0) + 0x1b873593, 0xc2b2ae35); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 12), 0x297a2d39); return ((h ^ (h >>> 15)) >>> 0) / 4294967296; }
+/** 熱帯の森の木のうち、広葉樹の割合。ヤシだけだと、枝も樹皮も取れない。木の場所と番号は変えない */
+export const RAIN_BROAD = 0.6;
 const TREE = { broad: 0, conifer: 1, palm: 2, acacia: 3, cactus: 4 } as const;
 
 /** 三角形の並び（全ノード共通）。まわりに、すき間を隠す縁（スカート）を付ける */
@@ -78,7 +80,7 @@ export function buildGrove(T: WorldTerrain, cl: Climate, f: number, level: numbe
     if (!grass && q >= 60) { if (hash(q, ny, nx) < 0.35 + g.slope) put(0.3 + 1.1 * hash(q, nx, ny) ** 3, ROCK, rock); continue; }
     const fl = floraAt({ ...e0, tempC: cl.tempC[c] - LAPSE * h, elevM: h } as CellEnv); if (!fl || h < 3 || g.slope > 0.7) continue;
     if (grass) { if (hash(q, nx, ny) < Math.min(0.9, fl.grass * 1.6)) put(0.2 + 0.22 * hash(q, ny, nx), GRASS, fl.grassColor); }
-    else if (hash(q, nx, ny) < fl.trees * 1.3) put(0.75 + hash(q, ny, nx) * 0.7, TREE[fl.tree], 0xffffff, fl.tree === 'cactus' ? -1 : q);
+    else if (hash(q, nx, ny) < fl.trees * 1.3) put(0.75 + hash(q, ny, nx) * 0.7, fl.tree === 'palm' && hash(q + 700, ny, nx) < RAIN_BROAD ? TREE.broad : TREE[fl.tree], 0xffffff, fl.tree === 'cactus' ? -1 : q);
   }
   return { center: C, list: Float32Array.from(l) };
 }

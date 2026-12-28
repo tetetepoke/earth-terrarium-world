@@ -3,7 +3,7 @@ import type { Vec3 } from '@et/sim/cubesphere';
 import type { Earth } from '@et/earth/data';
 import { PLANT_CATALOG, plantById, plantSuitability, realmAt, type PlantDef, type PlantForm, type PlantPart } from '@et/game/catalog';
 import { ITEMS } from '@et/game/data';
-import { use } from './craft';
+import { DIG, digger, use } from './craft';
 import type { WorldTerrain } from '../terrain/terrain';
 import { BUSH, DRY, FLINT, HERB, LAPSE, STONE, groundRadius } from '../terrain/node';
 import { unit } from '../terrain/vec';
@@ -26,6 +26,8 @@ const FORM: Record<number, PlantForm> = { [BUSH]: 'bush', [HERB]: 'herb', [DRY]:
 export interface Got { items: [string, number][]; found: string[]; /** 使い切って壊れた道具 */ broke: string | null }
 /** 雨や雪の間は、ぬれていて取れない物 */
 export const SOGGY = new Set(['dry_grass']);
+/** 土の中の、掘って取る物 */
+export const ROOTS = new Set(['wild_yam', 'enset_corm']);
 export class Nature {
   /** 今、雨か雪が降っているか */ wet = false;
   private climate = new Map<string, { form: Partial<Record<PlantForm, { p: PlantDef; w: number }[]>>; at: ReturnType<Nature['env']> }>();
@@ -73,7 +75,7 @@ export class Nature {
     let items: [string, number][] = [], broke: string | null = null;
     await this.store.change(h => {
       items = []; broke = null; const s = this.stock(id, k), b = this.blade(), axe = h.held === 'stone_axe', woody = k.parts.some(p => p.axe);
-      for (const p of k.parts) { const n = Math.min(Math.floor(s[p.item]), axe && p.axe ? p.axe : p.take); if (n < 1 || (p.blade && !b) || (this.wet && SOGGY.has(p.item))) continue; s[p.item] -= n; items.push([p.item, n]); h.items[p.item] = (h.items[p.item] ?? 0) + n; }
+      for (const p of k.parts) { const n = Math.min(Math.floor(s[p.item]), axe && p.axe ? p.axe : p.take); if (n < 1 || (p.blade && !b) || (this.wet && SOGGY.has(p.item))) continue; s[p.item] -= n; const dig = ROOTS.has(p.item) ? digger(h.items) : null, m = n + (dig ? DIG[dig] : 0); if (dig && use(h, dig)) broke = dig; items.push([p.item, m]); h.items[p.item] = (h.items[p.item] ?? 0) + m; }
       if (!items.length) return false; const cut = items.some(([i]) => k.parts.find(p => p.item === i)!.blade);
       const tool = axe && woody ? 'stone_axe' : cut ? ['flake', 'stone_axe', 'spear'].find(i => h.items[i] > 0)! : null; if (tool && use(h, tool)) broke = tool;
       return [{ id, stock: s }];

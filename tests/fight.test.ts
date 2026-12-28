@@ -6,7 +6,8 @@ import { ALL_SPECIES } from '@et/game/catalog';
 import { ITEMS } from '@et/game/data';
 import { fighter, makeBeast, stepBeast, strike, territory, type Beast, type Person } from '../src/adventure/beasts';
 import { blowFor, butcher, hitChance, lockFor, pickUp, shootItem, throwItem } from '../src/adventure/hunt';
-import { TOOLS_TO_MAKE, craft, hold, holdable, usable } from '../src/adventure/craft';
+import { TOOLS_TO_MAKE, craft, hold, holdable } from '../src/adventure/craft';
+import { useful } from '../src/adventure/uses';
 import { ORDER, WEAPONS, WEAPON_RECIPES, nextWeapon } from '../src/adventure/weapons';
 import { WorldStore } from '../src/world/store';
 import { makeBackup, parseBackup } from '../src/world/backup';
@@ -55,7 +56,7 @@ describe('武器を増やす', () => {
   beforeEach(() => { (globalThis as { indexedDB: IDBFactory }).indexedDB = new IDBFactory(); });
   const open = async () => { const s = new WorldStore(); await s.open(); return s; }, P = { lat: 1, lon: 2 }, give = (s: WorldStore, x: Record<string, number>) => s.change(h => { Object.assign(h.items, x); return []; });
   it('どの武器も、拾える材料から作れて、持てる。強さと届く距離は、武器ごとにちがう', async () => {
-    const s = await open(); for (const r of WEAPON_RECIPES) { expect(TOOLS_TO_MAKE).toContain(r); for (const i of [...Object.keys(r.need), ...(r.tools ?? [])]) expect(['branch', 'stone', 'cord', 'flake', 'bone'], i).toContain(i); await give(s, { branch: 5, stone: 5, cord: 5, flake: 5, bone: 5 }); const n = s.bag[r.out] ?? 0; expect((await craft(s, r)).ok).toBe(true); expect(s.bag[r.out]).toBe(n + r.n); expect(usable(r.out)).toBe(true); }
+    const s = await open(); for (const r of WEAPON_RECIPES) { expect(TOOLS_TO_MAKE).toContain(r); for (const i of [...Object.keys(r.need), ...(r.tools ?? [])]) expect(['branch', 'stone', 'cord', 'flake', 'bone'], i).toContain(i); await give(s, { branch: 5, stone: 5, cord: 5, flake: 5, bone: 5 }); const n = s.bag[r.out] ?? 0; expect((await craft(s, r)).ok).toBe(true); expect(s.bag[r.out]).toBe(n + r.n); expect(useful(r.out)).toBe(true); }
     expect(s.found.has('')).toBe(false); expect(holdable('arrow')).toBe(false); for (const w of Object.keys(WEAPONS)) { expect(holdable(w)).toBe(true); expect(ORDER).toContain(w); } expect(new Set(Object.keys(WEAPONS).map(w => `${ITEMS[w as 'spear'].tool!.damage}/${WEAPONS[w].shoot?.damage}/${WEAPONS[w].sec}`)).size).toBe(Object.keys(WEAPONS).length);
     const b = parseBackup(JSON.stringify(makeBackup([], [], null, new Date(0), s.bagRecord, []))); expect(b.bag!.items.bow).toBe(1); expect((await open()).bag.arrow).toBe(4);
   });

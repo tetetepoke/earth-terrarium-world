@@ -1,0 +1,29 @@
+// 持ち物の「使い道」：作り方のデータから調べて言葉にする。作れるのに使い道の無い物を、作らないための点検にも使う（画面を使わない）
+import { ITEMS, type Recipe } from '@et/game/data';
+import { CROPS } from '@et/game/village';
+import { FIRE_RECIPE, HOUSES, HOUSE_KINDS, ROOF, foodLike } from './camp';
+import { TOOLS_TO_MAKE, wearSlot } from './craft';
+import { weaponText } from './weapons';
+
+/** 材料のほかの使い道 */
+const ALSO: Record<string, string> = {
+  flake: '持っているだけで、動物を解体したり、樹皮をはいだりできます', cord: '弱った動物や、気づいていない動物を捕まえられます', stone: '投石ひもの弾になります',
+  hand_drill: '焚き火に火をつけます', bark_container: '川や湖で水をくんで運べます。畑の水やりにも使います', water_bark: '畑の水やりにも使えます',
+  dry_branch: '焚き火にくべられます', log_short: '焚き火にくべると、枯れ枝の3倍長く燃えます', log: '丸太の家を建てます',
+  dig_stick: '持っているだけで、ヤムなどの根と畑の作物が、1つ多く取れます', stone_shovel: '持っているだけで、ヤムなどの根と畑の作物が、2つ多く取れます'
+};
+/** 前のゲームのままだと、今と合わない説明 */
+const NOTE: Record<string, string> = { bone: '獲物の硬い骨', hide: '獲物の皮。縫い合わせて服にする' };
+export const noteOf = (id: string) => NOTE[id] ?? ITEMS[id].note;
+/** これを材料にする物の名前 */
+export function madeInto(id: string): string[] {
+  const l = TOOLS_TO_MAKE.filter(r => r.need[id as keyof Recipe['need']]).map(r => ITEMS[r.out].name); if (FIRE_RECIPE.need[id as keyof Recipe['need']]) l.push('焚き火');
+  for (const k of HOUSE_KINDS) if (k !== 'cabin' && HOUSES[k].recipe.need[id as keyof Recipe['need']]) l.push(HOUSES[k].name); if (id in ROOF) l.push('丸太の家の屋根'); return [...new Set(l)].filter(n => n !== ITEMS[id].name);
+}
+/** 使い道。服と食べ物の効き目は、別に出している */
+export function useText(id: string, max = 6): string {
+  const l = madeInto(id), seed = Object.values(CROPS).some(c => c.seed === id);
+  return [ALSO[id] ?? '', weaponText(id), l.length ? `${l.slice(0, max).join('・')}${l.length > max ? 'など' : ''}の材料` : '', seed ? '畑に植えられます' : ''].filter(Boolean).join('<br>');
+}
+/** 使い道が1つでもあるか */
+export const useful = (id: string) => !!useText(id) || !!wearSlot(id) || foodLike(id);
