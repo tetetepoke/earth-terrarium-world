@@ -10,6 +10,7 @@ const bend = (g: THREE.Group, pts: V[], r: (t: number) => number, c: number) => 
 export function weaponShape(id: string): THREE.Group {
   const g = new THREE.Group();
   if (id === 'club') { add(g, rod(0.075, 0.04, 0.72), WOOD, [0, 0.36, 0]); add(g, rod(0.1, 0.075, 0.28, 7), DARK, [0, 0.84, 0]); add(g, new THREE.IcosahedronGeometry(0.1), STONE, [0.07, 0.84, 0]); add(g, rod(0.107, 0.107, 0.05, 7), CORD, [0, 0.74, 0]); }
+  if (id === 'stone_pick') { add(g, rod(0.03, 0.038, 0.94), WOOD, [0, 0.47, 0]); for (const s of [1, -1]) add(g, new THREE.ConeGeometry(0.075, 0.42, 5), STONE, [0, 0.86, s * 0.2], [s * 1.75, 0, 0], [0.8, 1, 1]); add(g, rod(0.055, 0.055, 0.16), CORD, [0, 0.86, 0], [Math.PI / 2, 0, 0]); }
   if (id === 'hammer') { add(g, rod(0.032, 0.036, 0.9), WOOD, [0, 0.45, 0]); add(g, new THREE.DodecahedronGeometry(0.15), STONE, [0, 0.86, 0], [0, 0.3, 0], [1.5, 0.95, 0.95]); add(g, rod(0.05, 0.05, 0.32), CORD, [0, 0.86, 0], [0.6, 0, 0], [1, 1, 3.1]); }
   if (id === 'bone_dagger') { add(g, rod(0.06, 0.07, 0.34), CORD, [0, 0.17, 0]); add(g, new THREE.IcosahedronGeometry(0.1), BONE, [0, 0.02, 0]); add(g, new THREE.ConeGeometry(0.085, 0.68, 5), BONE, [0, 0.66, 0], [0, 0, 0], [1, 1, 0.5]); }
   if (id === 'throw_stick') bend(g, [[0, 0, 0], [0.02, 0.3, 0], [0.1, 0.55, 0], [0.27, 0.78, 0], [0.5, 0.95, 0]], () => 0.045, WOOD);
