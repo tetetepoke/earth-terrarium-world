@@ -73,6 +73,8 @@ with sync_playwright() as p:
                 n1 = pg.evaluate("__world.walk().camp.houses.length"); pg.evaluate("__world.walk().busy=0"); pg.click('[data-a=bag]'); pg.click('[data-tab=make]'); pg.click(f'[data-house={kind}]'); pg.wait_for_timeout(1700)
                 if pg.evaluate("__world.walk().camp.houses.length") > n1: return True
                 if k % 8 == 7: print('   ', kind, k, pg.inner_text('#toast'))
+                if k % 8 == 7 and kind == 'pen': # 坂ばかりの所に降りたときは、近くの平らな陸へ移る
+                    pg.evaluate("(()=>{const w=__world.walk(),R=w.T.R,d=w.dir,x=w.look,y=[d[1]*x[2]-d[2]*x[1],d[2]*x[0]-d[0]*x[2],d[0]*x[1]-d[1]*x[0]],at=(p,u,v)=>{const m=p.map((c,i)=>c+(x[i]*u+y[i]*v)/R),n=Math.hypot(...m);return m.map(c=>c/n)};let best=null,bs=9;for(let i=0;i<240;i++){const r=15+i*.6,a=i*2.4,q=at(d,Math.cos(a)*r,Math.sin(a)*r),s=[[0,0],[4,0],[-4,0],[0,4],[0,-4]].map(o=>w.T.sample(at(q,...o)));if(s.some(o=>o.kind!=='land'||o.bank<15))continue;const h=s.map(o=>o.height),g=Math.max(...h)-Math.min(...h);if(g<bs){bs=g;best=q}}if(best)w.dir=best})()"); pg.wait_for_timeout(2500)
                 if pg.is_visible('#sheet button[data-x]'): pg.click('#sheet button[data-x]')
                 pg.evaluate(f"(()=>{{const w=__world.walk();w.turn(0.9,0);w.face=w.look;const m=[0,1,2].map(i=>w.dir[i]+w.look[i]*{step*2+k*0.6}/w.T.R),n=Math.hypot(...m);w.dir=m.map(x=>x/n)}})()"); pg.wait_for_timeout(1200)
             return False
@@ -285,6 +287,21 @@ with sync_playwright() as p:
         if hit: break
     ok('弓で射って当てる', hit and '射る' in lab, [who, lab]); ok('矢が1本減る', pg.evaluate("__world.store.bag.arrow??0") < 4, pg.evaluate("__world.store.bag.arrow")); t = pg.evaluate("__world.store.thrown.filter(t=>t.item==='arrow').length"); ok('矢が落ちている', t > 0, t)
     pg.evaluate("(()=>{const w=__world.walk(),t=__world.store.thrown.find(t=>t.item==='arrow'),q=Math.PI/180;w.dir=[Math.sin(t.lon*q)*Math.cos(t.lat*q),Math.sin(t.lat*q),Math.cos(t.lon*q)*Math.cos(t.lat*q)];w.wokeAt=1e9})()"); pg.wait_for_timeout(1800); pg.screenshot(path=f'{out}/weapon-arrow.png'); n = pg.evaluate("__world.store.bag.arrow??0"); pg.click('[data-a=pick]'); pg.wait_for_timeout(1200); ok('矢を拾う', pg.evaluate("__world.store.bag.arrow") == n + 1); ok('武器 エラーなし', not errs, errs[:3]); c.close()
+    # 仲間に武器をわたす：手に持ち、弓で助けてくれる。返してもらえる
+    c = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); pg = c.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
+    pg.goto(URL + '#walk-lake'); pg.wait_for_function("__world.walk()?.stats.started", timeout=90000); pg.wait_for_timeout(3000)
+    pg.evaluate("(async()=>{const w=__world.walk();w.wokeAt=1e9;await __world.store.change(h=>{Object.assign(h.items,{bow:1,club:1});h.held=null;return[]});const f=w.people.all.sort((a,b)=>w.apart(a.d,w.dir)-w.apart(b.d,w.dir))[0];await w.people.meet(f,0);f.p.trust=95;f.p.mood=.6;f.p.traits.brave=1;await w.people.invite(f,0);w.people.gather(w.dir,w.look);window.PAL=f})()"); pg.wait_for_timeout(1500)
+    FACE = "(()=>{const w=__world.walk(),R=w.T.R,m=PAL.d.map((v,i)=>v-w.look[i]*1.7/R),n=Math.hypot(...m);w.dir=m.map(v=>v/n);w.face=w.look})()"; ok('仲間になっている', pg.evaluate("PAL.p.role") == 'follow', pg.evaluate("PAL.p.role"))
+    pg.evaluate(FACE); pg.wait_for_selector('[data-a=chat]:not([hidden])', timeout=20000); pg.click('[data-a=chat]'); pg.wait_for_selector('[data-t=arm]'); pg.wait_for_timeout(300); pg.screenshot(path=f'{out}/arm-1.png'); r = pg.evaluate(FIT); ok('仲間の画面 収まり', not r, r[:4]); pg.click('[data-t=arm]'); pg.wait_for_timeout(300); pg.screenshot(path=f'{out}/arm-2.png'); r = pg.evaluate(FIT); ok('わたす画面 収まり', not r, r[:4])
+    pg.click('[data-arm=bow]'); pg.wait_for_timeout(700); pg.screenshot(path=f'{out}/arm-3.png'); ok('弓をわたす', pg.evaluate("PAL.p.arm==='bow'&&!__world.store.bag.bow")); pg.click('#sheet button[data-x]'); pg.evaluate("(()=>{const w=__world.walk();w.near=4;w.pitch=.2;const s=[w.look[1]*w.dir[2]-w.look[2]*w.dir[1],w.look[2]*w.dir[0]-w.look[0]*w.dir[2],w.look[0]*w.dir[1]-w.look[1]*w.dir[0]];PAL.h=s})()"); pg.wait_for_timeout(1500); pg.screenshot(path=f'{out}/arm-4.png'); ok('仲間が弓を手に持つ', pg.evaluate("__world.walk().crowd.bodies.get(PAL.key)?.tool?.children.length") == 1)
+    got = 0
+    for k in range(14): # おとなしい動物に主人公が一度当てて、仲間の矢を待つ
+        r = pg.evaluate("(()=>{const w=__world.walk(),R=w.T.R,o=w.animals.beasts.filter(o=>o.b.mood!=='dead'&&o.b.sp.temperament==='shy').sort((a,b)=>b.b.sp.hp-a.b.sp.hp)[0];if(!o)return null;const b=o.b,m=b.d.map((v,i)=>v-b.h[i]*12/R),n=Math.hypot(...m);w.dir=m.map(v=>v/n);w.look=b.h;w.face=b.h;w.near=7;w.people.gather(w.dir,w.look);b.hp=Math.min(b.hp,b.sp.hp-1);b.mood='graze';b.timer=9;w.foe=o;PAL.throwAt=0;window.SHOT=0;const p=w.people.shots.push;w.people.shots.push=function(...a){SHOT+=a.length;return p.apply(this,a)};return b.sp.name})()")
+        if not r: pg.evaluate("__world.walk().turn(0.8,0)"); pg.keyboard.down('KeyW'); pg.wait_for_timeout(1500); pg.keyboard.up('KeyW'); continue
+        pg.wait_for_timeout(900); pg.screenshot(path=f'{out}/arm-5.png'); pg.wait_for_timeout(1600); got = pg.evaluate("SHOT")
+        if got: break
+    ok('仲間が弓で助ける', got > 0, got)
+    pg.evaluate("PAL.goal=null;__world.walk().foe=null"); pg.evaluate(FACE); pg.wait_for_selector('[data-a=chat]:not([hidden])', timeout=20000); pg.evaluate(FACE); pg.click('[data-a=chat]'); pg.click('[data-t=arm]'); pg.click('[data-arm=""]'); pg.wait_for_timeout(700); ok('返してもらう', pg.evaluate("!PAL.p.arm&&__world.store.bag.bow===1")); ok('仲間の武器 エラーなし', not errs, errs[:3]); c.close()
     # 湖：ほとりに降りる、水を飲む、泳ぐ。湖を入れる前に建てた家は、島として残る
     c = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); pg = c.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
     pg.goto(URL); pg.wait_for_function("document.querySelector('#load')?.hidden", timeout=60000); 
