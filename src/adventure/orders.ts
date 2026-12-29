@@ -12,7 +12,7 @@ import type { Hands } from '../world/store';
 import type { House } from './camp';
 import { likes, poured } from './soil';
 import { baitsIn, hooked, isRod, land, weigh as weighFish, type FishDef, type Water } from './fish';
-import { DIGGERS, FILLERS, UNIT, YIELD, bestDigger, fillable, gain, spend, type Pile } from './dig-tools';
+import { biteOf, DIGGERS, FILLERS, UNIT, YIELD, bestDigger, fillable, gain, spend, type Pile } from './dig-tools';
 import { WHY, frameAt, type Digging, type Frame3, type Move, type Plan, type Trouble, type Vert } from './dig';
 import type { Fellow, SavedFolk } from './folk-save';
 import type { Kind, Nature } from './nature';
@@ -217,7 +217,7 @@ export class Foreman {
   private async cut(f: Folk, o: Order, c: Goal[]) {
     const D = this.h.D; let mv: Move[] = [], ores: string[] = [], broke = ''; const ok = await this.tx(f, () => mv, () => {
       const x = this.pileOf(f.p), bag = tools(f.p); mv = []; ores = []; broke = ''; let room = (CARRY - loadOf(f.p)) * UNIT; const used: Record<string, number> = {};
-      for (const g of c) { const v = D.fresh(g.v), to = Math.max(g.to, v.now - SLICE); if (v.now <= to) continue; const q = D.cutBy(v, to), L = Object.entries(q.litres) as [Layer, number][], sum = L.reduce((a, [, n]) => a + n, 0); if (sum > room + 1 && mv.length) break; const ts = L.map(([k, n]) => n > 0.5 ? bestDigger(bag, HARD[k]) : 'hand'); if (ts.some(t => !t)) continue; L.forEach(([k, n], i) => { gain(x, YIELD[k], n); used[ts[i]!] = (used[ts[i]!] ?? 0) + n / 1000; }); for (const i of q.ores) { x.items[i] = (x.items[i] ?? 0) + 1; ores.push(i); } room -= sum; mv.push({ v, to }); }
+      for (const g of c) { const v = D.fresh(g.v), to = Math.max(g.to, v.now - SLICE); if (v.now <= to) continue; const q = D.cutBy(v, to, undefined, biteOf(bestDigger(bag, 2) ?? 'hand')), L = Object.entries(q.litres) as [Layer, number][], sum = L.reduce((a, [, n]) => a + n, 0); if (sum > room + 1 && mv.length) break; const ts = L.map(([k, n]) => n > 0.5 ? bestDigger(bag, HARD[k]) : 'hand'); if (ts.some(t => !t)) continue; L.forEach(([k, n], i) => { gain(x, YIELD[k], n); used[ts[i]!] = (used[ts[i]!] ?? 0) + n / 1000; }); for (const i of q.ores) { x.items[i] = (x.items[i] ?? 0) + 1; ores.push(i); } room -= sum; mv.push({ v, to }); }
       if (!mv.length) return false; this.put(f.p, x); for (const [t, n] of Object.entries(used)) if (t !== 'hand' && this.wear(f.p, t, Math.max(1, Math.round(n)))) broke = t; train(f.p, 'dig'); return true;
     }); this.free(f); if (!ok) { f.throwAt = this.h.clock() + 1; return; } if (broke) this.h.say(`${f.p.name}の${ITEMS[broke].name}が壊れました`);
     for (const i of new Set(ores)) if (ITEMS[i].atlasId && await this.h.discover(ITEMS[i].atlasId, toGeo(f.d))) this.h.say(`${f.p.name}が${ITEMS[i].name}を見つけました（新しい発見）`);

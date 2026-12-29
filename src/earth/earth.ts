@@ -16,6 +16,8 @@ import { whatsAt } from '../world/trail';
 import { Marks } from './marks';
 import { parseGeo, type EarthGeo } from './geo-data';
 import { findsAt, ROCK_SHORT } from '../world/minerals';
+import { dirOf, effort, gradeOf, parseOres, type Lode } from '../world/ores';
+import { elemOf } from '../world/matter';
 import { issuedName } from '../world/ids';
 
 export const MAPS: [MapMode, string][] = [['normal', 'ふつう'], ['temperature', '気温'], ['rain', '雨'], ['elevation', '高さ'], ['water', '川と湖'], ['rock', '地質'], ['resources', '資源']];
@@ -59,11 +61,12 @@ export class EarthScreen {
         try { this.view = new PlanetView(this.canvas); } catch (e) { console.error(e); throw new Error('この端末では立体の表示を始められませんでした。ほかのタブを閉じてから、もう一度試してください'); }
       }
       const more = fetch(new URL('./earth/earth-geo.bin', location.href)).then(async r => r.ok ? unzip(new Uint8Array(await r.arrayBuffer())) : Promise.reject(new Error(`HTTP ${r.status}`))).catch(e => { console.warn('地質のデータを読めませんでした', e); return null; });
+      const veins = fetch(new URL('./earth/earth-ores.bin', location.href)).then(async r => r.ok ? unzip(new Uint8Array(await r.arrayBuffer())) : Promise.reject(new Error(`HTTP ${r.status}`))).catch(e => { console.warn('補完した鉱床のデータを読めませんでした', e); return null; });
       const res = await fetch(new URL('./earth/earth-data.bin', location.href)).catch(() => { throw new Error('通信できませんでした。電波を確かめて、もう一度試してください'); });
       if (!res.ok) throw new Error(`地球のデータを受け取れませんでした（${res.status}）`);
       const e = parseEarth(await unzip(new Uint8Array(await res.arrayBuffer()))), g = await more;
       try { this.geo = g && parseGeo(g, e); } catch (x) { console.warn(x); this.geo = null; }
-      this.setup(e);
+      this.setup(e); { const o = this.geo && await veins; if (o) try { this.geo!.ores = parseOres(o, e, this.geo!); } catch (x) { console.warn(x); } }
       this.loadMs = Math.round(performance.now());
       load.hidden = true;
       window.setTimeout(() => $('#hint', this.ui).classList.add('gone'), 8000);
@@ -128,14 +131,14 @@ export class EarthScreen {
     const box = sheet(esc(place?.name ?? name), `
       ${place && whatsAt(store, place.pos).length ? `<p class="lead">${whatsAt(store, place.pos).map(esc).join('・')}</p>` : ''}<p class="lead">${place ? `${name}。` : ''}${comfort(e).text}</p>
       <dl class="facts">${fact(sea ? '水温' : '気温', `${Math.round(e.tempC)}℃`)}${sea ? fact('深さ', `${Math.round(g ? -g.height : e.depthM).toLocaleString()} m`) : fact('雨', `${Math.round(e.precipMm ?? 0).toLocaleString()} mm/年`) + fact('高さ', `${Math.round(high).toLocaleString()} m`)}${lake ? fact('湖の深さ', `${Math.max(1, Math.round(g!.water! - g!.height)).toLocaleString()} m`) : ''}</dl>
-      ${this.ground(c, sea || lake || cellSea)}<p class="live" aria-live="polite">会えそうな動物を調べています…</p>
+      ${this.ground(c, sea || lake || cellSea)}${this.veins(c, at)}<p class="live" aria-live="polite">会えそうな動物を調べています…</p>
       <button class="go wide" data-a="land">${sea ? '海に降りて泳ぐ' : lake ? '湖の岸に降りる' : 'ここに降りる'}</button>
       <div class="pair">${place ? (place.kind === 'home' ? '' : '<button data-a="home">帰る場所にする</button>') + '<button data-a="name">名前を変える</button><button data-a="del">印を消す</button>' : `${sea || lake ? '' : `<button data-a="mark">${store.home ? '印をつける' : '帰る場所にする'}</button>`}<button data-a="atlas">合う生き物</button>`}</div>`,
       () => { if (my === this.pickId) this.view!.showMarker(null); });
     if (place) this.view!.showMarker(null); else this.view!.showMarker(dir);
     const on = (a: string, f: (b: HTMLElement) => void) => { const b = box.querySelector<HTMLElement>(`[data-a="${a}"]`); if (b) b.onclick = () => f(b); };
     const save = async (f: () => Promise<unknown>, done: string) => { try { await f(); hideSheet(); toast(store.saved ? done : `${done}。ただし、この画面を閉じると消えます`); } catch (x) { console.error(x); toast('保存できませんでした。空き容量を確かめてください'); } };
-    on('land', () => this.land(pos, place?.name));
+    on('land', () => this.land(pos, place?.name)); box.querySelectorAll<HTMLElement>('[data-lode]').forEach(b => b.onclick = () => { const l = this.geo!.ores!.lodes[+b.dataset.lode!]; this.land(this.beside(l), l.sys.name); });
     on('atlas', () => { hideSheet(); this.host.atlasAt(c, name); });
     on('mark', () => void save(() => store.add(pos, name), store.home ? '印をつけました' : '帰る場所にしました'));
     on('home', () => void save(() => store.setHome(place!.id), '帰る場所にしました'));
@@ -154,6 +157,14 @@ export class EarthScreen {
     const name = (id: string) => (issuedName(id) ?? id).replace(/（.*）/, ''), l = findsAt(g, c), sure = l.filter(x => x.how === 'deposit').map(x => name(x.id)), may = l.filter(x => x.how === 'maybe').map(x => name(x.id)), deep = l.filter(x => x.how === 'deep').map(x => name(x.id));
     return `<p>地面は${ROCK_SHORT[g.rock[c]]}です。${sure.length ? `${sure.join('、')}の鉱床があります。` : ''}${may.length ? `${may.join('、')}が見つかるかもしれません。` : ''}${deep.length ? `深い地下に${deep.join('、')}があります。` : ''}</p>`;
   }
+  /** 補完した大きな鉱床。科学計算の結果ではないので、分けて見せる */
+  private veins(c: number, at: Dir) {
+    const o = this.geo?.ores; if (!o) return ''; const R = this.earth!.head.planetRadius, seen = new Set<string>(), l = o.inCell(c).map(x => { const d = dirOf(x); return { x, m: Math.hypot(d[0] - at[0], d[1] - at[1], d[2] - at[2]) * R }; }).sort((a, b) => +(a.x.top > 8) - +(b.x.top > 8) || a.m - b.m).filter(({ x }) => !seen.has(x.sys.key) && seen.add(x.sys.key)).slice(0, 4); if (!l.length) return '';
+    const what = (x: Lode) => Object.entries(gradeOf(x)).slice(0, 2).map(([k, v]) => `${elemOf.get(k)?.name ?? k.replace(/(\d)/g, '<sub>$1</sub>')} ${v < 0.01 ? `${(v * 10000).toPrecision(2)} g/t` : `${v.toPrecision(2)}%`}`).join('・'), size = (t: number) => { const n = Math.max(1, Math.round(t * 100)); return n >= 10000 ? `${(n / 10000).toFixed(1)}億t` : `${n.toLocaleString()}万t`; };
+    return `<details class="veins"><summary>⛏️ ありそうな鉱床（${l.length}）</summary><p class="fine">プレートの動きや気候から推定した、補完データです。</p><ul class="items">${l.map(({ x }) => `<li><div><b>${esc(x.sys.name)}</b><small>${what(x)}・鉱石 約${size(x.mt)}<br>${x.top < 0.6 ? '地表に出ている' : `深さ 約${Math.round(x.top).toLocaleString()} m から`}・掘りにくさ ${'●'.repeat(effort(x))}${'○'.repeat(5 - effort(x))}<br>${esc(x.sys.why)}</small></div>${x.top < 8 ? `<button class="go" data-lode="${x.n}">近くに降りる</button>` : ''}</li>`).join('')}</ul></details>`;
+  }
+  /** 鉱床の外がわの、歩いて見に行ける所 */
+  private beside(l: Lode): GeoPos & { facing?: number } { const T = terrainOf(this.earth!, this.geo!).T, k = 180 / Math.PI / this.earth!.head.planetRadius, o = this.geo!.ores!, d = o.stones(o.near(dirOf(l), 1).find(x => x.b.lode === l)!.b)[0]?.d, at = d ? toGeo(d) : l; for (const m of [28, 45, 80, 140]) for (let a = 0; a < 8; a++) { const p = { lat: at.lat + Math.cos(a * 0.785) * m * k, lon: at.lon + Math.sin(a * 0.785) * m * k / Math.max(0.05, Math.cos(at.lat / 180 * Math.PI)), facing: (a * 45 + 180) % 360 }; if (T.sample(toDir(p)).kind === 'land') return p; } return { lat: l.lat, lon: l.lon }; }
   land(pos: GeoPos, name?: string) { hideSheet(); this.host.walk({ ...pos, name }); }
   landCell(c: number) { this.land(toGeo(this.dirOf(c))); }
   look(c?: number) { this.view?.flyToStage(1, c === undefined ? undefined : this.vec(this.dirOf(c))); }

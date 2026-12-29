@@ -10,15 +10,15 @@ import { parseOldGame, readRaw } from '../world/old-game';
 import type { GeoPos } from '../world/geo';
 import type { WorldStore } from '../world/store';
 import type { EarthScreen } from '../earth/earth';
-import { allItems, cellsOf, type Item, type ZCat } from './items';
+import { allItems, cellsOf, type Cat, type Item } from './items';
 
-const KINDS: [ZCat, string][] = [['animal', '動物'], ['food', '食べ物'], ['plant', '植物'], ['mineral', '鉱物'], ['craft', '道具']];
-const viaApp = (c: ZCat): c is 'animal' | 'food' => c === 'animal' || c === 'food';
+const KINDS: [Cat, string][] = [['animal', '動物'], ['food', '食べ物'], ['plant', '植物'], ['mineral', '鉱物'], ['metal', '金属'], ['element', '元素'], ['craft', '道具']];
+const viaApp = (c: Cat): c is 'animal' | 'food' => c === 'animal' || c === 'food';
 
 export class AtlasScreen {
   readonly app: AtlasApp;
   book: 'watch' | 'found' = 'watch';
-  private cat: ZCat = 'animal';
+  private cat: Cat = 'animal';
   private leaving = false;
   private items = allItems();
   private stage: PouchStage | null = null;
@@ -40,7 +40,7 @@ export class AtlasScreen {
     root.innerHTML = `<div class="seg" role="tablist" aria-label="図鑑の種類"><button role="tab" data-b="watch">観察図鑑</button><button role="tab" data-b="found">冒険図鑑</button></div>
       <div class="kinds" role="group" aria-label="分類">${KINDS.map(([c, n]) => `<button data-k="${c}">${n}</button>`).join('')}</div><div id="found" hidden></div>`;
     root.querySelectorAll<HTMLElement>('[data-b]').forEach(b => b.onclick = () => { this.book = b.dataset.b as 'watch' | 'found'; this.show(); });
-    root.querySelectorAll<HTMLElement>('[data-k]').forEach(b => b.onclick = () => { this.cat = b.dataset.k as ZCat; this.show(); });
+    root.querySelectorAll<HTMLElement>('[data-k]').forEach(b => b.onclick = () => { this.cat = b.dataset.k as Cat; this.show(); });
   }
   show(o: Parameters<AtlasApp['open']>[0] = {}) {
     if (o.id) { this.book = 'watch'; this.cat = entryById(o.id)?.kind ?? 'animal'; }
@@ -65,7 +65,7 @@ export class AtlasScreen {
     this.ready ??= this.models.load().catch(e => { this.ready = null; throw e; });
     try { await this.ready; } catch { if (my === this.token) box.innerHTML = '<div class="empty"><h2>図鑑を読み込めませんでした</h2><p>通信を確かめて、もう一度開いてください。</p></div>'; return; }
     if (my !== this.token) return;
-    box.innerHTML = `<div class="cards">${list.map(e => `<button data-id="${esc(e.id)}">${e.model ? '<img alt="" width="96" height="96">' : '<span class="no">模型は<br>まだありません</span>'}<b>${esc(e.name)}</b></button>`).join('') || `<p class="none">${found.size ? 'この分類では、まだ何も見つけていません。' : 'まだ記録がありません。地球に降りて動物を押すか、今までの冒険で見つけた物が、ここに並びます。'}</p>`}</div>`;
+    box.innerHTML = `<div class="cards">${list.map(e => `<button data-id="${esc(e.id)}">${e.model ? '<img alt="" width="96" height="96">' : e.icon ? `<span class="pic">${esc(e.icon)}</span>` : '<span class="no">模型は<br>まだありません</span>'}<b>${esc(e.name)}</b></button>`).join('') || `<p class="none">${found.size ? 'この分類では、まだ何も見つけていません。' : 'まだ記録がありません。地球に降りて動物を押すか、今までの冒険で見つけた物が、ここに並びます。'}</p>`}</div>`;
     const stage = this.stage ??= new PouchStage(this.models);
     for (const b of box.querySelectorAll<HTMLElement>('[data-id]')) { const e = list.find(x => x.id === b.dataset.id)!; b.onclick = () => this.detail(e); }
     for (const b of box.querySelectorAll<HTMLElement>('[data-id]')) {
@@ -78,10 +78,10 @@ export class AtlasScreen {
     const row = (k: string, v?: string) => v ? `<dt>${k}</dt><dd>${esc(v)}</dd>` : '';
     const where = e.cat === 'mineral' && g && w ? cellsOf(e.id, g, c => w.f.depth[c] > 0) : null;
     const science = where && !e.model;
-    box.innerHTML = `<div class="one"><div class="model"><button class="round" data-back aria-label="一覧にもどる">←</button>${e.model ? '<small hidden>仮の姿</small>' : '<p class="no">模型はまだありません</p>'}</div><div class="text"><h2>${esc(e.name)}</h2>
+    box.innerHTML = `<div class="one"><div class="model"><button class="round" data-back aria-label="一覧にもどる">←</button>${e.model ? '<small hidden>仮の姿</small>' : e.icon ? `<p class="pic">${esc(e.icon)}</p>` : '<p class="no">模型はまだありません</p>'}</div><div class="text"><h2>${esc(e.name)}</h2>${e.line ? `<p class="line">${esc(e.line)}</p>` : ''}
       ${science ? (where!.cells.length ? '<button class="go" data-where>地球で見る</button>' : '<p>今の地球では、見つかっていません。</p>') : ''}
       ${d ? `<p>新しい地球で、${new Intl.DateTimeFormat('ja-JP', { month: 'long', day: 'numeric' }).format(d.firstAt)}に見つけました。</p>${d.pos ? '<button class="go" data-there>見つけた場所へ</button>' : ''}` : ''}
-      <dl>${row(e.cat === 'craft' ? '手に入れ方' : '見つかる所', e.habitat)}${row('特ちょう', e.features)}${row('使い道', e.uses)}${row('栄養', e.nutrition)}</dl></div></div>`;
+      <dl>${row(e.cat === 'craft' || e.cat === 'metal' ? '手に入れ方' : e.cat === 'element' ? 'ふくむ鉱石' : '見つかる所', e.habitat)}${row('特ちょう', e.features)}${row(e.cat === 'element' ? 'この元素の金属・合金' : '使い道', e.uses)}${row('栄養', e.nutrition)}</dl></div></div>`;
     $('[data-back]', box).onclick = () => { this.stop(); void this.list(); };
     const on = (q: string, f: () => void) => { const b = box.querySelector<HTMLElement>(q); if (b) b.onclick = f; };
     on('[data-there]', () => this.go.visit(d!.pos!));

@@ -27,7 +27,7 @@ export class Streams {
   private M = 2 ** NODE; readonly size: number;
   constructor(private T: WorldTerrain, private rain: ArrayLike<number>, private temp: ArrayLike<number>, private hold: Vec3[] = []) { this.size = Math.PI * T.R / 2 / this.M; }
   /** 川ができる前に建てた物を守る */
-  setHold(l: Vec3[]) { this.hold = l; this.segs.clear(); this.buckets.clear(); }
+  setHold(l: Vec3[]) { this.hold = l; this.segs.clear(); this.buckets.clear(); this.T.lattice.clear(); }
   private gap(a: Vec3, b: Vec3) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * this.T.R; }
   private cellOf(d: Vec3): [number, number, number] { const p = dirToFace(d[0], d[1], d[2]), M = this.M; return [p.f, Math.min(M - 1, Math.floor((p.s + 1) / 2 * M)), Math.min(M - 1, Math.floor((p.t + 1) / 2 * M))]; }
   /** 区画の中の点。面のはしを越えたら、となりの面の区画に直す */

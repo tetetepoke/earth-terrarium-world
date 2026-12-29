@@ -1,10 +1,12 @@
 // 地球データ v2 の追加分（地質・鉱床・川の向き）を読む。値は科学エンジンの結果のままで、ここでは変えない
 import type { Earth } from '@et/earth/data';
+import type { Ores } from '../world/ores';
 export const GEO_FIELDS = ['sediment', 'salinity', 'volcanism', 'seismicity', 'copper', 'placer', 'evaporite', 'bauxite'] as const;
 export type GeoField = typeof GEO_FIELDS[number];
 export interface GeoHead { kind: string; version: number; seed: string; N: number; base: { sha256: string }; source: string; rocks: string[]; depositTypes: { key: string; name: string; els: string[] }[]; deposits: number; missing: Record<string, string>; fields: string[] }
 export interface Deposit { type: number; depthM: number; kg: number }
 export class EarthGeo {
+  /** 補完した鉱床。科学計算の結果とは別の物（world/ores.ts）。読めなければ null */ ores: Ores | null = null;
   /** セルごとの鉱床 */
   private at = new Map<number, Deposit[]>();
   constructor(readonly head: GeoHead, readonly receiver: Int32Array, readonly f: Record<GeoField, Float32Array>, readonly list: Float32Array, readonly rock: Uint8Array) {

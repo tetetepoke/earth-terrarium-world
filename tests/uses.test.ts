@@ -17,17 +17,32 @@ import { noteOf, useText, useful } from '../src/adventure/uses';
 import { gentle } from '../src/terrain/node';
 import { terrainOf } from '../src/terrain/world';
 import { goodCells } from '../src/world/places';
+import { AIRS, BEATS, FUELS, smelt } from '../src/adventure/smelt';
+import { anvilIn, hammerIn } from '../src/adventure/forge-tools';
+import { MATTER } from '../src/world/matter';
+import { SYSTEMS } from '../src/world/ores';
 import { WorldStore } from '../src/world/store';
 import type { Vec3 } from '@et/sim/cubesphere';
 const load = (p: string) => { const b = gunzipSync(readFileSync(p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 const e = parseEarth(load('vendor/earth-terrarium/public/earth/earth-data.bin')), T = terrainOf(e, parseGeo(load('data/earth/earth-geo.bin'), e)).T, cl = { tempC: e.f.tempC, precipMm: e.f.precipMm };
 const open = async () => { const s = new WorldStore(); await s.open(); return s; }, give = (s: WorldStore, x: Record<string, number>) => s.change(h => { Object.assign(h.items, x); return []; });
 beforeEach(() => { (globalThis as { indexedDB: IDBFactory }).indexedDB = new IDBFactory(); });
-const wild = new Set(['stone', 'flint', 'log', 'soil', 'sand', 'clay', 'iron_sand', ...Object.values(ORES).map(o => o.item), ...PLANT_CATALOG.flatMap(p => p.parts.map(q => q.item)), ...ALL_SPECIES.flatMap(s => Object.keys(s.yields))]);
+const wild = new Set(['stone', 'flint', 'log', 'soil', 'sand', 'clay', 'iron_sand', ...SYSTEMS.flatMap(s => [...s.cap, ...s.deep].map(x => x[0])), ...Object.values(ORES).map(o => o.item), ...PLANT_CATALOG.flatMap(p => p.parts.map(q => q.item)), ...ALL_SPECIES.flatMap(s => Object.keys(s.yields))]);
 
+/** 炉と金床でできる物も、今ある物と道具だけから順に作ってみる */
+const MIXES: Record<string, number>[] = [{ log: 1 }, { clay: 2 }, { sand: 4, ash: 1 }, { limestone: 1 }, { coal: 2 }, { copper_ore: 2 }, { copper_sulfide: 2 }, { tin_ore: 2 }, { copper_bar: 6, tin_bar: 1 }, { lead_ore: 3 }, { lead_bar: 4 }, { gold_ore: 2 }, { copper_bar: 3, zinc_ore: 2, charcoal: 1 }, { iron_ore: 2 }, { bog_iron: 2 }, { iron_ore: 2, charcoal: 3 }, { iron_bar: 2, charcoal: 1 }];
+function forge(got: Set<string>) {
+  const pool = Object.fromEntries([...got].map(i => [i, 9])); for (const m of MIXES) if (Object.keys(m).every(i => got.has(i))) for (const fuel of Object.keys(FUELS)) if (got.has(fuel)) for (const air of [0, 1, 2, 3] as const) if (!AIRS[air].item || got.has(AIRS[air].item!)) for (const vent of ['open', 'shut'] as const) for (const pot of got.has('crucible') ? [false, true] : [false]) for (const brick of got.has('brick') ? [false, true] : [false]) { const r = smelt(m, { fuel, n: 4, air, vent, pot, brick }); if (r.key) Object.keys(r.out).forEach(i => got.add(i)); }
+  if (hammerIn(pool) && anvilIn(pool)) for (const b of BEATS) if ([b.from, ...Object.keys(b.need)].every(i => got.has(i))) got.add(b.to);
+}
+const grow = (from: Iterable<string>) => { const got = new Set<string>(from); for (let n = -1; n !== got.size;) { n = got.size; for (const r of TOOLS_TO_MAKE) if ([...Object.keys(r.need), ...(r.tools ?? [])].every(i => got.has(i))) got.add(r.out); if (got.has('rod_wood')) got.add('raw_fish'); if (got.has('bark_container')) got.add('water_bark'); forge(got); } return got; };
 describe('材料と道具の点検', () => {
+  it('時代の順番は決まっていない：銅もスズも無い土地でも、沼鉄鉱から鋼まで進める。鉄が無くても青銅ができる', () => {
+    const no = (re: RegExp) => [...wild].filter(i => !re.test(i)), iron = grow(no(/copper|tin_|placer|zinc|lead|silver|gold|coal|iron_ore|iron_sand/)); expect(iron.has('hard_steel')).toBe(true); expect(iron.has('copper_bar')).toBe(false); expect(iron.has('bronze_bar')).toBe(false); const bronze = grow(no(/iron|coal/)); expect(bronze.has('bronze_bar')).toBe(true); expect(bronze.has('iron_bar')).toBe(false); expect(grow(no(/copper|iron|placer|zinc|lead|silver|gold|tin_|coal/)).has('glass')).toBe(true);
+  });
+  it('炉と金床でできる物は、どれも本当に作れる', () => { const got = grow(wild); for (const [i, m] of Object.entries(MATTER)) if (m.kind !== 'ore') expect(got.has(i), i).toBe(true); });
   it('作る物・建てる物の材料と道具は、すべて手に入る', () => {
-    const got = new Set<string>(wild); for (let n = -1; n !== got.size;) { n = got.size; for (const r of TOOLS_TO_MAKE) if ([...Object.keys(r.need), ...(r.tools ?? [])].every(i => got.has(i))) got.add(r.out); if (got.has('rod_wood')) got.add('raw_fish'); } // 竿があれば、魚が釣れる
+    const got = grow(wild);
     for (const r of TOOLS_TO_MAKE) expect(got.has(r.out), r.id).toBe(true); for (const i of [...HOUSE_KINDS.flatMap(k => [...Object.keys(HOUSES[k].recipe.need), ...(HOUSES[k].recipe.tools ?? [])]), ...Object.keys(ROOF), ...Object.keys(FIRE_RECIPE.need)]) expect(got.has(i), i).toBe(true);
   });
   it('作れる物・拾える物は、すべて使い道があり、足りない材料は、すべて手に入れ方が出る', () => {

@@ -6,7 +6,7 @@ import { BUSH, GRASS, NATURE_VERSION, SMALL_LEVEL, STRIDE, GRASS_LEVEL, MAX_LEVE
 import { FINE, GRID, type Patch } from './edit';
 import { comb, cross, unit } from './vec';
 
-const MIN = 6, SPLIT = 1.6, KEEP = 700, FLIGHT = 6, TREE_FAR = 380, GRASS_FAR = 45, SMALL_FAR = 110, MANY = 2600;
+const MIN = 6, SPLIT = 1.6, KEEP = 700, HANDS = Math.max(1, Math.min(3, (globalThis.navigator?.hardwareConcurrency ?? 2) - 1)), FLIGHT = 4 + 3 * HANDS, TREE_FAR = 380, GRASS_FAR = 45, SMALL_FAR = 110, MANY = 2600;
 /** 変えた所を細かく描く距離 [m] */ const FINE_FAR = 75;
 const STUMP = 15;
 /** 実の形の番号（木の形ごと） */
@@ -21,7 +21,7 @@ export class Ground {
   readonly group = new THREE.Group();
   private tiles = new Map<string, Tile>(); private groves = new Map<string, Grove>();
   private mids = new Map<string, Vec3>(); private flight = new Set<string>(); private failed = new Set<string>();
-  private worker: Worker; private land: THREE.BufferAttribute; private sea: THREE.BufferAttribute;
+  /** 地面を作る係。頼む物を順に分ける。変えた地面は、全員に知らせる */ private hands: Worker[]; private turn = 0; /** 係から何か届くたびに増える */ private rev = 0; private land: THREE.BufferAttribute; private sea: THREE.BufferAttribute;
   private up = { value: new THREE.Vector3(0, 1, 0) }; private edge: THREE.BufferAttribute;
   /** 細かさ。大きいほど遠くまで細かい */ split = SPLIT;
   private landMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -43,27 +43,27 @@ export class Ground {
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     mat.onBeforeCompile = s => { s.uniforms.uCut = this.cut; s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float uCut;\nvoid main() {\nif (vViewPosition.z < uCut && mod(floor(gl_FragCoord.x) + 2. * floor(gl_FragCoord.y), 4.) > 0.5) discard;'); };
     this.trees = treeShapes().map(g => { const m = new THREE.InstancedMesh(g, mat, MANY); m.count = 0; m.frustumCulled = false; m.setColorAt(0, new THREE.Color()); this.group.add(m); return m; });
-    this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onerror = e => this.onError(e.message || '地面を作れませんでした');
-    this.worker.onmessage = (e: MessageEvent<{ id: string; seq?: number; node?: NodeMesh; grove?: Grove; error?: string }>) => {
-      const m = e.data; this.flight.delete(m.id); if ((m.seq ?? 0) < (this.need.get(m.id) ?? 0)) return; // 地面を変える前に頼んだ物は使わない
+    this.hands = Array.from({ length: HANDS }, () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })); for (const w of this.hands) { w.onerror = e => this.onError(e.message || '地面を作れませんでした');
+    w.onmessage = (e: MessageEvent<{ id: string; seq?: number; node?: NodeMesh; grove?: Grove; error?: string }>) => {
+      const m = e.data; this.rev++; this.flight.delete(m.id); if ((m.seq ?? 0) < (this.need.get(m.id) ?? 0)) return; // 地面を変える前に頼んだ物は使わない
       if (m.error) { console.error(m.error); this.left.delete(m.id); this.failed.add(m.id); this.onError('地面の一部を作れませんでした'); return; }
       if (this.left.delete(m.id)) { this.fresh.set(m.id, m); return; } // 変えた所は、全部そろってから入れ替える
       if (m.node) this.tiles.set(m.id, this.tile(m.node)); if (m.grove) this.groves.set(m.id, m.grove);
-    };
-    this.worker.postMessage({ id: 'init', src, climate, edits: T.edit?.all() ?? [] });
+    }; }
+    for (const w of this.hands) w.postMessage({ id: 'init', src, climate, edits: T.edit?.all() ?? [] });
   }
   private seq = 0; private need = new Map<string, number>(); private left = new Set<string>(); private fresh = new Map<string, { node?: NodeMesh; grove?: Grove }>();
   /** 変えた地面を描き直す。新しい地面が全部そろうまで、今の地面を出しておくので、穴もちらつきもない。spots：変えた点 [面, 横, たて] */
   patch(edits: Patch[], spots: [number, number, number][]) {
-    this.worker.postMessage({ id: 'edit', edits }); this.seq++; const ids = new Map<string, Key>(), fine = new Set<string>();
+    for (const w of this.hands) w.postMessage({ id: 'edit', edits }); this.seq++; const ids = new Map<string, Key>(), fine = new Set<string>(); this.rev++;
     for (const [f, i, j] of spots) for (let l = FINE; l >= 4; l--) { const s = 16 * 2 ** (FINE - l); let more = false; for (const a of [i - 1, i, i + 1]) for (const b of [j - 1, j, j + 1]) { if (a < 0 || b < 0 || a > GRID || b > GRID) continue; for (const x of new Set([Math.floor(a / s), Math.ceil(a / s) - 1])) for (const y of new Set([Math.floor(b / s), Math.ceil(b / s) - 1])) { const id = `${f}/${l}/${x}/${y}`; if (ids.has(id)) continue; more = true; ids.set(id, [f, l, x, y]); if (l === MAX_LEVEL) fine.add(id); } } if (!more && l < MAX_LEVEL) break; }
     // 前からある1枚と、これから要る細かい1枚を作る。草木は、変えた所の分だけ
     for (const id of fine) { const [f, , x, y] = ids.get(id)!; for (const [l, n] of [[MAX_LEVEL + 1, 2], [FINE, 4]]) for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) { const k: Key = [f, l, x * n + a, y * n + b]; if (this.T.edit!.split(f, l - 1, k[2] >> 1, k[3] >> 1) && !this.T.edit!.split(...k)) ids.set(k.join('/'), k); } }
     for (const [id, k] of ids) { this.mids.delete(id); this.need.set(id, this.seq); this.failed.delete(id); const l = k[1]; if (this.tiles.has(id) || this.fresh.has(id) || (l > MAX_LEVEL && this.T.edit!.split(k[0], l - 1, k[2] >> 1, k[3] >> 1) && !this.T.edit!.split(...k))) this.ask(id, { node: k }); if (l >= TREE_LEVEL && l <= GRASS_LEVEL) { const g = `g${id}`; this.need.set(g, this.seq); if (this.groves.has(g) || this.fresh.has(g)) this.ask(g, { grove: k }); } }
     if (this.need.size > 6000) for (const [id, n] of this.need) if (n < this.seq - 40 && !this.flight.has(id)) this.need.delete(id);
   }
-  private ask(id: string, m: object) { this.left.add(id); this.flight.add(id); this.worker.postMessage({ id, seq: this.seq, ...m }); }
+  private send(m: object) { this.hands[this.turn = (this.turn + 1) % HANDS].postMessage(m); }
+  private ask(id: string, m: object) { this.left.add(id); this.flight.add(id); this.send({ id, seq: this.seq, ...m }); }
   /** 変えた地面の用意ができたら、まとめて入れ替える */
   private swap() {
     if (this.left.size || !this.fresh.size) return; const old: Tile[] = [];
@@ -83,7 +83,10 @@ export class Ground {
     return m;
   }
   /** eye：カメラの位置、foot：主人公の位置（地球の中心から [m]）。reach：見える距離 */
+  private seen = { eye: [0, 0, 0] as Vec3, foot: [0, 0, 0] as Vec3, reach: 0, split: 0, rev: -1 };
   update(eye: Vec3, foot: Vec3, reach: number) {
+    // 立ち止まっていて、新しい地面も草木も届いていなければ、今の並びのまま
+    const o = this.seen, far = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); if (o.rev === this.rev && o.reach === reach && o.split === this.split && this.treeKey && !this.fresh.size && !this.worn.length && far(o.eye, eye) < 0.4 && far(o.foot, foot) < 0.4) return; this.seen = { eye: [...eye], foot: [...foot], reach, split: this.split, rev: this.rev };
     this.tick++; this.swap(); const want: { id: string; k: Key; p: number }[] = [], draw: Tile[] = [], R = this.T.R;
     const ready = (id: string) => this.tiles.get(id);
     const kids = ([f, l, x, y]: Key): Key[] => [[f, l + 1, x * 2, y * 2], [f, l + 1, x * 2 + 1, y * 2], [f, l + 1, x * 2, y * 2 + 1], [f, l + 1, x * 2 + 1, y * 2 + 1]];
@@ -102,7 +105,7 @@ export class Ground {
     for (let f = 0; f < 6; f++) draw.push(...(visit([f, 0, 0, 0]) ?? []));
     this.show(draw); for (const t of this.worn.splice(0)) this.drop(t);
     want.sort((a, b) => a.p - b.p); this.waiting = want.length;
-    for (const w of want) { if (this.flight.size >= FLIGHT) break; if (this.flight.has(w.id) || this.failed.has(w.id)) continue; this.flight.add(w.id); this.worker.postMessage({ id: w.id, seq: this.seq, node: w.k }); }
+    for (const w of want) { if (this.flight.size >= FLIGHT) break; if (this.flight.has(w.id) || this.failed.has(w.id)) continue; this.flight.add(w.id); this.send({ id: w.id, seq: this.seq, node: w.k }); }
     this.grove(foot);
     if (this.tiles.size > KEEP) for (const [id, t] of [...this.tiles].sort((a, b) => a[1].used - b[1].used).slice(0, this.tiles.size - KEEP + 60)) if (t.used < this.tick) { this.drop(t); this.tiles.delete(id); }
     if (this.mids.size > 20000) this.mids.clear();
@@ -117,13 +120,16 @@ export class Ground {
     for (const t of l) if (!t.land.parent) { this.group.add(t.land); if (t.water) this.group.add(t.water); }
     this.shown = l;
   }
+  private groveAt: Vec3 | null = null; private groveN = -1;
   private grove(foot: Vec3) {
+    // 歩いた分が少なく、新しい草木も届いていなければ、前のまま
+    if (this.treeKey && this.groveAt && !this.sowing && this.groves.size === this.groveN && Math.hypot(foot[0] - this.groveAt[0], foot[1] - this.groveAt[1], foot[2] - this.groveAt[2]) < 1.5) return; this.groveAt = [...foot]; this.groveN = this.groves.size;
     const up = unit(foot), E = unit(cross(Math.abs(up[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], up)), N = cross(up, E), need = new Map<string, Key>();
     for (const [level, far] of [[GRASS_LEVEL, GRASS_FAR], [SMALL_LEVEL, SMALL_FAR], [TREE_LEVEL, TREE_FAR]]) {
       const M = 2 ** level, st = nodeSize(this.T.R, level) * 0.5, n = Math.ceil(far / st), cells = Array.from({ length: (2 * n + 1) ** 2 }, (_, k) => [(k % (2 * n + 1)) - n, Math.floor(k / (2 * n + 1)) - n]).sort((a, b) => a[0] ** 2 + a[1] ** 2 - b[0] ** 2 - b[1] ** 2);
       for (const [i, j] of cells) { const x = i * st, y = j * st; if (x * x + y * y > far * far) break; const p = dirToFace(...comb([foot, 1], [E, x], [N, y])), k: Key = [p.f, level, Math.min(M - 1, Math.floor((p.s + 1) / 2 * M)), Math.min(M - 1, Math.floor((p.t + 1) / 2 * M))]; need.set(`g${k.join('/')}`, k); }
     }
-    for (const [id, k] of need) if (!this.groves.has(id) && !this.flight.has(id) && !this.failed.has(id) && this.flight.size < FLIGHT + 4) { this.flight.add(id); this.worker.postMessage({ id, seq: this.seq, grove: k }); }
+    for (const [id, k] of need) if (!this.groves.has(id) && !this.flight.has(id) && !this.failed.has(id) && this.flight.size < FLIGHT + 4) { this.flight.add(id); this.send({ id, seq: this.seq, grove: k }); }
     this.sowing = [...need.keys()].filter(k => !this.groves.has(k)).length;
     const have = [...need.keys()].filter(k => this.groves.has(k)), key = have.join(); if (key === this.treeKey) return; this.treeKey = key; this.treeAt = [...foot]; this.solid = []; this.wood = []; this.things = []; this.trunks = [];
     const count = this.trees.map(() => 0), m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...up)), p = new THREE.Vector3(), s = new THREE.Vector3(), turn = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), color = new THREE.Color();
@@ -168,7 +174,7 @@ export class Ground {
   }
   get stats() { return { shown: this.shown.length, kept: this.tiles.size, waiting: this.waiting + this.sowing, trees: this.trees.reduce((a, t) => a + t.count, 0) }; }
   private drop(t: Tile) { t.land.geometry.setIndex(null); t.land.geometry.dispose(); if (t.water) { t.water.geometry.setIndex(null); t.water.geometry.dispose(); } }
-  dispose() { this.worker.terminate(); for (const t of this.tiles.values()) this.drop(t); this.tiles.clear(); for (const t of this.trees) { t.geometry.dispose(); (t.material as THREE.Material).dispose(); t.dispose(); } this.landMat.dispose(); this.waterMat.dispose(); }
+  dispose() { for (const w of this.hands) w.terminate(); for (const t of this.tiles.values()) this.drop(t); this.tiles.clear(); for (const t of this.trees) { t.geometry.dispose(); (t.material as THREE.Material).dispose(); t.dispose(); } this.landMat.dispose(); this.waterMat.dispose(); }
 }
 
 /** 草：葉5枚。上向きの面として照らし、裏側も見えるように両面を作る */

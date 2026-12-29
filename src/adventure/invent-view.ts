@@ -19,10 +19,11 @@ function head(kind: string, c: number, side: number, top: boolean): THREE.Group 
   if (kind === 'p') add(w, new THREE.ConeGeometry(0.06, 0.3, 4), c, [0, 0.14, 0], [0, 0, 0], [0.45, 1, 1]);
   if (kind === 'k') add(w, plate([[-0.035, 0], [0.035, 0], [0.04, 0.17], [-0.01, 0.27], [-0.035, 0.2]], 0.02), c);
   if (kind === 'l') { add(w, plate([[-0.045, 0], [0.045, 0], [0.04, 0.5], [0, 0.66], [-0.04, 0.5]], 0.025), c); add(w, new THREE.BoxGeometry(0.05, 0.045, 0.22), c, [0, 0, 0]); }
+  if (kind === 'e') { add(w, rod(0.03, 0.036, 0.2, 6), c, [0, 0.1, 0]); add(w, plate([[-0.036, 0], [0.036, 0], [0.012, 0.1], [-0.012, 0.1]], 0.03), c, [0, 0.19, 0]); }
   if (kind === 'v') add(w, plate([[-0.04, 0], [0.04, 0], [0.12, 0.06], [0.12, 0.25], [0, 0.36], [-0.12, 0.25], [-0.12, 0.06]], 0.025), c);
   return g;
 }
-const TOP = new Set(['p', 'k', 'l', 'v', 'd']);
+const TOP = new Set(['p', 'k', 'l', 'v', 'd', 'e']);
 export function toolShape(d: Design): THREE.Group {
   const g = new THREE.Group(), L = LENGTHS[d.len].m, H = HANDLES[d.handle], B = BINDS[d.bind].color; add(g, rod(0.022, 0.028, L), H.color, [0, L / 2, 0]); if (d.handle === 'b') for (const y of [0, L]) add(g, new THREE.IcosahedronGeometry(0.042), H.color, [0, y, 0]);
   const top = TOP.has(d.head), a = head(d.head, STUFF[d.stuff].color, 1, top); a.position.y = top ? L - 0.03 : L - 0.09; g.add(a); if (d.back) { const both = TOP.has(d.back) && !top, b = head(d.back, STUFF[d.backStuff].color, -1, both); b.position.y = both ? L - 0.03 : L - 0.1; g.add(b); }
