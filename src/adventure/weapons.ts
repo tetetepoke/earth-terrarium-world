@@ -46,7 +46,7 @@ export const ORDER = ['stone_axe', 'spear', 'club', 'hammer', 'bone_dagger', 'th
 /** 武器のあとに持ちかえられる、地面を掘る道具 */
 export const CARRY = ['stone_shovel', 'stone_pick', 'dig_stick', 'rod_bone', 'rod_wood'];
 /** 次に持つ武器。d：1で次、−1で前。武器が無ければ、今のまま */
-export function nextWeapon(items: Record<string, number>, held: string | null, d: number): string | null { const l: (string | null)[] = [null, ...[...ORDER, ...CARRY].filter(i => items[i] > 0)], i = l.indexOf(held); return l.length === 1 ? held : l[((i < 0 ? 0 : i) + d + l.length) % l.length]; }
+export function nextWeapon(items: Record<string, number>, held: string | null, d: number): string | null { const l: (string | null)[] = [null, ...[...ORDER, ...CARRY].filter(i => items[i] > 0), ...Object.keys(items).filter(i => i.startsWith('iv_') && items[i] > 0 && ITEMS[i])], i = l.indexOf(held); return l.length === 1 ? held : l[((i < 0 ? 0 : i) + d + l.length) % l.length]; }
 /** 作る一覧に出す、強さと届く距離 */
 export function weaponText(id: string): string {
   if (id === 'arrow') return '弓で使います。落ちた矢は拾えます'; if (id === 'spear') return '近くで突く・18 m まで投げる：強さ30'; if (id === 'stone_axe') return '近くでたたく：強さ14。木も切れます';
@@ -57,8 +57,8 @@ export interface Style { range: number; /** 強さの幅 */ power: [number, numb
 const PACE: Record<string, number> = { stone_axe: 1.8, club: 1.7, hammer: 3, bone_dagger: 1.2, throw_stick: 3, sling: 2.8, bow: 3, atlatl: 4.5 };
 export function styleOf(arm: string | undefined): Style {
   const it = arm ? ITEMS[arm] : undefined, w = arm ? WEAPONS[arm] : undefined, s = w?.shoot; if (!arm || !it?.tool || arm === 'spear') return { range: 18, power: [25, 45], every: arm ? 3 : 4, aim: arm ? 0.3 : 0.2, close: false, flies: 'spear', speed: 22, name: '石槍' };
-  if (s) return { range: s.range - 6, power: [s.damage * 0.8, s.damage * 1.25], every: PACE[arm], aim: arm === 'bow' ? 0.42 : 0.32, close: false, flies: s.ammo, speed: s.speed, name: it.name };
+  if (s) return { range: s.range - 6, power: [s.damage * 0.8, s.damage * 1.25], every: PACE[arm] ?? 3, aim: arm === 'bow' ? 0.42 : 0.32, close: false, flies: s.ammo, speed: s.speed, name: it.name };
   return { range: it.tool.reach + 1, power: [it.tool.damage * 0.8, it.tool.damage * 1.2], every: PACE[arm] ?? 1.8, aim: 0.5, close: true, flies: null, speed: 0, name: it.name };
 }
 /** 持ち物のうち、仲間に渡せる武器 */
-export const givable = (items: Record<string, number>) => ORDER.filter(i => items[i] > 0);
+export const givable = (items: Record<string, number>) => [...ORDER.filter(i => items[i] > 0), ...Object.keys(items).filter(i => i.startsWith('iv_') && items[i] > 0 && ITEMS[i])];

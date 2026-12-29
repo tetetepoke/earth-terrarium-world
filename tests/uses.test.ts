@@ -12,6 +12,7 @@ import { Camp, FIRE_RECIPE, FUEL, HOUSES, HOUSE_KINDS, ROOF } from '../src/adven
 import { TOOLS_TO_MAKE, howToGet } from '../src/adventure/craft';
 import { Nature, type Kind } from '../src/adventure/nature';
 import { seek } from '../src/adventure/seek';
+import { ORES } from '../src/adventure/dig-tools';
 import { noteOf, useText, useful } from '../src/adventure/uses';
 import { gentle } from '../src/terrain/node';
 import { terrainOf } from '../src/terrain/world';
@@ -22,7 +23,7 @@ const load = (p: string) => { const b = gunzipSync(readFileSync(p)); return b.bu
 const e = parseEarth(load('vendor/earth-terrarium/public/earth/earth-data.bin')), T = terrainOf(e, parseGeo(load('data/earth/earth-geo.bin'), e)).T, cl = { tempC: e.f.tempC, precipMm: e.f.precipMm };
 const open = async () => { const s = new WorldStore(); await s.open(); return s; }, give = (s: WorldStore, x: Record<string, number>) => s.change(h => { Object.assign(h.items, x); return []; });
 beforeEach(() => { (globalThis as { indexedDB: IDBFactory }).indexedDB = new IDBFactory(); });
-const wild = new Set(['stone', 'flint', 'log', ...PLANT_CATALOG.flatMap(p => p.parts.map(q => q.item)), ...ALL_SPECIES.flatMap(s => Object.keys(s.yields))]);
+const wild = new Set(['stone', 'flint', 'log', 'soil', 'sand', 'clay', 'iron_sand', ...Object.values(ORES).map(o => o.item), ...PLANT_CATALOG.flatMap(p => p.parts.map(q => q.item)), ...ALL_SPECIES.flatMap(s => Object.keys(s.yields))]);
 
 describe('材料と道具の点検', () => {
   it('作る物・建てる物の材料と道具は、すべて手に入る', () => {

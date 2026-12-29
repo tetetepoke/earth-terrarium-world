@@ -5,6 +5,8 @@ import type { Hands, WorldStore } from '../world/store';
 import type { Camp } from './camp';
 import { DIG_RECIPES } from './dig-tools';
 import { FISH_RECIPES } from './fish';
+import { harvestOf, inventedIn } from './invent';
+import { SMELT_RECIPES } from './metals';
 import { WEAPON_RECIPES } from './weapons';
 
 /** 作れる物（道具と服）。置く物は camp.ts */
@@ -16,7 +18,7 @@ export const CORD_WAYS: Recipe[] = [RECIPES.find(r => r.id === 'cord')!,
 TOOLS_TO_MAKE.splice(TOOLS_TO_MAKE.indexOf(CORD_WAYS[0]) + 1, 0, ...CORD_WAYS.slice(1));
 /** 繊維の、ほかの取り方。イラクサの無い土地でも、繊維の衣を作れるようにする */
 TOOLS_TO_MAKE.splice(TOOLS_TO_MAKE.indexOf(CORD_WAYS[0]), 0, { id: 'fiber_bark', out: 'fiber', n: 3, need: { bark: 1 }, tools: ['flake'], minutes: 10, note: '樹皮の内側をはがして、細くさく' });
-TOOLS_TO_MAKE.push(...DIG_RECIPES, ...WEAPON_RECIPES, ...FISH_RECIPES);
+TOOLS_TO_MAKE.push(...DIG_RECIPES, ...SMELT_RECIPES, ...WEAPON_RECIPES, ...FISH_RECIPES);
 const WAY: Record<string, string> = { cord: '繊維から', cord_bark: '樹皮から', cord_grass: '枯れ草から', fiber_bark: '樹皮から' };
 /** 作る一覧での名前 */
 export const recipeName = (r: Recipe) => ITEMS[r.out as ItemId].name + (WAY[r.id] ? `（${WAY[r.id]}）` : '');
@@ -34,7 +36,8 @@ const sum = (gear: Gear, k: 'insulation' | 'defense') => Object.values(gear).red
 export const warmth = (gear: Gear) => Math.min(0.9, sum(gear, 'insulation')), guard = (gear: Gear) => Math.min(0.6, sum(gear, 'defense') * 0.06);
 /** 掘る道具。持っていれば、根や畑の作物が多く取れる */
 export const DIG: Record<string, number> = { stone_shovel: 2, dig_stick: 1 };
-export const digger = (items: Record<string, number>) => Object.keys(DIG).find(i => items[i] > 0) ?? null;
+export const digBonus = (id: string) => DIG[id] ?? harvestOf(id);
+export const digger = (items: Record<string, number>) => [...Object.keys(DIG).filter(i => items[i] > 0), ...inventedIn(items).filter(i => harvestOf(i))].sort((a, b) => digBonus(b) - digBonus(a))[0] ?? null;
 export const holdable = (id: string) => ['weapon', 'tool'].includes(ITEMS[id]?.category);
 const inv = (items: Record<string, number>) => { const v = new Inventory(); for (const [k, n] of Object.entries(items)) if (n > 0) v.items.set(k, n); return v; };
 export const missing = (items: Record<string, number>, r: Recipe) => inv(items).missing(r);
