@@ -4,7 +4,7 @@ import type { SpeciesDef } from '@et/game/catalog';
 import type { WorldStore } from '../world/store';
 import type { GeoPos } from '../world/geo';
 import { holdable, use } from './craft';
-import { bladeIn } from './invent';
+import { bladeIn, trimIn } from './invent';
 import { WEAPONS } from './weapons';
 
 export const THROW: Record<string, { range: number; damage: number }> = { spear: { range: 18, damage: 30 }, stone: { range: 12, damage: 8 } };
@@ -42,7 +42,7 @@ export async function pickUp(store: Store, t: { item: string; lat: number; lon: 
 }
 /** 解体する。刃物が要る。取れた物を返す（刃物が無ければ null） */
 export async function butcher(store: Store, sp: SpeciesDef): Promise<{ items: [string, number][]; broke: string | null } | null> {
-  const items = Object.entries(sp.yields).filter(([, n]) => n > 0) as [string, number][]; let broke: string | null = null;
-  const ok = await store.change(h => { const blade = bladeIn(h.items); if (!blade) return false; for (const [i, n] of items) h.items[i] = (h.items[i] ?? 0) + n; broke = use(h, blade, 2) ? blade : null; return []; });
+  let items = Object.entries(sp.yields).filter(([, n]) => n > 0) as [string, number][], broke: string | null = null; const all = items;
+  const ok = await store.change(h => { const best = trimIn(h.items), blade = best?.id ?? bladeIn(h.items); if (!blade) return false; items = best ? all.map(([i, n]) => [i, ['raw_meat', 'hide'].includes(i) ? Math.floor(n * (1 + best.trim) + 1e-9) : n]) : all; for (const [i, n] of items) h.items[i] = (h.items[i] ?? 0) + n; broke = use(h, blade, 2) ? blade : null; return []; });
   return ok ? { items, broke } : null;
 }

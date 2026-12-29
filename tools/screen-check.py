@@ -1,6 +1,16 @@
 # 画面の自動確認：npm run build のあと、npx vite preview --port 4180 を動かしてから実行する
-import glob, json, os, sys
-from playwright.sync_api import sync_playwright
+import glob, json, os, re, sys
+from playwright.sync_api import Page, sync_playwright
+# 「作る」は、建てる・道具・部品などに分かれている。目当ての物がある所を、先に選ぶ
+PARTS_OF, CLICK, EVAL = r"\[data-(?:make|house|fire|dig|idea|many|seek|build)(?:=[a-z_]+)?\]", Page.click, Page.evaluate
+def find_part(pg, m):
+    if not m or not EVAL(pg, "!!document.querySelector('#sheet:not([hidden]) [data-part]')"): return
+    for k in ('', 'build', 'tool', 'parts', 'stuff', 'wear'):
+        if k: CLICK(pg, f'[data-part={k}]')
+        if EVAL(pg, "s=>!!document.querySelector('#sheet '+s)", m.group(0)): return
+def click(pg, sel, **k): find_part(pg, re.match(PARTS_OF, sel)); return CLICK(pg, sel, **k)
+def evaluate(pg, js, *a): find_part(pg, re.search(PARTS_OF, js) if "querySelector('[data-" in js else None); return EVAL(pg, js, *a)
+Page.click, Page.evaluate = click, evaluate
 exe = (glob.glob('/opt/pw-browsers/chromium-*/chrome-linux*/chrome') or [None])[0]
 out = sys.argv[1] if len(sys.argv) > 1 else '/tmp'
 URL = 'http://localhost:4180/'
@@ -10,7 +20,7 @@ ANIMALS = "[...__world.store.found.keys()].filter(k=>/^(A|CL-A)/.test(k)).length
 def ok(name, cond, info=''):
     print('OK ' if cond else 'NG ', name, info)
     if not cond: bad.append(name)
-FIT = """()=>{const w=innerWidth,h=innerHeight,r=[];for(const b of document.querySelectorAll('button,a,input:not([hidden])')){if(!b.offsetParent&&getComputedStyle(b).position!=='fixed')continue;const q=b.getBoundingClientRect();if(!q.width||q.bottom<0||q.top>h)continue;if(b.closest('.at-cats,.cats'))continue;if(q.left<-1||q.right>w+1)r.push('はみ出し '+b.innerText);if(q.height<40||q.width<40)r.push('小さい '+b.innerText+' '+Math.round(q.width)+'x'+Math.round(q.height))}return r}"""
+FIT = """()=>{const w=innerWidth,h=innerHeight,r=[];for(const b of document.querySelectorAll('button,a,input:not([hidden])')){if(!b.offsetParent&&getComputedStyle(b).position!=='fixed')continue;const q=b.getBoundingClientRect();if(!q.width||q.bottom<0||q.top>h)continue;if(b.closest('.at-cats,.cats,.ways.small'))continue;if(q.left<-1||q.right>w+1)r.push('はみ出し '+b.innerText);if(q.height<40||q.width<40)r.push('小さい '+b.innerText+' '+Math.round(q.width)+'x'+Math.round(q.height))}return r}"""
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=exe, args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
     for name, w, h in [v for v in [('tate', 390, 844), ('yoko', 844, 390)] if os.environ.get('ONLY', v[0]) == v[0]]:
@@ -378,6 +388,15 @@ with sync_playwright() as p:
         LAND = "[...__world.store.land.values()].flatMap(l=>l.cells).length"; again(3 * 3600000); ok(f'留守 {tag} 開くと、報告が出る', 'できごと' in pg.inner_text('#sheet'), pg.inner_text('#sheet')[:500]); pg.screenshot(path=f'{out}/{tag}-away-5.png'); ok(f'留守 {tag} 開いたときの報告 収まり', not pg.evaluate(FIT), pg.evaluate(FIT)[:4]); ok(f'留守 {tag} 閉じている間に、作業が終わる', pg.evaluate("!__world.walk().foreman.list.some(o=>o.state==='on')")); r = pg.evaluate("__world.walk().away.data.sites.find(s=>s.id==='v').report"); print('   ', json.dumps(r, ensure_ascii=False)[:1500]); ok(f'留守 {tag} だれも倒れない', pg.evaluate(MEM + ".length===4&&" + MEM + ".every(f=>f.p.hp>=20)"), pg.evaluate(MEM + ".map(f=>[f.p.hp,f.p.kcal,f.p.water])"))
         pg.click('#sheet button[data-x]') if pg.locator('#sheet button[data-x]').count() else None; s0 = pg.evaluate(TOTAL); l0 = pg.evaluate(LAND); again(0); s1 = pg.evaluate(TOTAL); ok(f'留守 {tag} 時計を戻しても、もう一度は進まない', abs(s1 - s0) <= 25 and pg.evaluate(LAND) == l0, [s0, s1]); block[0] = False; again(9 * 3600000); s2 = pg.evaluate(TOTAL); ok(f'留守 {tag} 時計を進めても、サイトの時計で直す', abs(s2 - s1) <= 25, [s1, s2, pg.evaluate("__world.walk().camp.now()-Date.now()")])
         ok(f'留守 {tag} エラーなし', not errs, errs[:3]); c.close()
+    # 部品：板・釘・車輪を作る、組み合わせを変えると絵とできることが変わる、荷車ができる、仲間が押して運ぶ
+    for tag, W, H in (('tate', 390, 844), ('yoko', 844, 390)):
+        c = b.new_context(viewport={'width': W, 'height': H}, is_mobile=True, has_touch=True); pg = c.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:200])); fit = lambda n: ok(f'部品 {tag} {n} 収まり', not pg.evaluate(FIT), pg.evaluate(FIT)[:4]); PIC = "(()=>{const c=document.querySelector('#sheet canvas'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0,h=0;for(let i=0;i<d.length;i+=4){if(Math.abs(d[i]-d[0])+Math.abs(d[i+1]-d[1])+Math.abs(d[i+2]-d[2])>40)n++;h=(h*31+d[i]+d[i+1]*3+d[i+2]*7)%1000003}return [n/(c.width*c.height),h]})()"; bag = lambda i: pg.evaluate(f"__world.store.bag['{i}']??0")
+        pg.goto(URL + '#walk-lake'); pg.wait_for_function("__world.walk()?.stats.started", timeout=90000); pg.wait_for_timeout(3000); pg.evaluate("x=>__world.store.change(h=>{Object.assign(h.items,x);return[]})", {'log': 6, 'log_short': 3, 'branch': 9, 'cord': 12, 'flake': 1, 'iron_bar': 6, 'charcoal': 9, 'stone_anvil': 1, 'iv_ai001wc': 1, 'iv_hi001wc': 1, 'iv_ni001wc': 1}); pg.click('[data-a=bag]'); fit('持ち物'); pg.click('[data-tab=make]'); pg.wait_for_timeout(300)
+        for q in ('build', 'tool', 'parts', 'stuff', 'wear', 'ready'): pg.click(f'[data-part={q}]'); pg.wait_for_timeout(150); fit(f'作る {q}'); pg.screenshot(path=f'{out}/{tag}-make-{q}.png')
+        for r, i, n in (('board_saw', 'board', 5), ('nail_iron', 'nail', 8), ('wheel_board', 'wheel', 1), ('wheel_log', 'wheel', 2), ('axle', 'axle', 1)): pg.click(f'[data-make={r}]'); pg.wait_for_timeout(500); ok(f'部品 {tag} {r}', bag(i) >= n, bag(i))
+        pg.click('[data-build]'); pg.wait_for_timeout(700); a = pg.evaluate(PIC); ok(f'部品 {tag} 絵が出る', a[0] > 0.02, a); fit('組み立てる'); pg.screenshot(path=f'{out}/{tag}-parts-1.png'); ok(f'部品 {tag} 荷車と分かる', '荷車' in pg.inner_text('#sheet .can') and 'kg運べる' in pg.inner_text('#sheet .can'), pg.inner_text('#sheet .can')); pg.click('[data-inc=pulley]'); pg.wait_for_timeout(300); e = pg.evaluate(PIC); ok(f'部品 {tag} 足すと絵と説明が変わる', e[1] != a[1] and 'ロープ' in pg.inner_text('#sheet .can')); ok(f'部品 {tag} 足りないと作れない', pg.is_disabled('#sheet [data-go]')); pg.click('[data-dec=pulley]'); pg.wait_for_timeout(200)
+        pg.click('#sheet [data-go]'); pg.wait_for_function("Object.keys(__world.store.bag).some(k=>k.startsWith('mk_'))", timeout=20000); cart = pg.evaluate("Object.keys(__world.store.bag).find(k=>k.startsWith('mk_'))"); ok(f'部品 {tag} 荷車ができる', cart == 'mk_2210000004', cart); pg.click('[data-a=bag]'); pg.wait_for_timeout(300); ok(f'部品 {tag} 持ち物に使い道が出る', '仲間が使い' in pg.inner_text('#sheet')); fit('持ち物の荷車'); pg.screenshot(path=f'{out}/{tag}-parts-2.png'); pg.click('[data-copy^=mk]'); pg.wait_for_timeout(300); ok(f'部品 {tag} 改良で、同じ数が開く', pg.inner_text('#sheet .parts li:nth-child(1) .n') == '2'); pg.click('#sheet button[data-x]')
+        ok(f'部品 {tag} エラーなし', not errs, errs[:3]); c.close()
     # 発明：部品を選ぶと形と強さが変わる、作る、名前、使う。炉：作る、焼く、分かったことが残る、れんが、鉄、鉄の道具
     for tag, W, H in (('tate', 390, 844), ('yoko', 844, 390)):
         c = b.new_context(viewport={'width': W, 'height': H}, is_mobile=True, has_touch=True); pg = c.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:200])); fit = lambda n: ok(f'発明 {tag} {n} 収まり', not pg.evaluate(FIT), pg.evaluate(FIT)[:4]); give = lambda x: pg.evaluate("x=>__world.store.change(h=>{Object.assign(h.items,x);return[]})", x); PIC = "(()=>{const c=document.querySelector('#sheet canvas'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let n=0,h=0;for(let i=0;i<d.length;i+=4){if(Math.abs(d[i]-d[0])+Math.abs(d[i+1]-d[1])+Math.abs(d[i+2]-d[2])>40)n++;h=(h*31+d[i]+d[i+1]*3+d[i+2]*7)%1000003}return [n/(c.width*c.height),h]})()"

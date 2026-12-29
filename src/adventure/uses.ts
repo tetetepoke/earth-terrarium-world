@@ -5,6 +5,7 @@ import { FIRE_RECIPE, HOUSES, HOUSE_KINDS, ROOF, foodLike } from './camp';
 import { TOOLS_TO_MAKE, wearSlot } from './craft';
 import { weaponText } from './weapons';
 import { MATTER } from '../world/matter';
+import { PART_USE, builtText, isBuilt, readBuild, worksOf } from './parts';
 import { abilities, isInvented, read, statsOf } from './invent';
 
 /** 材料のほかの使い道 */
@@ -27,8 +28,9 @@ export function madeInto(id: string): string[] {
 /** 使い道。服と食べ物の効き目は、別に出している */
 export function useText(id: string, max = 6): string {
   if (isInvented(id)) return [weaponText(id), ...abilities(statsOf(read(id)!)).filter(t => !t.startsWith('🎯'))].join('<br>');
+  if (isBuilt(id)) { const w = worksOf(readBuild(id)!); return [...builtText(w), w.haul ? '物置に入れておくと、仲間が使い、一度に多く運びます' : '', w.lift >= 50 ? '持っているか物置にあると、もっと深く掘れます' : '', ...w.lack].filter(Boolean).join('<br>'); }
   const l = madeInto(id), seed = Object.values(CROPS).some(c => c.seed === id);
-  return [ALSO[id] ?? MATTER[id]?.use ?? '', weaponText(id), l.length ? `${l.slice(0, max).join('・')}${l.length > max ? 'など' : ''}の材料` : '', seed ? '畑に植えられます' : ''].filter(Boolean).join('<br>');
+  return [ALSO[id] ?? MATTER[id]?.use ?? (PART_USE[id] ? `${PART_USE[id]}部品。「部品を組み立てる」で使えます` : ''), weaponText(id), l.length ? `${l.slice(0, max).join('・')}${l.length > max ? 'など' : ''}の材料` : '', seed ? '畑に植えられます' : ''].filter(Boolean).join('<br>');
 }
 /** 使い道が1つでもあるか */
 export const useful = (id: string) => !!useText(id) || !!wearSlot(id) || foodLike(id);

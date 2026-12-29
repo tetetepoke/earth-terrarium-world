@@ -4,15 +4,16 @@ import { $, esc, hideSheet, sheet, toast } from '../shell/ui';
 import type { WorldStore } from '../world/store';
 import type { Camp, House } from './camp';
 import { craftAtBench, missing, pooled } from './craft';
-import { BINDS, HANDLES, LENGTHS, SHAPES, STUFF, abilities, cleanTool, codeOf, plainName, read, recipeOf, setNames, statsOf, type Design, FORMS, type Stuff } from './invent';
+import { BINDS, HANDLES, LENGTHS, SHAPES, STIFF, STUFF, WHY_STUFF, abilities, cleanTool, codeOf, plainName, read, recipeOf, setNames, statsOf, type Design, FORMS, type Stuff } from './invent';
+import { PARTS, PART_USE, buildCode, buildRecipe, builtName, builtText, emptyBuild, readBuild, worksOf, type Build } from './parts';
 import { AIRS, BEATS, BOOK, BRICKS, FUELS, ROOM, TRY, atlasOf, beat, beaten, fire, flame, heatOf, lineBricks, type Air, type Result, type Vent } from './smelt';
 import { anvilIn, hammerIn } from './forge-tools';
 
 /** どこでも手に入る素材。はじめから一覧に出す */
 const COMMON = new Set(['stone', 'flint', 'bone', 'branch', 'cord', 'hide']);
 /** 素材の性質。数は実際の物の概数 */
-const traits = (m: Stuff) => { const bar = (k: string, x: number, t: string) => `<div><dt>${k}</dt><dd><i style="width:${Math.round(Math.max(4, Math.min(100, x * 100)))}%"></i><span>${t}</span></dd></div>`; return `<dl class="traits">${bar('かたさ', Math.log10(m.hv) / 3.1, `${m.hv}`)}${bar('重さ', m.dens / 19.3, `${m.dens} g/cm³`)}${bar('じょうぶさ', m.tough / 330, `${m.tough}`)}${bar('熱に耐える', m.heat / 1540, `${m.heat}℃`)}</dl><p class="fine">作り方：${FORMS[m.form]}。かたさは、ビッカース硬さの概数です。</p>`; };
-export interface InventHost { store: WorldStore; camp: Camp; free(): boolean; closed(): boolean; /** 使える物置と、近くの炉 */ boxes(): House[]; furnace(): House | null; /** 道具の絵を描く */ draw(c: HTMLCanvasElement, d: Design): void; act(name: string, sec: number): Promise<void>; changed(): void; oops(e: unknown): void }
+const traits = (m: Stuff, k0: string) => { const bar = (k: string, x: number, t: string) => `<div><dt>${k}</dt><dd><i style="width:${Math.round(Math.max(4, Math.min(100, x * 100)))}%"></i><span>${t}</span></dd></div>`; return `<dl class="traits">${bar('かたさ', Math.log10(m.hv) / 3.1, `${m.hv}`)}${bar('重さ', m.dens / 19.3, `${m.dens} g/cm³`)}${bar('曲がりにくさ', STIFF[k0] / 205, `${STIFF[k0]} GPa`)}${bar('長持ち', m.tough / 330, `${m.tough}`)}${bar('熱に耐える', m.heat / 1540, `${m.heat}℃`)}</dl><p class="fine">${WHY_STUFF[k0]}。作り方：${FORMS[m.form]}。かたさは、ビッカース硬さの概数です。</p>`; };
+export interface InventHost { store: WorldStore; camp: Camp; free(): boolean; closed(): boolean; /** 使える物置と、近くの炉 */ boxes(): House[]; furnace(): House | null; /** 道具の絵を描く */ draw(c: HTMLCanvasElement, d: Design | Build): void; act(name: string, sec: number): Promise<void>; changed(): void; oops(e: unknown): void }
 export class Inventing {
   private d: Design = { head: 'a', stuff: 's', back: null, backStuff: 's', len: 1, handle: 'w', bind: 'c' }; private name = ''; private load: Record<string, number> = {}; private fuel = 'dry_branch'; private many = 1; private air: Air = 0; private vent: Vent = 'shut'; private pot = false; private how = ''; private said = '';
   constructor(private h: InventHost) { setNames(h.store.craft.names); }
@@ -24,7 +25,7 @@ export class Inventing {
     const hidden = Object.values(STUFF).filter(rare).length, toolName = (t: string) => t === 'flake' ? '石の刃' : ITEMS[t]?.name ?? t;
     const no = hot && !near ? '金属を使うので、炉のそばで作ります' : lack.length ? '材料が足りません' : '';
     const box = sheet('自由に発明する', `<div class="idea"><canvas width="360" height="240" role="img" aria-label="${esc(plainName(d))}の形"></canvas><div class="field2"><dl class="facts"><div><dt>強さ</dt><dd>${s.damage}</dd></div><div><dt>1回</dt><dd>${s.sec}秒</dd></div><div><dt>届く</dt><dd>${s.reach} m</dd></div><div><dt>使える</dt><dd>${s.uses}回</dd></div><div><dt>重さ</dt><dd>${s.kg} kg</dd></div></dl></div></div><p class="can">${abilities(s).map(esc).join('<br>') || '武器として使えます'}</p>
-      <h3>先の形</h3>${chips('head', shape, d.head)}<p class="fine">${SHAPES[d.head].note}</p><h3>先の素材</h3>${chips('stuff', stuff, d.stuff)}${traits(STUFF[d.stuff])}${hidden ? `<p class="fine">まだ見つけていない素材が、${hidden}種類あります。鉱石を探して、炉で焼いてみましょう。</p>` : ''}
+      <h3>先の形</h3>${chips('head', shape, d.head)}<p class="fine">${SHAPES[d.head].note}</p><h3>先の素材</h3>${chips('stuff', stuff, d.stuff)}${traits(STUFF[d.stuff], d.stuff)}${hidden ? `<p class="fine">まだ見つけていない素材が、${hidden}種類あります。鉱石を探して、炉で焼いてみましょう。</p>` : ''}
       <h3>反対側にも付ける</h3>${chips('back', [['', 'なし', true], ...shape], d.back ?? '')}${d.back ? chips('backStuff', stuff, d.backStuff) : ''}
       <h3>柄の長さ</h3>${chips('len', LENGTHS.map((l, i) => [`${i}`, l.name, true]), `${d.len}`)}<h3>柄の素材</h3>${chips('handle', Object.entries(HANDLES).filter(([k, x]) => !rare(x) || k === d.handle).map(([k, x]) => [k, x.name, have(x.item)]), d.handle)}<h3>留め方</h3>${chips('bind', Object.entries(BINDS).filter(([k, x]) => !rare(x) || k === d.bind).map(([k, x]) => [k, x.name, have(x.item)]), d.bind)}
       <h3>名前</h3><label class="rename"><input maxlength="12" value="${esc(this.name || old || '')}" placeholder="${esc(plainName(d))}" enterkeyhint="done" aria-label="道具の名前"></label><p class="fine">うすい字の素材は、まだ持っていません。形と強さは、先に試せます。同じ組み合わせの道具は、同じ名前になります。</p>
@@ -34,6 +35,20 @@ export class Inventing {
     on('head', v => { d.head = v; }); on('stuff', v => { d.stuff = v; }); on('back', v => { d.back = v || null; if (v) d.backStuff = d.backStuff || d.stuff; }); on('backstuff', v => { d.backStuff = v; }); on('len', v => { d.len = +v as 0 | 1 | 2; }); on('handle', v => { d.handle = v; }); on('bind', v => { d.bind = v; });
     const go = $<HTMLButtonElement>('[data-go]', box); go.onclick = () => { go.disabled = true; const name = cleanTool(input.value); void this.make({ ...d }, name).catch(H.oops); };
   }
+  // ---------- 部品を組み立てる ----------
+  private b: Build = { ...emptyBuild(), board: 2, wheel: 2, axle: 1, nail: 4 };
+  /** 部品の数を選んで、新しい物を考える。持っていない部品でも、先に試せる */
+  assemble(top = 0) {
+    const H = this.h; if ($('#sheet').hidden && !H.free()) return; const b = this.b, pool = this.pool(), w = worksOf(b), r = buildRecipe(b), lack = missing(pool, r), some = PARTS.some(p => b[p]), id = buildCode(b);
+    const box = sheet('部品を組み立てる', `<div class="idea"><canvas width="360" height="240" role="img" aria-label="${esc(some ? builtName(b) : '何もない')}の形"></canvas><div class="field2"><dl class="facts"><div><dt>運べる</dt><dd>${w.haul || '–'}${w.haul ? ' kg' : ''}</dd></div><div><dt>上げる</dt><dd>${w.lift || '–'}${w.lift ? ' kg' : ''}</dd></div><div><dt>力</dt><dd>${w.lift ? `${w.gain}倍` : '–'}</dd></div><div><dt>使える</dt><dd>${w.uses}回</dd></div><div><dt>重さ</dt><dd>${w.kg} kg</dd></div></dl></div></div>
+      <p class="can"><b>${some ? esc(builtName(b)) : '部品を選びましょう'}</b><br>${[...builtText(w), ...w.lack.map(t => `💡 ${t}`)].map(esc).join('<br>')}</p>
+      <ul class="items parts">${PARTS.map(p => `<li><span>${ITEMS[p].icon}</span><div><b>${ITEMS[p].name}</b><small><i class="${(pool[p] ?? 0) >= b[p] ? 'ok' : 'lack'}">持っている ${pool[p] ?? 0}</i>${PART_USE[p]}</small></div><button data-dec="${p}" ${b[p] ? '' : 'disabled'} aria-label="${ITEMS[p].name}を減らす">−</button><b class="n">${b[p]}</b><button data-inc="${p}" ${b[p] < 9 ? '' : 'disabled'} aria-label="${ITEMS[p].name}を増やす">＋</button></li>`).join('')}</ul><p class="fine">持っていない部品も、先に試せます。部品は「作る」の「部品」で作れます。決まった形はなく、数を変えると、てこ・まさつ・丈夫さの計算で、できることが変わります。</p>
+      <div class="sticky">${lack.length ? '<p class="warn">⚠️ 部品が足りません</p>' : ''}<button class="go wide" data-go ${lack.length || PARTS.reduce((a, p) => a + b[p], 0) < 2 ? 'disabled' : ''}>組み立てる</button></div>`); box.scrollTop = top; if (some) H.draw($<HTMLCanvasElement>('canvas', box), b);
+    for (const [k, n] of [['dec', -1], ['inc', 1]] as const) box.querySelectorAll<HTMLElement>(`[data-${k}]`).forEach(x => x.onclick = () => { const p = x.getAttribute(`data-${k}`) as keyof Build; b[p] = Math.max(0, Math.min(9, b[p] + n)); this.assemble(box.scrollTop); });
+    $<HTMLButtonElement>('[data-go]', box).onclick = e => { (e.currentTarget as HTMLButtonElement).disabled = true; void this.build(id, r).catch(H.oops); };
+  }
+  private async build(id: string, r: ReturnType<typeof buildRecipe>) { const H = this.h, boxes = H.boxes().map(b => b.id); hideSheet(); await H.act('Swing', 1.6); if (H.closed()) return; const x = await craftAtBench(H.camp, H.store, r, boxes); if (H.closed()) return; H.changed(); toast(x.n ? `${ITEMS[id].icon} 「${ITEMS[id].name}」ができました` : '部品が足りませんでした'); }
+  /** 前に作った物の数から始める */ again(id: string) { const b = readBuild(id); if (b) { this.b = b; this.assemble(); } }
   private async make(d: Design, name: string) {
     const H = this.h, { recipe, hot } = recipeOf(d, this.pool()), id = codeOf(d); if (hot && !H.furnace()) return; const boxes = H.boxes().map(b => b.id); hideSheet(); await H.act(hot ? 'Swing' : 'PickUp', 1.4); if (H.closed()) return;
     const x = await craftAtBench(H.camp, H.store, recipe, boxes); if (!x.n) { if (!H.closed()) toast('材料が足りませんでした'); return; }
