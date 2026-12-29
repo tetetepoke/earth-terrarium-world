@@ -12,7 +12,7 @@ const REACH = 130, SAFE = 26, SOFT = 30;
 /** 上流をたどる深さ */ const DEEP = 7;
 /** 滝にする段差 [m] */ const FALL = 2.4;
 export interface Node { key: string; f: number; i: number; j: number; d: Vec3; /** 水面の高さ [m] */ z: number; /** 大きな川・湖・海 */ sink: boolean; /** ここで集まる水 [m³/s] */ q: number }
-export interface Piece { a: Vec3; b: Vec3; za: number; zb: number; ha: number; hb: number; depth: number; /** 流れの速さ [m/秒] */ speed: number; /** 上流の節からの道のり [m] */ s: number; len: number; fall: boolean; /** どの区間か */ of: string }
+export interface Piece { a: Vec3; b: Vec3; za: number; zb: number; ha: number; hb: number; depth: number; /** 流れの速さ [m/秒] */ speed: number; /** 上流の節からの道のり [m] */ s: number; len: number; fall: boolean; /** 流れる水の量 [m³/秒] */ q: number; /** どの区間か */ of: string }
 export interface Pond { key: string; d: Vec3; z: number; r: number; depth: number; /** 流れ出る先があるか */ open: boolean; /** 平らで浅い湿地 */ marsh: boolean }
 interface Bucket { pieces: Piece[]; ponds: Pond[] }
 const mixv = (a: Vec3, b: Vec3, t: number): Vec3 => unit([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
@@ -90,7 +90,7 @@ export class Streams {
     // 流れの中の段：急な所は、平らな流れと滝をくり返す
     const da = depthOf(q), db = depthOf(qb), ha = halfOf(q), hb = halfOf(qb); let s = 0;
     for (let k = 0; k < end; k++) {
-      const A = pts[k], B = pts[k + 1], len = this.gap(A, B), t = k / S, t2 = (k + 1) / S, drop = z[k] - z[k + 1], h1 = lerp(ha, hb, t), h2 = lerp(ha, hb, t2), depth = lerp(da, db, t), run = (p: Omit<Piece, 'speed' | 'of' | 'depth'>) => { const g = Math.max(0, p.za - p.zb) / Math.max(0.5, p.len); out.push({ ...p, depth: p.fall ? depth * 0.6 : depth, speed: p.fall ? 5 : clamp(0.35 + 5.5 * Math.sqrt(g) * Math.sqrt(depth), 0.3, 3.2), of: n.key }); };
+      const A = pts[k], B = pts[k + 1], len = this.gap(A, B), t = k / S, t2 = (k + 1) / S, drop = z[k] - z[k + 1], h1 = lerp(ha, hb, t), h2 = lerp(ha, hb, t2), depth = lerp(da, db, t), run = (p: Omit<Piece, 'speed' | 'of' | 'depth' | 'q'>) => { const g = Math.max(0, p.za - p.zb) / Math.max(0.5, p.len); out.push({ ...p, depth: p.fall ? depth * 0.6 : depth, q: lerp(q, qb, t), speed: p.fall ? 5 : clamp(0.35 + 5.5 * Math.sqrt(g) * Math.sqrt(depth), 0.3, 3.2), of: n.key }); };
       if (drop > FALL && (drop > 6 || rnd(n.i + k, n.j, n.f + 31) > 0.45)) { const e = 1 - 2.6 / len, F = mixv(A, B, e), z1 = z[k] - Math.min(0.12, drop * 0.05); run({ a: A, b: F, za: z[k], zb: z1, ha: h1, hb: lerp(h1, h2, e), s, len: len * e, fall: false }); run({ a: F, b: B, za: z1, zb: z[k + 1], ha: lerp(h1, h2, e), hb: h2, s: s + len * e, len: len * (1 - e), fall: true }); } else run({ a: A, b: B, za: z[k], zb: z[k + 1], ha: h1, hb: h2, s, len, fall: false }); s += len;
     }
     return out;

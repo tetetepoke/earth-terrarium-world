@@ -11,9 +11,10 @@ import { hammerIn, anvilIn } from './forge-tools';
 /** 燃料だけで（風を送らずに）とどく熱さの目安 [℃]。木は炎が長く、熱くなりにくい */
 export const FUELS: Record<string, number> = { dry_branch: 720, log_short: 800, charcoal: 960, coal: 980, coke: 1040 };
 const WOODY = new Set(['dry_branch', 'log_short']), CLEAN = new Set(['charcoal', 'coke']);
+/** 水車の風が来ているときだけ、持ち物に1つあることにする印 */ export const WIND = 'water_wind';
 /** 風の送り方。gain：熱くなる分、few：これより多く入れると、風が足りない */
-export type Air = 0 | 1 | 2 | 3;
-export const AIRS: { name: string; icon: string; item: string | null; gain: number; few: number }[] = [{ name: '自然の風', icon: '🍃', item: null, gain: 0, few: 99 }, { name: '火吹き竹', icon: '🎋', item: 'blowpipe', gain: 170, few: 3 }, { name: 'ふいご', icon: '🪗', item: 'bellows', gain: 300, few: 8 }, { name: '足ふみふいご', icon: '🦶', item: 'foot_bellows', gain: 400, few: 99 }];
+export type Air = 0 | 1 | 2 | 3 | 4;
+export const AIRS: { name: string; icon: string; item: string | null; gain: number; few: number }[] = [{ name: '自然の風', icon: '🍃', item: null, gain: 0, few: 99 }, { name: '火吹き竹', icon: '🎋', item: 'blowpipe', gain: 170, few: 3 }, { name: 'ふいご', icon: '🪗', item: 'bellows', gain: 300, few: 8 }, { name: '足ふみふいご', icon: '🦶', item: 'foot_bellows', gain: 400, few: 99 }, { name: '水車の送風機', icon: '🎡', item: WIND, gain: 470, few: 99 }];
 /** 空気の量。open：たっぷり（酸素が多い）、shut：しぼって炭でおおう（酸素が少なく、一酸化炭素が出る） */
 export type Vent = 'open' | 'shut';
 export interface Setup { fuel: string; n: number; air: Air; vent: Vent; /** ふたをしたるつぼに入れる */ pot: boolean; brick: boolean }
@@ -107,10 +108,10 @@ export const TRY = ['log', 'log_short', 'branch', 'dry_branch', 'clay', 'sand', 
 /** 手もと → 近くの物置の順に取る。足りなければ null */
 export function draw(items: Record<string, number>, boxes: Map<number, Record<string, number>>, need: Record<string, number>): boolean { const all = pooled(items, [...boxes].map(([id, x]) => ({ id, items: x }))); if (Object.entries(need).some(([i, n]) => (all[i] ?? 0) < n)) return false; for (const [i, k] of Object.entries(need)) { let n = k; for (const b of [items, ...boxes.values()]) { const t = Math.min(n, b[i] ?? 0); if (t > 0) { b[i] -= t; if (!b[i]) delete b[i]; n -= t; } } } return true; }
 /** 炉で焼く。材料と燃料を取るのと、できた物を受け取るのは、1回の書き込み。持っていない道具は選べない */
-export async function fire(camp: Camp, id: number, mix: Record<string, number>, s: Omit<Setup, 'brick'>, boxes: number[]): Promise<(Result & { heat: number }) | null> {
+export async function fire(camp: Camp, id: number, mix: Record<string, number>, s: Omit<Setup, 'brick'>, boxes: number[], wind = false): Promise<(Result & { heat: number }) | null> {
   let r: (Result & { heat: number }) | null = null, rest = new Map<number, Record<string, number>>(); const load = Object.values(mix).reduce((a, x) => a + x, 0); if (load < 1 || load > ROOM || s.n < 1 || !FUELS[s.fuel]) return null;
   const ok = await camp.op(h0 => {
-    const h = h0 as unknown as Hands, f = camp.houses.find(x => x.id === id && x.kind === 'furnace'); if (!f) return false; rest = boxed(camp, boxes); const pool = pooled(h.items, [...rest].map(([k, items]) => ({ id: k, items }))), blow = AIRS[s.air].item; if ((blow && !(pool[blow] > 0)) || (s.pot && !(pool.crucible > 0))) return false;
+    const h = h0 as unknown as Hands, f = camp.houses.find(x => x.id === id && x.kind === 'furnace'); if (!f) return false; rest = boxed(camp, boxes); const pool = pooled(h.items, [...rest].map(([k, items]) => ({ id: k, items }))), blow = AIRS[s.air].item; if (wind) pool[WIND] = 1; if ((blow && !(pool[blow] > 0)) || (s.pot && !(pool.crucible > 0))) return false;
     const need = { ...mix }, set = { ...s, brick: !!f.stage }; need[s.fuel] = (need[s.fuel] ?? 0) + s.n; if (!draw(h.items, rest, need)) return false; r = { ...smelt(mix, set), heat: heatOf(set, load) }; for (const [i, k] of Object.entries(r.out)) h.items[i] = (h.items[i] ?? 0) + k; if (r.key) learn(h, r.key); return true;
   }, (_, __, p) => putBack(p, rest)); return ok ? r : null;
 }

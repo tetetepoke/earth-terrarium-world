@@ -14,6 +14,7 @@ import { seep } from './soil';
 import { fishAt, roomFor } from './fish';
 import { waterAt, zoneOf } from './fish-view';
 import type { Bank } from './orders';
+import { pumpedAt } from './machines';
 
 /** 仲間が釣りをする水辺を探す広さ [m] */ export const FISH_R = 45;
 /** 水路の長さの限り [m] */ export const LONG = 60;
@@ -31,7 +32,7 @@ export class Waterworks {
   tick(dt: number, me: Vec3) {
     this.P.around(me); this.P.tick(dt); this.at += dt; this.save += dt; this.look += dt;
     if (this.at > 4) { this.at = 0; const t = this.h.now(), min = Math.max(0, t - this.seenAt) / 1000; this.seenAt = t; this.P.weather(min, this.h.tempC(), this.h.raining() ? min * 0.17 : 0); }
-    if (this.look > 2) { this.look = 0; for (const o of this.h.camp.houses) if (o.kind === 'farm') { const d = toDir(o) as Vec3; if (near(this.h.T, d, me) < 55) o.wet = Math.round(this.moisture(d) * 100) / 100; } if (this.rev !== this.P.rev) { this.rev = this.P.rev; this.listen(); } }
+    if (this.look > 2) { this.look = 0; for (const o of this.h.camp.houses) if (o.kind === 'farm') { const d = toDir(o) as Vec3; if (near(this.h.T, d, me) < 55) o.wet = pumpedAt(this.h.camp.houses, o, this.h.T.R) ? 1 : Math.round(this.moisture(d) * 100) / 100; } if (this.rev !== this.P.rev) { this.rev = this.P.rev; this.listen(); } }
     if (this.save > 20 && this.P.dirty) { this.save = 0; void this.keep(); }
   }
   /** 水を保存する。地面の記録に付けるので、控えにも入る */
