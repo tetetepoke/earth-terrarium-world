@@ -53,7 +53,7 @@ export class PadControl {
     padState.x = padState.y = padState.rx = padState.ry = 0; padState.run = false;
     const w = this.h.walk(), box = $('#sheet'), kana = document.getElementById('kana'), walkBox = $('#walk');
     if (kana) this.pick(p, dt, kana, down, () => kana.remove());
-    else if (!box.hidden) { this.pick(p, dt, box, down, hideSheet); if (down(B.PLUS)) hideSheet(); if (down(B.L) || down(B.R)) this.turnTab(box, down(B.R) ? 1 : -1); }
+    else if (!box.hidden) { this.pick(p, dt, box, down, hideSheet); if (down(B.PLUS)) hideSheet(); if (down(B.L) || down(B.R)) this.turnTab(box, down(B.R) ? 1 : -1); else if (down(B.ZL) || down(B.ZR)) this.turnChip(box, down(B.ZR) ? 1 : -1); }
     else if (!walkBox.hidden) { const stop = walkBox.querySelector<HTMLElement>('.empty'); if (stop) this.pick(p, dt, stop, down, () => {}); else if (w?.started) this.play(p, w, down); }
     else this.page(p, dt, down);
     this.prev = p.b;
@@ -75,7 +75,7 @@ export class PadControl {
     const row = (k: string, t: string) => `<button class="btn wide" data-m="${k}">${t}</button>`, b = sheet('メニュー', `<div class="padmenu">${row('bag', '🎒 持ち物')}${row('make', '🔨 作る・建てる')}${row('town', '🏘 集落・仲間の作業')}${row('map', '🗺 地図・今いる所')}${row('high', '🦅 上から見る')}${row('help', '🎮 プロコンの操作')}${row('leave', '🌏 地球へ')}</div>`), on = (k: string, f: () => void) => { $(`[data-m=${k}]`, b).onclick = f; };
     on('bag', () => w.openBag('have')); on('make', () => w.openBag('make')); on('town', () => w.openTown()); on('map', () => w.info()); on('high', () => { hideSheet(); w.setHigh(true); toast('Bで地面に戻ります'); }); on('help', () => this.help()); on('leave', () => { hideSheet(); this.h.leave(); });
   }
-  help() { sheet('プロコンの操作', `<dl class="data">${HELP.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><p class="fine">画面では、十字キーか左スティックで選び、Aで決めて、Bでとじます。右スティックで上下に送れます。</p>`); }
+  help() { sheet('プロコンの操作', `<dl class="data">${HELP.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><p class="fine">画面では、十字キーか左スティックで選び、Aで決めて、Bでとじます。L・Rで上の見出し、ZL・ZRで分類を切り替えます。右スティックで上下に送れます。</p>`); }
   // ---------- 地球・冒険・図鑑 ----------
   private page(p: PadNow, dt: number, down: (i: number) => boolean) {
     const t = this.h.tab(), tabs: Tab[] = ['earth', 'adventure', 'atlas']; if (down(B.L) || down(B.R)) { this.aim(null); this.h.open(tabs[(tabs.indexOf(t) + (down(B.R) ? 1 : 2)) % 3]); return; }
@@ -108,6 +108,8 @@ export class PadControl {
     const boxes = l.map(b => b.getBoundingClientRect()), to = toward(boxes, f.getBoundingClientRect(), way).map(i => l[i]).find(b => this.open(b)); if (to) this.aim(to); else if (way === 'up' || way === 'down') { const s = this.scroller(f); if (s) s.scrollTop += way === 'up' ? -140 : 140; }
   }
   private aim(b: HTMLElement | null) { if (this.focus === b) return; this.focus?.classList.remove('padFocus'); this.focus = b; if (b) { b.classList.add('padFocus'); b.scrollIntoView({ block: 'center', inline: 'nearest' }); this.key = keyOf(b); this.at = b.getBoundingClientRect(); } else { this.key = ''; this.at = null; } }
+  /** 画面の中の小さな分類（建てる・道具・部品など）を切り替える */
+  private turnChip(box: HTMLElement, d: number) { const l = [...box.querySelectorAll<HTMLElement>('.ways.small button[aria-pressed]')], i = l.findIndex(b => b.getAttribute('aria-pressed') === 'true'); if (l.length) { this.aim(null); l[(Math.max(0, i) + d + l.length) % l.length].click(); } }
   private turnTab(box: HTMLElement, d: number) { const l = [...box.querySelectorAll<HTMLElement>('[role=tab]')], i = l.findIndex(b => b.getAttribute('aria-selected') === 'true'); if (l.length) { this.aim(null); l[(Math.max(0, i) + d + l.length) % l.length].click(); } }
   /** 歩く画面のボタンは、指を置いたときに動く */
   private tap(b: HTMLElement) { b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })); }

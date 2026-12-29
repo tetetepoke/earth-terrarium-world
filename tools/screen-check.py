@@ -3,14 +3,23 @@ import glob, json, os, re, sys
 from playwright.sync_api import Page, sync_playwright
 # 「作る」は、建てる・道具・部品などに分かれている。目当ての物がある所を、先に選ぶ
 PARTS_OF, CLICK, EVAL = r"\[data-(?:make|house|fire|dig|idea|many|seek|build)(?:=[a-z_]+)?\]", Page.click, Page.evaluate
+SETS = {'level': 0, 'dig': 0, 'fill': 0, 'canal': 0, 'water': 0, 'wood': 1, 'mine': 1, 'fish': 1, 'draw': 1, 'haul': 1, 'smelt': 2, 'make': 2, 'build': 2}
 def find_part(pg, m):
     if not m or not EVAL(pg, "!!document.querySelector('#sheet:not([hidden]) [data-part]')"): return
     for k in ('', 'build', 'tool', 'parts', 'stuff', 'wear'):
         if k: CLICK(pg, f'[data-part={k}]')
         if EVAL(pg, "s=>!!document.querySelector('#sheet '+s)", m.group(0)): return
-def click(pg, sel, **k): find_part(pg, re.match(PARTS_OF, sel)); return CLICK(pg, sel, **k)
+def click(pg, sel, **k):
+    q = re.match(r'(?:#sheet )?\[data-k="?([a-z]+)"?\]', sel)
+    if q and q.group(1) in SETS and EVAL(pg, "!!document.querySelector('#sheet:not([hidden]) [data-set]')"): CLICK(pg, f'[data-set="{SETS[q.group(1)]}"]')
+    find_part(pg, re.match(PARTS_OF, sel)); return CLICK(pg, sel, **k)
 def evaluate(pg, js, *a): find_part(pg, re.search(PARTS_OF, js) if "querySelector('[data-" in js else None); return EVAL(pg, js, *a)
-Page.click, Page.evaluate = click, evaluate
+WAIT, DOWN = Page.wait_for_selector, Page.is_disabled
+def wait(pg, sel, **k): pg.wait_for_timeout(400); find_part(pg, re.match(PARTS_OF, sel)); return WAIT(pg, sel, **k)
+def down(pg, sel, **k): find_part(pg, re.match(PARTS_OF, sel)); return DOWN(pg, sel, **k)
+LOCATE = Page.locator
+def locate(pg, sel, **k): find_part(pg, re.match(PARTS_OF, sel)); return LOCATE(pg, sel, **k)
+Page.click, Page.evaluate, Page.wait_for_selector, Page.is_disabled, Page.locator = click, evaluate, wait, down, locate
 exe = (glob.glob('/opt/pw-browsers/chromium-*/chrome-linux*/chrome') or [None])[0]
 out = sys.argv[1] if len(sys.argv) > 1 else '/tmp'
 URL = 'http://localhost:4180/'
@@ -242,6 +251,10 @@ with sync_playwright() as p:
     pg.evaluate("(()=>{window.SWUNG=false;const w=__world.walk(),f=()=>{SWUNG||=w.stats.act==='Swing';requestAnimationFrame(f)};f()})()"); pad('Y', ms=600); ok('プロコン：なぐる', pg.evaluate('SWUNG')); pg.wait_for_timeout(1500)
     pg.evaluate("__world.store.change(h=>{Object.assign(h.items,{dry_grass:9,stone:1,flint:2,branch:8,berries:3});return[]})"); pad('PLUS', ms=500); pg.screenshot(path=f'{out}/pad-5.png'); ok('プロコン：＋でメニュー', '持ち物' in pg.evaluate(FOCUS), pg.evaluate(FOCUS)); pad('A', ms=500); ok('プロコン：持ち物を開く', pg.is_visible('#sheet [data-tab=have]')); k0 = pg.evaluate("__world.store.bag.berries"); ok('プロコン：食べるを選ぶ', goto('食べる'), pg.evaluate(FOCUS)); pg.screenshot(path=f'{out}/pad-6.png'); pad('A', ms=700); ok('プロコン：食べる', pg.evaluate("__world.store.bag.berries??0") < k0)
     pad('R', ms=500); ok('プロコン：Rで「作る」へ', pg.evaluate("document.querySelector('#sheet [data-tab=make]').getAttribute('aria-selected')") == 'true'); got = False
+    for _ in range(6):
+        if pg.evaluate("document.querySelector('#sheet [data-part][aria-pressed=true]')?.dataset.part") == 'stuff': break
+        pad('ZR', ms=200)
+    ok('プロコン：ZRで分類を切り替える', pg.evaluate("document.querySelector('#sheet [data-part][aria-pressed=true]')?.dataset.part") == 'stuff')
     for _ in range(40):
         if pg.evaluate("document.querySelector('.padFocus')?.dataset.make") == 'cord_grass': got = True; break
         pad('DOWN', ms=60)
@@ -271,7 +284,7 @@ with sync_playwright() as p:
     OPEN = "(()=>{const w=__world.walk(),R=w.T.R,d=w.dir,x=w.look,y=[d[1]*x[2]-d[2]*x[1],d[2]*x[0]-d[0]*x[2],d[0]*x[1]-d[1]*x[0]];w.wokeAt=1e9;for(let i=0;i<400;i++){const r=i*.8,a=i*2.4,m=d.map((c,k)=>c+(x[k]*Math.cos(a)+y[k]*Math.sin(a))*r/R),n=Math.hypot(...m),q=m.map(c=>c/n);const s=w.T.sample(q);if(s.kind!=='land'||s.bank<30)continue;const p=q.map(c=>c*(R+s.height));if(w.ground.standing(v=>Math.hypot(v[0]-p[0],v[1]-p[1],v[2]-p[2])<14)===0){w.dir=q;return i}}})()"
     # 集落：＋のメニューから開いて、作業を頼む画面まで
     SET = "(async n=>{const w=__world.walk(),R=w.T.R,q=180/Math.PI,at=(x,z)=>{const r=[w.look[1]*w.dir[2]-w.look[2]*w.dir[1],w.look[2]*w.dir[0]-w.look[0]*w.dir[2],w.look[0]*w.dir[1]-w.look[1]*w.dir[0]],m=w.dir.map((v,i)=>v-r[i]*x/R+w.look[i]*z/R),l=Math.hypot(...m);return m.map(v=>v/l)},geo=d=>({lat:Math.asin(d[1])*q,lon:Math.atan2(d[0],d[2])*q});w.wokeAt=1e9;await w.camp.op(()=>true,(b,f,p)=>{p.push({id:1,kind:'storage',...geo(at(8,2)),rot:0,items:{stone_shovel:3,stone_axe:2,stone_pick:1,cooked_meat:20,berries:20}})});const all=w.people.all;for(let i=0;i<n;i++){const o=all.find(f=>f.key.startsWith('first'))??all[0];const p=structuredClone(o.p);const f=w.people.make('t#'+i,{...p,id:500+i,name:['ハル','ミオ','カイ','ソラ'][i],met:true,role:i==3?'resident':'wait',trust:80,kcal:2200,energy:90,bag:[]},at(-2+i*1.4,3),at(4,-2));w.people.all.push(f)}await w.people.save(true)})"
-    pg.evaluate(SET + '(2)'); pg.wait_for_timeout(1500); pg.evaluate("(()=>{const w=__world.walk(),m=w.dir.map((v,i)=>v+w.look[i]*16/w.T.R),n=Math.hypot(...m);w.dir=m.map(v=>v/n);w.wokeAt=1e9})()"); pg.evaluate(OPEN); pg.wait_for_timeout(3500); pad('PLUS', ms=400); ok('プロコン：集落を選ぶ', goto('集落')); pad('A', ms=700); ok('プロコン：集落が開く', '人口' in pg.inner_text('#sheet')); ok('プロコン：作業を頼むへ', goto('作業を頼む')); pad('A', ms=1000); ok('プロコン：頼む画面が開く', pg.is_visible('#sheet canvas')); ok('プロコン：仕事の種類を選ぶ', goto('掘る')); pad('A', ms=600); ok('プロコン：種類が変わる', pg.evaluate("document.querySelector('[data-k=dig]')?.getAttribute('aria-pressed')") == 'true'); ok('プロコン：頼むボタンへ', goto('頼む')); pg.screenshot(path=f'{out}/pad-13.png'); pad('B', ms=500)
+    pg.evaluate(SET + '(2)'); pg.wait_for_timeout(1500); pg.evaluate("(()=>{const w=__world.walk(),m=w.dir.map((v,i)=>v+w.look[i]*16/w.T.R),n=Math.hypot(...m);w.dir=m.map(v=>v/n);w.wokeAt=1e9})()"); pg.evaluate(OPEN); pg.wait_for_timeout(3500); pad('PLUS', ms=400); ok('プロコン：集落を選ぶ', goto('集落')); pad('A', ms=700); ok('プロコン：集落が開く', '人口' in pg.inner_text('#sheet')); ok('プロコン：作業を頼むへ', goto('作業を頼む')); pad('A', ms=1000); ok('プロコン：頼む画面が開く', pg.is_visible('#sheet canvas')); ok('プロコン：仕事の種類を選ぶ', goto('整地', keys=('UP', 'LEFT', 'DOWN')) and goto('掘る', n=6, keys=('RIGHT',)), pg.evaluate(FOCUS)); pad('A', ms=600); ok('プロコン：種類が変わる', pg.evaluate("document.querySelector('[data-k=dig]')?.getAttribute('aria-pressed')") == 'true'); ok('プロコン：頼むボタンへ', goto('頼む')); pg.screenshot(path=f'{out}/pad-13.png'); pad('B', ms=500)
     # 地面：Rで選んで、Aで掘る・整地のパネルを開く・広さを選ぶ
     pg.evaluate("__world.store.change(h=>{h.items.stone_shovel=1;h.held='stone_shovel';return[]})"); OPEN = "(()=>{const w=__world.walk(),R=w.T.R,d=w.dir,x=w.look,y=[d[1]*x[2]-d[2]*x[1],d[2]*x[0]-d[0]*x[2],d[0]*x[1]-d[1]*x[0]];w.wokeAt=1e9;for(let i=0;i<400;i++){const r=i*.8,a=i*2.4,m=d.map((c,k)=>c+(x[k]*Math.cos(a)+y[k]*Math.sin(a))*r/R),n=Math.hypot(...m),q=m.map(c=>c/n);const s=w.T.sample(q);if(s.kind!=='land'||s.bank<30)continue;const p=q.map(c=>c*(R+s.height));if(w.ground.standing(v=>Math.hypot(v[0]-p[0],v[1]-p[1],v[2]-p[2])<14)===0){w.dir=q;return i}}})()"; pg.evaluate(OPEN); pg.wait_for_timeout(3500)
     def choose(a):
@@ -375,6 +388,19 @@ with sync_playwright() as p:
         # 木を切る：いちばん木の多い所へ
         pg.evaluate("(()=>{const w=__world.walk(),G=w.ground,l=G.trunks.map(t=>{const p=G.where(t),n=Math.hypot(...p);return p.map(v=>v/n)}),R=w.T.R,g=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i]))*R;const o=l.filter(a=>g(a,w.dir)<130).map(a=>({a,n:l.filter(b=>g(a,b)<8).length})).sort((x,y)=>y.n-x.n)[0];const m=o.a.map((v,i)=>v-w.look[i]*13/R),n=Math.hypot(...m);w.dir=m.map(v=>v/n);w.wokeAt=1e9})()"); pg.wait_for_timeout(4500); pg.evaluate("__world.walk().desk.ask(null,'wood')"); pg.wait_for_timeout(800); pg.screenshot(path=f'{out}/{tag}-order-5.png'); t = pg.inner_text('#sheet .body'); ok(f'指示 {tag} 木の数が出る', '本' in t and pg.is_enabled('#sheet [data-go]'), t[-200:]); pg.click('#sheet [data-go]'); pg.wait_for_function("__world.walk().foreman.list.some(o=>o.kind==='wood'&&o.done>0)", timeout=400000); pg.wait_for_timeout(500); pg.screenshot(path=f'{out}/{tag}-order-6.png'); pg.wait_for_function("(__world.walk().camp.houses.find(h=>h.kind==='storage').items.log??0)>0", timeout=500000); ok(f'指示 {tag} 木を切って、丸太を物置へ運ぶ', True)
         pg.click('[data-a=town]'); pg.click('[data-tab=work]'); pg.wait_for_timeout(300); pg.screenshot(path=f'{out}/{tag}-order-7.png'); ok(f'指示 {tag} 作業の一覧 収まり', not pg.evaluate(FIT), pg.evaluate(FIT)[:4]); pg.click('[data-tab=folk]'); pg.click('[data-one="0"]'); pg.wait_for_timeout(300); t = pg.inner_text('#sheet .body'); ok(f'指示 {tag} 1人のようす', all(x in t for x in ['体力', 'おなか', '水分', '元気', '得意な作業', '持っている物']), t[:200]); ok(f'指示 {tag} ようす 収まり', not pg.evaluate(FIT), pg.evaluate(FIT)[:4]); pg.click('#sheet button[data-x]'); ok(f'指示 {tag} エラーなし', not errs, errs[:3]); c.close()
+    # 備蓄：精錬・建築を頼む画面、目標を決める、おまかせの仲間が木を切って炭を焼き、銅を作って物置に入れる、開き直しても残る
+    for tag, W, H in (('tate', 390, 844), ('yoko', 844, 390)):
+        c = b.new_context(viewport={'width': W, 'height': H}, is_mobile=True, has_touch=True); pg = c.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:200])); fit = lambda n: ok(f'備蓄 {tag} {n} 収まり', not pg.evaluate(FIT), pg.evaluate(FIT)[:4]); BOX = "__world.walk().camp.houses.find(h=>h.kind==='storage').items"
+        pg.goto(URL + '#walk-lake'); pg.wait_for_function("__world.walk()?.stats.started", timeout=90000); pg.wait_for_timeout(3000); pg.evaluate(OPEN); pg.wait_for_timeout(3500); pg.evaluate(SET + '(3)'); pg.wait_for_timeout(500)
+        pg.evaluate("(async()=>{const w=__world.walk(),b=w.camp.houses[0];await w.camp.op(()=>true,(_,f,h)=>{h[0].items={stone_axe:2,stone_shovel:1,cooked_meat:60,copper_ore:8,bellows:1,dry_branch:30,stone:9,clay:5};h.push({id:9,kind:'furnace',lat:b.lat+4/w.T.R*57.3,lon:b.lon,rot:0,stage:0})});await w.camp.found('テスト村',{lat:b.lat,lon:b.lon});for(const f of w.people.all.filter(f=>f.key[0]==='t'))await w.people.role(f,'resident',null)})()"); pg.wait_for_selector('[data-a=town]:not([hidden])', timeout=20000); pg.click('[data-a=town]'); pg.click('[data-ask]'); pg.wait_for_timeout(500)
+        for k in ('smelt', 'make', 'mine', 'build'): pg.click(f'[data-k={k}]'); pg.wait_for_timeout(400); fit(f'頼む {k}'); pg.screenshot(path=f'{out}/{tag}-goal-{k}.png')
+        ok(f'備蓄 {tag} 建てる物を選べる', pg.locator('#sheet [data-item]').count() >= 8); pg.click('[data-k=smelt]'); pg.click('[data-item=copper_bar]'); pg.click('[data-s="2"]'); pg.wait_for_timeout(300); ok(f'備蓄 {tag} 精錬を頼める', not pg.is_disabled('#sheet [data-go]'), pg.inner_text('#sheet .facts') if pg.locator('#sheet .facts').count() else ''); pg.click('#sheet button[data-x]')
+        pg.click('[data-a=town]'); pg.click('[data-tab=goal]'); pg.wait_for_timeout(300); fit('目標'); pg.click('[data-goal="log,1"]'); pg.wait_for_timeout(500); pg.click('[data-goal="copper_bar,1"]'); pg.wait_for_timeout(500)
+        for _ in range(3): pg.click('[data-goal="copper_bar,-1"]'); pg.wait_for_timeout(400)
+        for i in range(3): pg.locator('[data-trust]').nth(i).click(); pg.wait_for_timeout(500)
+        pg.click('[data-auto="1"]'); pg.wait_for_timeout(900); t = pg.inner_text('#sheet'); fit('目標を決めた'); pg.screenshot(path=f'{out}/{tag}-goal-1.png'); ok(f'備蓄 {tag} 仕事を自分で決める', '木を切っています' in t or '焼く' in t or '手のあいた' in t, t[-420:].replace('\n', ' ')); pg.click('#sheet button[data-x]')
+        pg.wait_for_function(f"({BOX}.copper_bar??0)>=4", timeout=560000); ok(f'備蓄 {tag} 木から炭、鉱石から銅ができる', True, pg.evaluate(f"JSON.stringify({BOX})")); pg.click('[data-a=town]'); pg.click('[data-tab=goal]'); pg.wait_for_timeout(300); pg.screenshot(path=f'{out}/{tag}-goal-2.png'); ok(f'備蓄 {tag} 足りたら、足りていると出る', '足りています' in pg.inner_text('#sheet')); pg.click('#sheet button[data-x]')
+        pg.reload(); pg.wait_for_function("__world.walk()?.stats.started", timeout=90000); g = pg.evaluate("__world.walk().steward.goals"); ok(f'備蓄 {tag} 開き直しても目標が残る', g['on'] and ['copper_bar', 4] in g['want'], g); ok(f'備蓄 {tag} エラーなし', not errs, errs[:3]); c.close()
     # 留守：遠くへ行っても、閉じていても、暮らしと仕事が続く。時計を変えても2回は進まない
     LATE = "(()=>{const o=+(localStorage.lateTest||0),D=Date.now.bind(Date);Date.now=()=>D()+o})()"; MEM = "__world.walk().people.all.filter(f=>f.key[0]=='t')"; TOTAL = "Object.values(__world.walk().hamlet.stock()).reduce((a,b)=>a+b,0)"
     for tag, W, H in (('tate', 390, 844), ('yoko', 844, 390)):

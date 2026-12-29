@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Vec3 } from '@et/sim/cubesphere';
 import { parseEarth } from '@et/earth/data';
 import { ALL_SPECIES, plantById } from '@et/game/catalog';
-import { ITEMS } from '@et/game/data';
 import { peopleForCell } from '@et/game/people';
 import { parseGeo } from '../src/earth/geo-data';
 import { AwayLife, MAX_DAYS } from '../src/adventure/away';
@@ -15,7 +14,6 @@ import { Camp, type House } from '../src/adventure/camp';
 import { Digging } from '../src/adventure/dig';
 import { litres } from '../src/adventure/dig-tools';
 import type { Fellow } from '../src/adventure/folk-save';
-import { judge, queue, type Now } from '../src/adventure/goals';
 import { DAY_MS, Nature, type Kind } from '../src/adventure/nature';
 import { Foreman, type Host } from '../src/adventure/orders';
 import { People, type Folk, type Help } from '../src/adventure/people';
@@ -127,8 +125,5 @@ describe('時計・遠くの草木・自動運営のもと', () => {
   });
   it('遠くの草木は、近くで見える物と同じ番号・同じ場所。掘った所には無い', async () => {
     const x = await world(), N = x.nature, l = new Wild(T, cl, N).around(ME, 400), byId = new Map(l.map(p => [p.id, p])); let n = 0; for (const i of ['stone', 'dry_grass', 'branch']) { const f = seek(T, cl, N, ME, i); if (f) { n++; expect(byId.has(f.id)).toBe(true); expect(x.gap(byId.get(f.id)!.at, unit(f.at))).toBeLessThan(0.01); } } expect(n).toBeGreaterThan(1); expect(new Set(l.filter(p => p.k).map(p => p.id)).size).toBe(l.filter(p => p.k).length);
-  });
-  it('目標から、足りない分と、それを進める仕事が分かる', () => {
-    const s: Now = { people: 4, beds: 2, foodDays: 1, stock: { log: 30 }, plots: 1 }; expect(judge({ kind: 'stock', item: 'log', n: 100 }, s)).toMatchObject({ lack: 70, by: { order: 'wood' } }); expect(judge({ kind: 'food', days: 30 }, s)).toMatchObject({ lack: 29, by: { work: 'farm' } }); const q = queue([{ kind: 'homes' }, { kind: 'stock', item: 'stone', n: 5 }, { kind: 'food', days: 3 }, { kind: 'stock', item: 'log', n: 10 }], s); expect(q.map(x => x.goal.kind)).toEqual(['food', 'stock', 'homes']); expect(ITEMS.log).toBeTruthy();
   });
 });

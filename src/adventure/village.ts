@@ -30,6 +30,8 @@ export { say as lootText };
 
 export class VillageWork {
   constructor(private camp: Camp, private nature: Pick<Nature, 'stock'> & { wet?: boolean }, private R: number, private rnd: () => number = Math.random) {}
+  /** 集落の目標で、先に集めたい物 */ wish: Set<string> | null = null;
+  /** ほしい物が今採れるか */ wished(s: Spring) { const st = this.nature.stock(s.id, s.k); return !!this.wish && s.k.parts.some(q => !q.blade && this.wish!.has(q.item) && st[q.item] >= 1); }
   get v() { return this.camp.village; }
   gap(a: GeoPos, b: Vec3) { const d = toDir(a); return Math.hypot(d[0] - b[0], d[1] - b[1], d[2] - b[2]) * this.R; }
   inside(p: GeoPos, r = VILLAGE_R) { return !!this.v && this.gap(p, toDir(this.v) as Vec3) <= r; }

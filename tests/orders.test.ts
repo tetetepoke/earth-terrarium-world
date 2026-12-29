@@ -29,6 +29,11 @@ import { makeBackup, parseBackup } from '../src/world/backup';
 import { WorldStore, landKey, type Hands } from '../src/world/store';
 import { poured } from '../src/adventure/soil';
 import { frameOf } from '../src/adventure/yard';
+import { gemKind } from '../src/adventure/ore-view';
+import { veinFor } from '../src/adventure/mining';
+import { parseOres } from '../src/world/ores';
+import { Steward } from '../src/adventure/steward';
+import { VillageWork } from '../src/adventure/village';
 const load = (p: string) => { const b = gunzipSync(readFileSync(p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 const e = parseEarth(load('vendor/earth-terrarium/public/earth/earth-data.bin')), g = parseGeo(load('data/earth/earth-geo.bin'), e), T = new WorldTerrain(terrainSource(e, g)), cl = { tempC: e.f.tempC, precipMm: e.f.precipMm };
 const ME = goodCells(e.cells, c => e.env(c)).map(c => [0, 1, 2].map(i => T.grid.center[c * 3 + i]) as Vec3).filter((d, i) => i % 23 === 5 && gentle(T, d) > 0.9 && T.sample(d).bank > 80)[0], LOOK = flat([0.3, 1, 0.2], ME), W = frameOf({ ...toGeo(ME), rot: 0 });
@@ -128,4 +133,42 @@ describe('仲間への指示', () => {
   it('魚の数は切り捨てで数える。3匹と出る所で1匹釣っても、2匹は残る', () => {
     for (let k = 0; k < 400; k++) { const min = 100 + k * 1.37, l = { log: {}, taken: { z: [ROOMS.river - 2 - k / 400, 90] as [number, number] } }; if (roomFor(l, 'z', 'river', min) <= 2) continue; const h = { items: {}, fish: l }; land(h, fishDef('CL-A030')!, 1, 'river', 'z', min, 0); expect(roomFor(h.fish, 'z', 'river', min)).toBeGreaterThanOrEqual(2); }
   });
+});
+const ORES = parseOres(load('data/earth/earth-ores.bin'), e, g), G2 = Object.assign(Object.create(Object.getPrototypeOf(g)), g, { ores: ORES });
+describe('採鉱・精錬・加工・建築の指示', () => {
+  const total = (c: Camp, P: People, F: Foreman, i: string) => c.houses.reduce((a, h) => a + (h.items?.[i] ?? 0), 0) + P.all.reduce((a, f) => a + (f.p.bag.find(b => b[0] === i)?.[1] ?? 0), 0) + F.list.reduce((a, o) => a + (o.pile[i] ?? 0), 0);
+  it('精錬：物置から材料を運び、炉で焼き、物置へもどす。炭も自分で作る。材料は決まった分だけ減る', async () => {
+    const { F, P, run, camp, w, s } = await world(1, { copper_ore: 8, log: 2, dry_branch: 12, bellows: 1 }); await camp.op(() => true, (_, __, h) => { h.push({ id: 2, kind: 'furnace', ...at(2, 0), stage: 0 }); }); const o = (await F.add({ kind: 'smelt', ...at(14, 0), w: 1, h: 1, who: [P.all[0].key], box: 1, item: 'copper_bar', level2: 4 }))!; expect(o.total).toBe(4); const did = new Set<string>(); await run(3000, () => { did.add(F.doing.get(P.all[0].key) ?? ''); return !F.list.length; });
+    expect(F.list.length).toBe(0); expect(camp.houses[0].items!.copper_bar).toBe(4); expect(total(camp, P, F, 'copper_ore')).toBe(0); expect([...did].some(t => t.includes('炭を焼く'))).toBe(true); expect([...did].some(t => t.includes('銅を焼く'))).toBe(true); expect(camp.houses[0].items!.log ?? 0).toBeLessThan(2); expect(camp.houses[0].items!.bellows).toBe(1); expect(s.craft.known).toContain('copper'); expect(w.max).toBeLessThan(0.5); expect(w.said.some(t => t.includes('銅を4個'))).toBe(true);
+  }, 60000);
+  it('精錬：炉が無い・材料が無いときは、わけを言って待つ。入れると続ける', async () => {
+    const { F, P, run, camp } = await world(1, { iron_bar: 1 }), o = (await F.add({ kind: 'make', ...at(14, 0), w: 1, h: 1, who: [P.all[0].key], box: 1, item: 'nail', level2: 8 }))!; await run(40); expect(F.why.get(o.id)).toMatch(/たりません|炉/); await camp.op(() => true, (_, __, h) => { h[0].items = { ...h[0].items, charcoal: 1, stone_anvil: 1, hammer: 1 }; }); await run(600, () => !F.list.length); expect(camp.houses[0].items).toEqual({ stone_anvil: 1, hammer: 1, nail: 8 });
+  }, 60000);
+  it('加工：2人で作っても、材料より多くはできない。できた道具も物置に入る', async () => {
+    const { F, P, run, camp } = await world(2, { log: 3, stone_axe: 1, hammer: 1 }); await F.add({ kind: 'make', ...at(14, 0), w: 1, h: 1, who: P.all.map(f => f.key), box: 1, item: 'board', level2: 6 }); await run(2000, () => !F.list.length); expect(camp.houses[0].items!.board).toBe(6); expect(total(camp, P, F, 'log')).toBe(0); await camp.op(() => true, (_, __, h) => { h[0].items = { stone: 2, branch: 1, cord: 2, flake: 1 }; }); await F.add({ kind: 'make', ...at(14, 0), w: 1, h: 1, who: [P.all[0].key], box: 1, item: 'stone_pick', level2: 1 }); await run(600, () => !F.list.length); expect(camp.houses[0].items!.stone_pick).toBe(1);
+  }, 60000);
+  it('建築：材料を運んで建てる。丸太の家は、25回で屋根まで積む。材料はちょうど減る', async () => {
+    const { F, P, run, camp } = await world(2, { stone: 8, clay: 4, log: 24, dry_grass: 12, branch: 4 }); await F.add({ kind: 'build', ...at(-6, 0), w: 1, h: 1, who: [P.all[0].key], box: 1, item: 'furnace' }); await run(600, () => !F.list.length); expect(camp.houses[1]).toMatchObject({ kind: 'furnace', stage: 0 }); expect(total(camp, P, F, 'stone')).toBe(0); await F.add({ kind: 'build', ...at(-2, -8), w: 2, h: 2, who: P.all.map(f => f.key), box: 1, item: 'cabin' }); await run(5000, () => !F.list.length); expect(camp.houses.find(h => h.kind === 'cabin')?.stage).toBe(25); expect(camp.houses.filter(h => h.kind === 'cabin').length).toBe(1); for (const i of ['log', 'dry_grass', 'branch']) expect(total(camp, P, F, i), i).toBe(0);
+  }, 90000);
+  it('採鉱：本物の鉱脈を見つけ、かけらを拾い、鉱石の多い所を掘って運ぶ', async () => {
+    const v = veinFor(new Digging(T, new Edits([]), cl, G2 as never), ORES, 'soil', ME, [], () => false); expect(v).not.toBeNull(); expect(v!.w).toBe(2); const near = goodCells(e.cells, c => e.env(c)).map(c => [0, 1, 2].map(i => T.grid.center[c * 3 + i]) as Vec3).flatMap(d => ORES.near(d, 200).filter(x => x.b.top < 0.6 && gentle(T, x.b.d) > 0.5).map(x => x.b)).slice(0, 6); let hit = 0; const D = new Digging(T, new Edits([]), cl, G2 as never); D.limit = { dig: 13, pile: 10 }; for (const b of near) { const i = b.sys.cap[0][0], q = veinFor(D, ORES, i, b.d, [], () => false); if (!q) continue; const o = { ...q, kind: 'mine' }, F = frameOf(o), p = D.carve({ at: F.d, x: F.x, z: F.z }, 2, 2, q.level!); if (typeof p === 'string') continue; const n = p.moves.filter(m => m.to < m.v.now).reduce((a, m) => a + D.cutBy(m.v, m.to, undefined, 4).ores.filter(x => x === i).length, 0); if (n > 0) hit++; } expect(near.length).toBeGreaterThan(2); expect(hit).toBeGreaterThan(near.length / 2);
+  }, 60000);
+  it('採鉱：掘った分だけ数え、決めた数で終わる。掘る所が無くなると、次へ移る', async () => {
+    const { F, P, run, camp, w, dirt, held } = await world(2, { stone_shovel: 2, stone_pick: 1 }), h = (F as unknown as { h: Host }).h; let k = 0; h.vein = () => { const p = at(-8 + k * 9, 6 + (k++ % 2) * 9); return k > 6 ? null : { ...p, w: 1.5, h: 1.5, level: groundRadius(T, away(-8 + (k - 1) * 9, 6 + ((k - 1) % 2) * 9)).r - T.R - 1 }; }; h.gem = () => null;
+    const o = await F.add({ kind: 'mine', ...at(0, 0), w: 1, h: 1, who: P.all.map(f => f.key), box: 1, item: 'soil', level2: 160 }); expect(o!.total).toBe(160); await run(4000, () => !F.list.some(x => x.state === 'on')); expect(k).toBeGreaterThan(1); expect(total(camp, P, F, 'soil')).toBeGreaterThanOrEqual(60); expect(Math.abs(dirt() - held())).toBeLessThan(1); expect(w.max).toBeLessThan(0.5); expect(gemKind('copper_ore').parts[0].item).toBe('copper_ore');
+  }, 90000);
+});
+describe('備蓄の目標と自動運営', () => {
+  const town = async (n: number, box: Record<string, number>, o = {}) => { const x = await world(n, box, o); await x.camp.op(() => true, (_, __, h) => { h.push({ id: 2, kind: 'furnace', ...at(4, 0), stage: 0 }); }); await x.camp.found('むら', at(8, 0)); for (const f of x.P.all) { f.p.role = 'resident'; f.p.auto = true; f.p.job = null; } const H = new VillageWork(x.camp, x.nature as never, T.R, () => 0.5), S = new Steward({ store: x.s, foreman: x.F, hamlet: H, people: x.P, now: () => x.w.t * 1000, grove: () => ({ ...at(0, 0), w: 8, h: 8 }), suit: () => 1, wet: () => true, oops: e => { throw e; } }), go = async (sec: number, until = () => false) => { for (let t = 0; t < sec && !until(); t += 5) { await S.tick(); await x.run(5, until); } }; return { ...x, H, S, go }; };
+  it('足りない物を見て、木を切り、炭を焼き、銅を作る。目標に届くと止まる', async () => {
+    const { S, go, camp, F, P } = await town(3, { stone_axe: 2, copper_ore: 8, bellows: 1, dry_branch: 20, cooked_meat: 40 }, { trees: 8 }); await S.set(g => { g.on = true; g.food = 0; g.want = [['copper_bar', 4], ['log', 6]]; }); const kinds = new Set<string>(); await go(4000, () => { for (const o of F.active) kinds.add(o.kind); const b = camp.houses[0].items!; return (b.copper_bar ?? 0) >= 4 && (b.log ?? 0) >= 6 && !F.active.length; });
+    const b = camp.houses[0].items!; expect(b.copper_bar).toBeGreaterThanOrEqual(4); expect(b.log).toBeGreaterThanOrEqual(6); expect(kinds.has('wood')).toBe(true); expect(kinds.has('smelt')).toBe(true); await S.tick(true); expect(F.active.length).toBe(0); expect(S.say.get('copper_bar')).toBe('足りています'); expect(P.all.every(f => f.p.job === null)).toBe(true);
+  }, 120000);
+  it('食べ物が少なければ、先に食べ物の仕事をする。集めたい物は、採集する人に伝わる', async () => {
+    const { S, P, H, F } = await town(3, { stone: 1 }); await S.set(g => { g.on = true; g.food = 3; g.want = [['cord', 10]]; }); await S.tick(true); expect(P.all.map(f => f.p.job)).toContain('gather'); expect(H.wish?.has('walnut')).toBe(true); expect(S.say.get('food')).toContain('木の実あつめ'); expect(S.say.get('cord')).toBeTruthy(); await S.set(g => { g.on = false; }); await S.tick(true); expect(F.active.filter(o => o.auto).length).toBe(0); expect(H.wish).toBeNull();
+  }, 30000);
+  it('できない物は、わけを出す。「おまかせ」でない人は動かさない。目標は保存されて、控えにも入る', async () => {
+    const { S, P, s, F } = await town(2, { cooked_meat: 60 }); P.all[1].p.auto = undefined; P.all[1].p.job = 'cook'; await S.set(g => { g.on = true; g.food = 1; g.want = [['iron_bar', 5]]; }); await S.tick(true); expect(S.say.get('iron_bar')!.length).toBeGreaterThan(4); expect(P.all[1].p.job).toBe('cook'); expect(F.active.every(o => !o.who.includes(P.all[1].key))).toBe(true);
+    const t = new WorldStore(); await t.open(); expect(t.goals).toEqual({ on: true, food: 1, want: [['iron_bar', 5]] }); const x = JSON.stringify(makeBackup([], [], null, new Date(0), s.bagRecord, [])); expect(parseBackup(x).bag!.goals!.want).toEqual([['iron_bar', 5]]); const old = JSON.parse(x); delete old.bag.goals; expect(parseBackup(JSON.stringify(old)).bag!.goals).toBeUndefined();
+  }, 30000);
 });
