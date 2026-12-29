@@ -19,7 +19,7 @@ float n2(highp vec2 p) { highp vec2 i = floor(p), f = fract(p); f = f * f * (3. 
 void main() {`).replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;').replace('#include <color_fragment>', `float sp = length(vVel.xy), a1 = fract(uT * 0.45), a2 = fract(uT * 0.45 + 0.5); highp vec2 q = vVel.zw + vec2(uT * 0.05, uT * 0.03);
 float w = mix(n2((q - vVel.xy * a1 / 0.45) * 1.5), n2((q - vVel.xy * a2 / 0.45) * 1.5 + 17.3), abs(a1 * 2. - 1.)) * 0.62 + mix(n2((q - vVel.xy * a1 / 0.45) * 3.4), n2((q - vVel.xy * a2 / 0.45) * 3.4 + 5.1), abs(a1 * 2. - 1.)) * 0.38;
 float d = clamp(vInfo.x / 1.4, 0., 1.), fast = clamp(sp * 0.9, 0., 1.); vec3 col = mix(vec3(0.30, 0.66, 0.74), vec3(0.03, 0.27, 0.52), smoothstep(0.02, 0.8, d)); col += (floor(w * 5.) / 5. - 0.45) * vec3(0.10, 0.16, 0.18);
-float white = clamp(smoothstep(0.66, 0.72, w) * (0.10 + 0.55 * fast) + vInfo.y * smoothstep(0.30, 0.55, w), 0., 0.95); diffuseColor.rgb = mix(col, vec3(0.94, 0.98, 1.), white); diffuseColor.a = mix(mix(0.46, 0.82, smoothstep(0., 0.75, d)), 0.96, white);`);
+float white = clamp(smoothstep(0.66, 0.72, w) * (0.10 + 0.55 * fast) + vInfo.y * smoothstep(0.30, 0.55, w), 0., 0.95); diffuseColor.rgb = mix(col, vec3(0.94, 0.98, 1.), white); diffuseColor.a = mix(mix(0.56, 0.86, smoothstep(0., 0.6, d)), 0.96, white);`);
     };
     this.reeds = new THREE.InstancedMesh(reed(), new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide, flatShading: true }), REEDS); this.reeds.count = 0; this.reeds.frustumCulled = false; this.reeds.setColorAt(0, new THREE.Color()); this.group.add(this.reeds);
   }
