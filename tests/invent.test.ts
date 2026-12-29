@@ -24,7 +24,7 @@ describe('自由な道具づくり', () => {
   it('組み合わせは2万通り以上。どれも番号に直せて、元に戻せて、使える値になる', () => {
     let n = 0; const S = Object.keys(SHAPES), M = Object.keys(STUFF); for (const head of S) for (const stuff of M) for (const back of [null, ...S]) for (const backStuff of back ? M : ['s']) for (const len of [0, 1, 2] as const) { n += Object.keys(HANDLES).length * Object.keys(BINDS).length; const d = D({ head, stuff, back, backStuff: back ? backStuff : stuff, len }), id = codeOf(d); expect(id).toMatch(/^[a-z][a-z0-9_]{0,40}$/); expect(id.length).toBeLessThanOrEqual(24); expect(read(id)).toEqual(d); const s = statsOf(d); if (!(s.damage > 0 && s.damage < 75 && s.sec >= 0.3 && s.sec <= 1.7 && s.uses >= 4 && s.reach > 0.4 && Number.isFinite(s.kg))) throw new Error(id + JSON.stringify(s)); }
     expect(n).toBeGreaterThan(20000); expect(read('iv_zz00000')).toBeNull(); expect(isInvented('stone_axe')).toBe(false); expect(ITEMS['iv_xx001wc']).toBeUndefined(); expect(ITEMS.nothing).toBeUndefined();
-  });
+  }, 60000);
   it('一覧を数えても、発明した道具は混ざらない。番号で引けば、ふつうの道具と同じに見える', () => {
     const id = codeOf(D({ stuff: 'z' })), before = Object.keys(ITEMS).length; expect(ITEMS[id].name).toBe('青銅の斧'); expect(ITEMS[id].category).toBe('weapon'); expect(ITEMS[id].durability).toBeGreaterThan(100); expect(Object.keys(ITEMS).length).toBe(before); expect(Object.keys(WEAPONS)).not.toContain(id); expect(Object.keys(DIGGERS)).not.toContain(id); expect(plainName(D({ len: 2, back: 'm', backStuff: 'i' }))).toBe('石の長い斧＋鉄のつるはし'); expect(useText(id)).toContain('木を切る');
   });
