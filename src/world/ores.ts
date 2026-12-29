@@ -72,7 +72,7 @@ export class Ores {
   favor(c: number, i: number) { return SYSTEMS[i].favor(this.env(c)); }
   /** 近くの鉱脈（m メートル以内。近い順） */
   near(d: Vec3, m: number): { b: Body; m: number }[] {
-    const E = unit(cross(Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], d)), U = cross(d, E), st = 480, n = Math.ceil(m / st) + 1, seen = new Set<string>(), out: { b: Body; m: number }[] = [];
+    const E = unit(cross(Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], d)), U = cross(d, E), st = 240, n = Math.ceil((m + 150) / st), seen = new Set<string>(), out: { b: Body; m: number }[] = [];
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const q = unit(comb([d, 1], [E, i * st / this.R], [U, j * st / this.R])), k = square(q); if (seen.has(k)) continue; seen.add(k); for (const b of this.inSquare(k)) { const g = Math.hypot(b.d[0] - d[0], b.d[1] - d[1], b.d[2] - d[2]) * this.R; if (g <= m + b.r) out.push({ b, m: g }); } }
     return out.sort((a, b) => a.m - b.m);
   }
