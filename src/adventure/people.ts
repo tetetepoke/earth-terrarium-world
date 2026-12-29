@@ -130,7 +130,7 @@ export class People {
   /** 武器を渡す（id が null なら、返してもらう）。前に渡した武器は、持ち物に戻る */
   arm(f: Folk, id: string | null): Promise<boolean> {
     return this.op(f, (items, h) => {
-      if (f.p.role === 'wild' || (id ? !(items[id] > 0) || !ORDER.includes(id) : !f.p.arm)) return false; const old = f.p.arm, worn = f.p.armWear ?? 0;
+      if (f.p.role === 'wild' || (id ? !(items[id] > 0) || !(ORDER.includes(id) || (id.startsWith('iv_') && ITEMS[id])) : !f.p.arm)) return false; const old = f.p.arm, worn = f.p.armWear ?? 0;
       if (id) { items[id]--; f.p.arm = id; f.p.armWear = h.wear[id] ?? 0; h.wear[id] = 0; } else { delete f.p.arm; delete f.p.armWear; }
       if (old) { items[old] = (items[old] ?? 0) + 1; h.wear[old] = Math.max(h.wear[old] ?? 0, worn); } return true;
     });

@@ -3,7 +3,8 @@ import type { Vec3 } from '@et/sim/cubesphere';
 import type { Earth } from '@et/earth/data';
 import { PLANT_CATALOG, plantById, plantSuitability, realmAt, type PlantDef, type PlantForm, type PlantPart } from '@et/game/catalog';
 import { ITEMS } from '@et/game/data';
-import { DIG, digger, use } from './craft';
+import { digBonus, digger, use } from './craft';
+import { bladeIn, isAxe } from './invent';
 import type { WorldTerrain } from '../terrain/terrain';
 import { BUSH, DRY, FLINT, HERB, LAPSE, STONE, natural } from '../terrain/node';
 import { unit } from '../terrain/vec';
@@ -61,7 +62,7 @@ export class Nature {
     const t = this.store.taken.get(id), days = this.days(id), cut = this.felled(id);
     return Object.fromEntries(k.parts.map(p => [p.item, cut ? 0 : !t || t.felled ? p.stock : Math.min(p.stock, (t.stock[p.item] ?? p.stock) + p.regrow * days)]));
   }
-  private blade() { return ['flake', 'stone_axe', 'spear'].some(i => (this.store.bag[i] ?? 0) > 0); }
+  private blade() { return !!bladeIn(this.store.bag); }
   /** 今の道具で、1つでも取れるか */
   ready(id: string, k: Kind) { const s = this.stock(id, k), b = this.blade(); return k.parts.some(p => (!p.blade || b) && s[p.item] >= 1); }
   /** ぬれていて、今は何も取れない */
@@ -69,15 +70,15 @@ export class Nature {
   /** 実が見えているか（1つ目の部分が実） */
   fruiting(id: string, k: Kind) { return !!k.plant?.colors.fruit && this.stock(id, k)[k.parts[0].item] >= 1; }
   /** 石斧を持っていれば切り倒せる木か */
-  fellable(id: string, shape: number) { return shape < 4 && this.store.held === 'stone_axe' && !this.felled(id); }
+  fellable(id: string, shape: number) { return shape < 4 && isAxe(this.store.held) && !this.felled(id); }
   /** 採る。石斧を持っていれば枝が多く取れる。使った道具は傷む */
   async gather(id: string, k: Kind, pos: Vec3): Promise<Got> {
     let items: [string, number][] = [], broke: string | null = null;
     await this.store.change(h => {
-      items = []; broke = null; const s = this.stock(id, k), b = this.blade(), axe = h.held === 'stone_axe', woody = k.parts.some(p => p.axe);
-      for (const p of k.parts) { const n = Math.min(Math.floor(s[p.item]), axe && p.axe ? p.axe : p.take); if (n < 1 || (p.blade && !b) || (this.wet && SOGGY.has(p.item))) continue; s[p.item] -= n; const dig = ROOTS.has(p.item) ? digger(h.items) : null, m = n + (dig ? DIG[dig] : 0); if (dig && use(h, dig)) broke = dig; items.push([p.item, m]); h.items[p.item] = (h.items[p.item] ?? 0) + m; }
+      items = []; broke = null; const s = this.stock(id, k), b = this.blade(), axe = isAxe(h.held), woody = k.parts.some(p => p.axe);
+      for (const p of k.parts) { const n = Math.min(Math.floor(s[p.item]), axe && p.axe ? p.axe : p.take); if (n < 1 || (p.blade && !b) || (this.wet && SOGGY.has(p.item))) continue; s[p.item] -= n; const dig = ROOTS.has(p.item) ? digger(h.items) : null, m = n + (dig ? digBonus(dig) : 0); if (dig && use(h, dig)) broke = dig; items.push([p.item, m]); h.items[p.item] = (h.items[p.item] ?? 0) + m; }
       if (!items.length) return false; const cut = items.some(([i]) => k.parts.find(p => p.item === i)!.blade);
-      const tool = axe && woody ? 'stone_axe' : cut ? ['flake', 'stone_axe', 'spear'].find(i => h.items[i] > 0)! : null; if (tool && use(h, tool)) broke = tool;
+      const tool = axe && woody ? h.held : cut ? bladeIn(h.items) : null; if (tool && use(h, tool)) broke = tool;
       return [{ id, stock: s }];
     }, this.now());
     return { items, broke, found: items.length ? await this.record(k, items, pos) : [] };
@@ -87,8 +88,8 @@ export class Nature {
   async fell(id: string, k: Kind, shape: number, size: number, pos: Vec3): Promise<Got> {
     let items: [string, number][] = [], broke: string | null = null;
     await this.store.change(h => {
-      if (h.held !== 'stone_axe' || this.felled(id)) return false; items = [['log', this.logs(shape, size)], ['branch', 2 + Math.round(size * 2)], ['dry_branch', 2], ['bark', 2]];
-      for (const [i, n] of items) h.items[i] = (h.items[i] ?? 0) + n; broke = use(h, 'stone_axe', 3) ? 'stone_axe' : null;
+      const axe = h.held; if (!isAxe(axe) || this.felled(id)) return false; items = [['log', this.logs(shape, size)], ['branch', 2 + Math.round(size * 2)], ['dry_branch', 2], ['bark', 2]];
+      for (const [i, n] of items) h.items[i] = (h.items[i] ?? 0) + n; broke = use(h, axe, 3) ? axe : null;
       return [{ id, stock: Object.fromEntries(k.parts.map(p => [p.item, 0])), felled: true }];
     }, this.now());
     return { items, broke, found: items.length ? await this.record(k, items, pos) : [] };

@@ -22,7 +22,7 @@ const BENCH: Seg[] = [[-0.4, 0, 0.4, 0, 0.34]];
 export const PEN_GATE = 0.24;
 const PR = 3.2, RING: Seg[] = Array.from({ length: 12 }, (_, i) => { const a = (k: number) => PEN_GATE + (Math.PI * 2 - PEN_GATE * 2) * k / 12; return [Math.sin(a(i)) * PR, Math.cos(a(i)) * PR, Math.sin(a(i + 1)) * PR, Math.cos(a(i + 1)) * PR, 0.08]; });
 /** 家は、2段より高く積むと通れない壁になる */
-const segs = (p: House): Seg[] => p.kind === 'fence' ? FENCE : p.kind === 'pen' ? RING : p.kind === 'storage' ? BOX : p.kind === 'workbench' ? BENCH : p.kind === 'cabin' && (p.stage ?? 0) > 8 ? CABIN : [];
+const segs = (p: House): Seg[] => p.kind === 'fence' ? FENCE : p.kind === 'pen' ? RING : p.kind === 'storage' ? BOX : p.kind === 'workbench' ? BENCH : p.kind === 'furnace' ? BOX : p.kind === 'cabin' && (p.stage ?? 0) > 8 ? CABIN : [];
 const nearest = ([a, b, c, d]: Seg, x: number, z: number): [number, number] => { const u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v || 1))); return [a + u * t, b + v * t]; };
 
 /** 閉じた柵の中を調べる細かさ [m]、調べる広さの半分 [m]、柵の端のすき間をふさぐ太さ [m] */
@@ -99,7 +99,7 @@ export class Yard {
   }
 }
 /** 建てる物の半径 m。重なりの判定に使う */
-const SIZE: Record<House['kind'], number> = { bed: 0.85, shelter: 1.75, storage: 0.7, fence: 0.3, farm: 1.7, cabin: 2.2, pen: 3.4, trap: 0.45, workbench: 0.8 };
+const SIZE: Record<House['kind'], number> = { bed: 0.85, shelter: 1.75, storage: 0.7, fence: 0.3, farm: 1.7, cabin: 2.2, pen: 3.4, trap: 0.45, workbench: 0.8, furnace: 0.9 };
 /** 建てられる近さか。寝床と物置は、小屋や家の中にも置ける */
 export function tooClose(kind: House['kind'], at: Vec3, houses: House[], fires: Vec3[], yard: Yard, R: number): boolean {
   const gap = (d: Vec3) => Math.hypot(d[0] - at[0], d[1] - at[1], d[2] - at[2]) * R, small = (k: string) => k === 'bed' || k === 'storage' || k === 'workbench', roof = (k: string) => k === 'shelter' || k === 'cabin';

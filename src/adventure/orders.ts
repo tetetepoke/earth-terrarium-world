@@ -18,6 +18,7 @@ import type { Fellow, SavedFolk } from './folk-save';
 import type { Kind, Nature } from './nature';
 import { MAX_ORDERS, type Group, type Order, type OrderKind } from './order-save';
 import type { Folk, Task } from './people';
+import { axeIn, chopOf, isAxe } from './invent';
 import { frameOf } from './yard';
 export type { Group, Order, OrderKind } from './order-save';
 
@@ -100,7 +101,7 @@ export class Foreman {
   /** はじめる前の見積もり [秒]：作業の時間と、物置までの行き帰り */
   guess(o: Order, team: Fellow[]): number {
     if (!team.length || o.kind === 'water') return 0; if (o.kind === 'fish') return Math.ceil(o.total / 2.2 / team.reduce((a, p) => a + chance(p), 0)) * 34; if (o.kind === 'draw') { const s = this.box(o.box), w = s && this.h.water(toDir(s) as Vec3); return Math.ceil(o.total / POTS / team.length) * ((w && s ? this.gap(w, toDir(s) as Vec3) : 60) * 2 / 1.8 + 8); } const b = this.box(o.box), far = b ? this.gap(toDir(b) as Vec3, this.site(o)) : 6, each = (k: Craft) => team.reduce((a, p) => a + speedOf(p, k), 0); if (o.kind === 'haul') { const s = (o.from ?? 0) > 0 ? this.box(o.from) : this.list.find(x => x.id === -o.from!), d = s && b ? this.gap(toDir(s) as Vec3, toDir(b) as Vec3) : 20, w = Object.entries(this.stock(o)).reduce((a, [i, n]) => a + weigh(i) * n, 0); return Math.ceil(w / CARRY / team.length) * (d * 2 / 1.8 + 5); }
-    if (o.kind === 'wood') return o.total * (7 / each('wood') * 1 + (10 + (b ? 2 * far * 2 / 1.8 : 0)) / team.length); const l = this.left(o), bag = { ...tools(team[0]) }; for (const s of this.near(this.site(o))) for (const i of Object.keys(DIGGERS)) if (s.items?.[i]) bag[i] = 1; const t = DIGGERS[bestDigger(bag, 1) ?? bestDigger(bag, 0)!], out = Math.max(0, l.cut - l.fill), work = (l.cut + l.fill) / (t.rate * each('dig')); return 30 + work + (l.cut * 4 + l.fill * 14 + (b ? out / 2 * (far * 2 / 1.8 + 4) : 0)) / team.length;
+    if (o.kind === 'wood') return o.total * (7 / each('wood') * 1 + (10 + (b ? 2 * far * 2 / 1.8 : 0)) / team.length); const l = this.left(o), bag = { ...tools(team[0]) }; for (const s of this.near(this.site(o))) for (const i of Object.keys(s.items ?? {})) if (DIGGERS[i]) bag[i] = 1; const t = DIGGERS[bestDigger(bag, 1) ?? bestDigger(bag, 0)!], out = Math.max(0, l.cut - l.fill), work = (l.cut + l.fill) / (t.rate * each('dig')); return 30 + work + (l.cut * 4 + l.fill * 14 + (b ? out / 2 * (far * 2 / 1.8 + 4) : 0)) / team.length;
   }
 
   /** 見積もりのために作った、仮の目標を消す */
@@ -236,14 +237,14 @@ export class Foreman {
     const all = this.trees(o), load = loadOf(f.p); if (!all) return this.wait(f, '木を探している', 3); const free = all.filter(t => !this.claims.has(t.id)), box = this.box(o.box);
     if (load >= CARRY * 0.7 || (load >= 0.25 && !free.length)) return this.unload(f, o);
     if (free.length) {
-      if (!tools(f.p).stone_axe) { const get = this.fetchTool(f, o, i => i === 'stone_axe', () => 1); if (get) return get; this.why.set(o.id, '石斧がありません。物置に入れるか、仲間にわたしてください'); return this.wait(f, '石斧を待っている', 6); }
-      const t = free.sort((a, b) => this.gap(a.at, f.d) - this.gap(b.at, f.d))[0]; this.claims.set(t.id, { who: f.key, until: this.h.clock() + 120, at: t.at }); return this.go(f, t.at, 1.3, 'Swing', Math.max(3, 3.5 / (speedOf(f.p, 'wood') / vigor(f.p))), 'stone_axe', `木を切っている${this.late(f)}`, () => this.fell(f, o, t));
+      const axe = axeIn(tools(f.p)); if (!axe) { const get = this.fetchTool(f, o, isAxe, chopOf); if (get) return get; this.why.set(o.id, '木を切る道具がありません。石斧などを、物置に入れるか、仲間にわたしてください'); return this.wait(f, '石斧を待っている', 6); }
+      const t = free.sort((a, b) => this.gap(a.at, f.d) - this.gap(b.at, f.d))[0]; this.claims.set(t.id, { who: f.key, until: this.h.clock() + 120, at: t.at }); return this.go(f, t.at, 1.3, 'Swing', Math.max(3, 3.5 / chopOf(axe) / (speedOf(f.p, 'wood') / vigor(f.p))), axe, `木を切っている${this.late(f)}`, () => this.fell(f, o, t));
     }
     if (box && Object.keys(o.pile).length) return this.clearHeap(f, o); if (all.length || this.h.folk().some(q => q !== f && o.who.includes(q.key) && (this.busy.has(q.key) || loadOf(q.p) >= 0.25))) return this.wait(f, '仲間を待っている');
     this.wait(f, '終わった', 5); void this.close(o.id, `🪓 木を切り終わりました${Object.keys(o.pile).length ? '。丸太は現場に積んであります' : ''}`).catch(e => this.h.oops(e)); return null;
   }
   private async fell(f: Folk, o: Order, t: Tree) {
-    let broke = false; const ok = await this.tx(f, () => [], (_, l) => { const x = l.find(y => y.id === o.id), r = x && f.p.bag.some(b => b[0] === 'stone_axe') ? this.h.nature.felling(t.id, t.k, t.shape, t.size) : null; if (!x || !r) return false; const got = Object.fromEntries(r.items); this.grab(f.p, got); for (const [i, n] of Object.entries(got)) x.pile[i] = (x.pile[i] ?? 0) + n; x.done = Math.min(x.total, x.done + 1); broke = this.wear(f.p, 'stone_axe', 3); train(f.p, 'wood', 0.006); return [r.mark]; }); this.free(f); if (!ok) return; this.h.toppled(t); if (broke) this.h.say(`${f.p.name}の石斧が壊れました`); const found = await this.h.nature.record(t.k, [['log', 1], ['branch', 1]], t.at); if (found.length) this.h.say(`新しい発見：${found.join('・')}（${f.p.name}）`);
+    let broke = false, axe = ''; const ok = await this.tx(f, () => [], (_, l) => { axe = axeIn(tools(f.p)) ?? ''; const x = l.find(y => y.id === o.id), r = x && axe ? this.h.nature.felling(t.id, t.k, t.shape, t.size) : null; if (!x || !r) return false; const got = Object.fromEntries(r.items); this.grab(f.p, got); for (const [i, n] of Object.entries(got)) x.pile[i] = (x.pile[i] ?? 0) + n; x.done = Math.min(x.total, x.done + 1); broke = this.wear(f.p, axe, 3); train(f.p, 'wood', 0.006); return [r.mark]; }); this.free(f); if (!ok) return; this.h.toppled(t); if (broke) this.h.say(`${f.p.name}の${ITEMS[axe].name}が壊れました`); const found = await this.h.nature.record(t.k, [['log', 1], ['branch', 1]], t.at); if (found.length) this.h.say(`新しい発見：${found.join('・')}（${f.p.name}）`);
   }
   private haul(f: Folk, o: Order): Task | null {
     const s = this.stock(o), load = f.p.bag.some(([i]) => inGroup(i, o.group) && !isTool(i)), src = (o.from ?? 0) < 0 ? this.list.find(x => x.id === -o.from!) : null, b = this.box(o.from), to = this.box(o.box), only = (i: string) => inGroup(i, o.group) && !isTool(i);
