@@ -8,7 +8,7 @@ export interface Beast {
   sp: SpeciesDef; /** 今いる向き・はじめの場所・顔の向き */ d: Vec3; home: Vec3; h: Vec3; speed: number; hp: number; mood: Mood; timer: number;
   /** 体の大きさの半分 [m]。届く距離に足す */ body: number;
   angryUntil: number; attackCd: number; /** かみつく直前の構え。この時刻に当たるかが決まる */ bite: number; stunUntil: number; hitAt: number; deadAt: number;
-  /** なわばりに入られてからの秒数 */ warned: number; /** おなかをすかせて、人をねらう */ hungry: boolean; stalking: boolean; /** 追い出すための怒り。外までは追わない */ drive: boolean;
+  /** なわばりに入られてからの秒数 */ warned: number; /** おなかをすかせて、人をねらう */ hungry: boolean; stalking: boolean; /** 水を飲みに行く所、飲んでいるか、次にのどが渇く時刻 */ drink?: Vec3 | null; sip?: boolean; thirstAt?: number; /** 追い出すための怒り。外までは追わない */ drive: boolean;
 }
 export interface Person { dir: Vec3; crouch: boolean; running: boolean; /** 動物から手を出せない（倒れた・水の中） */ safe: boolean; /** 跳んでいる高さ [m] */ air: number; night?: boolean }
 export type BeastEvent = { type: 'warn' | 'stalk' | 'miss' } | { type: 'attack'; damage: number };
@@ -45,7 +45,7 @@ export function stepBeast(b: Beast, dt: number, now: number, p: Person, R: numbe
   else if (b.mood === 'flee') { b.mood = 'alert'; b.timer = 3 + rnd() * 3; } // 立ち止まって振り返る
   else if (b.mood === 'charge') { b.mood = 'wander'; b.timer = 3; }
   else if (b.mood === 'alert' && !(guards(s) && far < terr && !p.safe) && (b.timer -= dt) <= 0) { b.mood = 'graze'; b.timer = 3 + rnd() * 5; }
-  let go = 0;
+  let go = 0; b.sip = false; if (b.drink && b.mood !== 'graze' && b.mood !== 'wander') b.drink = null;
   if (now < b.stunUntil) b.speed *= Math.max(0, 1 - dt * 6);
   else if (b.mood === 'flee') { b.h = turn(b.h, away, b.d, dt * 4); go = s.run * FLEE * (0.45 + 0.55 * b.hp / s.hp); }
   else if (b.mood === 'charge') {
@@ -53,6 +53,7 @@ export function stepBeast(b: Beast, dt: number, now: number, p: Person, R: numbe
     if (d < 1.5 && !b.bite && b.attackCd <= 0) b.bite = now + 0.45; // 構える：この間に離れるか跳べば、よけられる
   } else if (b.mood === 'alert') b.h = turn(b.h, toP, b.d, dt * 3);
   else if (b.stalking) { b.h = turn(b.h, toP, b.d, dt * 2); go = s.walk * 1.6; }
+  else if (b.drink) { const to = comb([b.drink, 1], [b.d, -1]), m = Math.hypot(...to) * R; if (m > 70 || b.timer < -40) { b.drink = null; b.timer = 2; } else if (m > b.body + 1.1 && !(m < b.body + 4 && wet(unit(comb([b.d, 1], [flat(to, b.d), (b.body + 0.8) / R]))))) { b.timer -= dt; b.mood = 'wander'; b.h = turn(b.h, flat(to, b.d), b.d, dt * 2.5); go = s.walk; } else { b.mood = 'graze'; b.sip = b.speed < 0.2; if (b.timer < 0) b.timer = 8 + rnd() * 8; b.h = turn(b.h, flat(to, b.d), b.d, dt * 3); if ((b.timer -= dt) <= 0) { b.drink = null; b.timer = 1; } } }
   else { if ((b.timer -= dt) <= 0) { b.mood = rnd() < 0.55 ? 'graze' : 'wander'; b.timer = 3 + rnd() * 8; if (b.mood === 'wander') { const back = comb([b.home, 1], [b.d, -1]); b.h = Math.hypot(...back) * R > 25 ? flat(back, b.d) : turn(b.h, flat([rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], b.d), b.d, 1.2); } } go = b.mood === 'wander' ? s.walk : 0; }
   if (b.bite && now >= b.bite) { b.bite = 0; b.attackCd = b.drive ? 3 : 1.6; if (now >= b.stunUntil && b.mood === 'charge') ev.push(d < 2 && p.air < 0.45 && !p.safe ? { type: 'attack', damage: s.attack! * (0.6 + rnd() * 0.6) * (b.drive ? 0.5 : 1) * 0.6 } : { type: 'miss' }); }
   b.speed += (go - b.speed) * Math.min(1, dt * 3);

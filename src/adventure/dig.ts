@@ -12,9 +12,9 @@ import { DIGGERS, FILLERS, ORES, UNIT, YIELD, bestDigger, fillable, gain, spend,
 
 /** となりの点（約60 cm）との、高さの差の限り [mm]。これより急だと、くずれる */ export const STEEP = 1500;
 /** 掘れる深さと、盛れる高さ [m]。元の地面から */ export const MAX_DIG = 8, MAX_PILE = 6;
+/** 水路の深さ [m] */ export const CANAL_DEPTH = 0.6;
 /** 文明の段階ごとの限り。進んだ道具ができたら、Digging の limit を入れ替える。保存の形は ±20 m まで入る */
 export const LIMITS = { stone: { dig: MAX_DIG, pile: MAX_PILE }, bronze: { dig: 13, pile: 10 }, iron: { dig: 20, pile: 20 } } as const;
-/** 水ぎわから、これより近い所は変えない [m] */ export const SHORE = 5;
 /** 整地した所のまわりの坂（1 m で 1 m） */ const BANK = 1, SKIRT = 6;
 /** 四角のふちまで平らにするために、外側へ余分にならす幅 [m]（点どうしの間かく分） */ export const PAD = 0.9;
 export interface Vert { f: number; i: number; j: number; d: Vec3; /** 中心から見た位置 [m] */ x: number; z: number; /** 元の高さ [m] */ base: number; /** 今と、いちばん深く掘ったときの差 [mm] */ now: number; low: number; dry: boolean }
@@ -23,25 +23,27 @@ export interface Cut { /** 層ごとの量 [L] */ litres: Partial<Record<Layer, 
 /** 1つの仕事。moves を順に行えば終わる */
 export interface Plan { moves: Move[]; /** 掘る量・盛る量 [m³] */ cut: number; fill: number; litres: Partial<Record<Layer, number>>; /** いちばん固い層 */ power: number; /** できあがりの高さ [m]（地球の半径から） */ level?: number; verts: Vert[] }
 export type Trouble = 'edge' | 'water' | 'full' | 'steep' | 'deep' | 'high' | 'none';
-export const WHY: Record<Trouble, string> = { edge: 'ここは、地図のつなぎ目に近いので変えられません', water: '水ぎわに近すぎます。川や湖、海から離れた所で行ってください', full: 'これ以上、広い土地は変えられません', steep: 'まわりの坂が急すぎます。高さを変えるか、広い所で行ってください', deep: `元の地面から ${MAX_DIG} m より深くは掘れません`, high: `元の地面から ${MAX_PILE} m より高くは盛れません`, none: 'もう平らです' };
+export const WHY: Record<Trouble, string> = { edge: 'ここは、地図のつなぎ目に近いので変えられません', water: '川・湖・海の中や、海の高さより低い所は変えられません', full: 'これ以上、広い土地は変えられません', steep: 'まわりの坂が急すぎます。高さを変えるか、広い所で行ってください', deep: `元の地面から ${MAX_DIG} m より深くは掘れません`, high: `元の地面から ${MAX_PILE} m より高くは盛れません`, none: 'もう平らです' };
 export interface Frame3 { at: Vec3; x: Vec3; z: Vec3 }
 /** at に立って look を向いたときの、右（x）と奥（z） */
 export const frameAt = (at: Vec3, look: Vec3): Frame3 => { const z = unit(comb([look, 1], [at, -(look[0] * at[0] + look[1] * at[1] + look[2] * at[2])])); return { at, z, x: cross(z, at) }; };
 
 export class Digging {
-  private lat = new Map<string, { h: number; dry: boolean }>(); private finds = new Map<number, string[]>();
+  private lat = new Map<string, { h: number; dry: boolean; near: boolean }>(); private finds = new Map<number, string[]>();
   limit: { dig: number; pile: number } = LIMITS.stone;
   constructor(readonly T: WorldTerrain, readonly E: Edits, private cl: Climate, private geo: EarthGeo | null) {}
   /** 元の地面の格子の点。同じ所を何度も調べるので覚えておく */
-  private corner(f: number, a: number, b: number) { const k = `${f}/${a}/${b}`; let o = this.lat.get(k); if (!o) { if (this.lat.size > 40000) this.lat.clear(); const s = this.T.sample(latticeDir(f, a * 4, b * 4), nodeSize(this.T.R, MAX_LEVEL) / SEG); this.lat.set(k, o = { h: s.height, dry: s.kind === 'land' && s.bank > SHORE && s.height > 1 }); } return o; }
-  /** 描いている元の地面と、ぴったり同じ高さ */
-  private base(f: number, i: number, j: number) { const a = i >> 2, b = j >> 2, u = (i & 3) / 4, v = (j & 3) / 4, A = this.corner(f, a, b); if (!u && !v) return A; const D = this.corner(f, a + 1, b + 1), B = u >= v ? this.corner(f, a + 1, b) : this.corner(f, a, b + 1); return { h: u >= v ? A.h + (B.h - A.h) * u + (D.h - B.h) * v : A.h + (D.h - B.h) * u + (B.h - A.h) * v, dry: A.dry && B.dry && D.dry }; }
-  private vert(f: number, i: number, j: number, F: Frame3): Vert { const d = latticeDir(f, i, j), q = comb([d, 1], [F.at, -1]), g = this.base(f, i, j), R = this.T.R, dot = (a: Vec3) => (q[0] * a[0] + q[1] * a[1] + q[2] * a[2]) * R; return { f, i, j, d, x: dot(F.x), z: dot(F.z), base: g.h, dry: g.dry, now: this.E.now(f, i, j), low: this.E.low(f, i, j) }; }
+  private corner(f: number, a: number, b: number) { const k = `${f}/${a}/${b}`; let o = this.lat.get(k); if (!o) { if (this.lat.size > 40000) this.lat.clear(); const s = this.T.sample(latticeDir(f, a * 4, b * 4), nodeSize(this.T.R, MAX_LEVEL) / SEG); this.lat.set(k, o = { h: s.height, dry: s.kind === 'land' && s.height > 1, near: s.kind !== 'land' || s.bank < 6 }); } return o; }
+  /** 描いている元の地面と、ぴったり同じ高さ。near：自然の水ぎわに近いか */
+  base(f: number, i: number, j: number) { const a = i >> 2, b = j >> 2, u = (i & 3) / 4, v = (j & 3) / 4, A = this.corner(f, a, b); if (!u && !v) return A; const D = this.corner(f, a + 1, b + 1), B = u >= v ? this.corner(f, a + 1, b) : this.corner(f, a, b + 1); return { near: A.near || B.near || D.near, h: u >= v ? A.h + (B.h - A.h) * u + (D.h - B.h) * v : A.h + (D.h - B.h) * u + (B.h - A.h) * v, dry: A.dry || B.dry || D.dry }; }
+  /** 水の中は変えられない。水ぎわは、すぐそばまで掘れる */
+  private isDry(d: Vec3, g: { dry: boolean; near: boolean }) { if (!g.near) return g.dry; const s = this.T.sample(d, nodeSize(this.T.R, MAX_LEVEL) / SEG); return s.kind === 'land' && s.height > 1; }
+  private vert(f: number, i: number, j: number, F: Frame3, w = Infinity, h = Infinity): Vert | null { const d = latticeDir(f, i, j), q = comb([d, 1], [F.at, -1]), R = this.T.R, dot = (a: Vec3) => (q[0] * a[0] + q[1] * a[1] + q[2] * a[2]) * R, x = dot(F.x), z = dot(F.z); if (Math.abs(x) > w || Math.abs(z) > h) return null; const g = this.base(f, i, j); return { f, i, j, d, x, z, base: g.h, dry: this.isDry(d, g), now: this.E.now(f, i, j), low: this.E.low(f, i, j) }; }
   /** 四角の中の点（半分の幅 w・半分の奥行き h [m]）。面のつなぎ目に近ければ null */
   verts(F: Frame3, w: number, h: number): Vert[] | null {
     const p = dirToFace(...F.at), ci = Math.round((p.s + 1) / 2 * GRID), cj = Math.round((p.t + 1) / 2 * GRID), R = this.T.R, r = Math.hypot(w, h) + 0.5, far = (a: Vec3, b: Vec3) => Math.hypot(...comb([a, 1], [b, -1])) * R;
     if (Math.min(ci, cj) < 200 || Math.max(ci, cj) > GRID - 200) return null; const o = latticeDir(p.f, ci, cj), ni = Math.ceil(r * 1.25 / far(o, latticeDir(p.f, ci + 1, cj))) + 1, nj = Math.ceil(r * 1.25 / far(o, latticeDir(p.f, ci, cj + 1))) + 1, l: Vert[] = [];
-    for (let j = cj - nj; j <= cj + nj; j++) for (let i = ci - ni; i <= ci + ni; i++) { const v = this.vert(p.f, i, j, F); if (Math.abs(v.x) <= w && Math.abs(v.z) <= h) l.push(v); } return l;
+    for (let j = cj - nj; j <= cj + nj; j++) for (let i = ci - ni; i <= ci + ni; i++) { const v = this.vert(p.f, i, j, F, w, h); if (v) l.push(v); } return l;
   }
   /** 足もとの地面の下：層と深さ、出るかもしれない鉱物（図鑑の番号） */
   under(d: Vec3): { strata: Strata; ores: string[] } { const p = dirToFace(...d), v = { f: p.f, i: Math.floor((p.s + 1) / 2 * GRID), j: Math.floor((p.t + 1) / 2 * GRID), d } as Vert; return { strata: this.strata(v), ores: this.minerals(v).map(m => m.split(':')[0]) }; }
@@ -56,8 +58,9 @@ export class Digging {
     const s = this.strata(v); let top = 0; for (const [k, b] of s.layers) { const a0 = Math.max(top * 1000, -solid), b0 = Math.min(b * 1000, -to); if (b0 > a0) { add(k, b0 - a0); if (!(v.i & 1) && !(v.j & 1)) for (let n = Math.floor(a0 / 500); n < Math.floor(b0 / 500); n++) { const r = hash(v.i / 16, v.j / 16, n + v.f * 64); let p = 0; for (const m of this.minerals(v)) { const [id, how] = m.split(':'); if (!ORES[id].layers.includes(k)) continue; p += how === 'deposit' ? 0.2 : 0.06; if (r < p) { out.ores.push(ORES[id].item); break; } } if (r > 0.9 && k === 'rock' && s.rock === 4) out.ores.push('flint'); } } top = b; } return out;
   }
   /** 変える点から、仕事を作る */
-  private plan(moves: Move[], verts: Vert[]): Plan | Trouble {
-    moves = moves.filter(m => m.to !== m.v.now); if (!moves.length) return 'none'; if (moves.some(m => !m.v.dry || m.v.base + m.to / 1000 < 0.5)) return 'water'; if (moves.some(m => m.to < -this.limit.dig * 1000 && m.to < m.v.now)) return 'deep'; if (moves.some(m => m.to > this.limit.pile * 1000 && m.to > m.v.now)) return 'high';
+  /** skip：水の中の点だけをよける。水ぎわまで掘れば、水が流れこむ */
+  private plan(moves: Move[], verts: Vert[], skip = false): Plan | Trouble {
+    moves = moves.filter(m => m.to !== m.v.now); if (skip) { const l = moves.filter(m => m.v.dry); if (moves.length && l.length < moves.length * 0.25) return 'water'; moves = l; } if (!moves.length) return 'none'; if (moves.some(m => !m.v.dry || m.v.base + m.to / 1000 < 0.5)) return 'water'; if (moves.some(m => m.to < -this.limit.dig * 1000 && m.to < m.v.now)) return 'deep'; if (moves.some(m => m.to > this.limit.pile * 1000 && m.to > m.v.now)) return 'high';
     if (this.E.size + new Set(moves.map(m => chunkOf(m.v.f, m.v.i, m.v.j)).filter(k => !this.E.has(k))).size > MAX_CHUNKS) return 'full';
     const o: Cut = { litres: {}, ores: [] }; let fill = 0; for (const m of moves) if (m.to < m.v.now) this.cutBy(m.v, m.to, o); else fill += (m.to - m.v.now) * this.area(m.v) / 1000;
     const L = Object.entries(o.litres) as [Layer, number][]; return { moves, verts, litres: o.litres, cut: L.reduce((a, [, n]) => a + n, 0) / 1000, fill, power: Math.max(0, ...L.map(([k, n]) => n > 1 ? HARD[k] : 0)) };
@@ -73,12 +76,12 @@ export class Digging {
   dig(F: Frame3, tool: string): { plan: Plan | Trouble; hard: Layer | null } {
     const t = DIGGERS[tool], half = t.width / 2, vs = this.verts(F, half + 0.4, half + 0.4); if (!vs) return { plan: 'edge', hard: null }; let hard: Layer | null = null;
     const moves = vs.map(v => { let to = v.now - Math.round(t.depth * 1000 * this.brush(v, half)); const s = this.strata(v), solid = Math.min(v.now, v.low); let top = 0; for (const [k, b] of s.layers) { if (HARD[k] > t.power) { const stop = Math.min(solid, -Math.floor(top * 1000)); if (to < stop) { hard = k; to = stop; } break; } top = b; } return { v, to }; });
-    return { plan: this.plan(this.ease(moves), vs), hard };
+    return { plan: this.plan(this.ease(moves), vs, true), hard };
   }
   /** 1回埋める・盛る。くぼんでいれば、元の地面の高さまで */
   pile(F: Frame3, tool: string): { plan: Plan | Trouble; hole: boolean } {
     const t = DIGGERS[tool], half = t.width / 2, vs = this.verts(F, half + 0.4, half + 0.4); if (!vs) return { plan: 'edge', hole: false }; const hole = vs.some(v => v.now < -40 && this.brush(v, half) > 0.5), rise = Math.max(150, t.depth * 800);
-    return { plan: this.plan(this.ease(vs.map(v => { const k = this.brush(v, half); return { v, to: hole ? v.now < 0 ? Math.min(0, v.now + Math.round(rise * (k > 0 ? 1 : 0))) : v.now : v.now + Math.round(rise * k) }; })), vs), hole };
+    return { plan: this.plan(this.ease(vs.map(v => { const k = this.brush(v, half); return { v, to: hole ? v.now < 0 ? Math.min(0, v.now + Math.round(rise * (k > 0 ? 1 : 0))) : v.now : v.now + Math.round(rise * k) }; })), vs, true), hole };
   }
   /** 四角い土地を平らにする。level が無ければ、掘った土で足りて、いちばん余りの少ない高さにする。w・h：半分の幅と奥行き */
   level(F: Frame3, w: number, h: number, level?: number): Plan | Trouble {
@@ -90,7 +93,13 @@ export class Digging {
   }
   /** 掘るだけ（底の高さ level まで）と、埋め戻すだけ（元の地面まで） */
   carve(F: Frame3, w: number, h: number, level: number): Plan | Trouble {
-    const vs = this.verts(F, w + SKIRT + 2, h + SKIRT + 2); if (!vs) return 'edge'; const p = this.plan(vs.map(v => { const s = Math.hypot(Math.max(0, Math.abs(v.x) - w), Math.max(0, Math.abs(v.z) - h)) * BANK, high = v.base + v.now / 1000, to = Math.min(high, level + s); if (s > SKIRT + 1 && high - to > 0.05) return null; return { v, to: high - to < 0.0006 ? v.now : Math.round((to - v.base) * 1000) }; }).filter((m): m is Move => !!m), vs); if (typeof p !== 'string') p.level = level; return p;
+    const vs = this.verts(F, w + SKIRT + 2, h + SKIRT + 2); if (!vs) return 'edge'; const p = this.plan(vs.map(v => { const s = Math.hypot(Math.max(0, Math.abs(v.x) - w), Math.max(0, Math.abs(v.z) - h)) * BANK, high = v.base + v.now / 1000, to = Math.min(high, level + s); if (s > SKIRT + 1 && high - to > 0.05) return null; return { v, to: high - to < 0.0006 ? v.now : Math.round((to - v.base) * 1000) }; }).filter((m): m is Move => !!m), vs, true); if (typeof p !== 'string') p.level = level; return p;
+  }
+  /** 水路：F の手前のはし（水の中）から奥のはしへ、まっすぐ掘る。底は start [m] から始まり、必ず下る。元の地面が低くなれば、それに合わせて下る。元の高さだけから決まるので、途中で閉じても同じ形になる */
+  canal(F: Frame3, w: number, h: number, start: number): Plan | Trouble {
+    const step = 0.6, n = Math.ceil(h * 2 / step), R = this.T.R, floor: number[] = []; for (let k = 0; k <= n; k++) { const d = unit(comb([F.at, 1], [F.z, (k * step - h) / R])), p = dirToFace(...d), g = this.base(p.f, Math.round((p.s + 1) / 2 * GRID), Math.round((p.t + 1) / 2 * GRID)); floor.push(Math.min(k ? floor[k - 1] - 0.002 : start, g.near && !this.isDry(d, g) ? Infinity : g.h - CANAL_DEPTH)); }
+    const vs = this.verts(F, w + 10, h); if (!vs) return 'edge'; const p = this.plan(vs.map(v => { if (!v.dry) return null; const u = Math.max(0, Math.min(n, (v.z + h) / step)), a = Math.floor(u), bed = floor[a] + ((floor[a + 1] ?? floor[a]) - floor[a]) * (u - a), off = Math.max(0, Math.abs(v.x) - w), high = v.base + v.now / 1000, to = Math.min(high, bed + off * 1.1); return high - to < 0.03 ? null : { v, to: Math.round((to - v.base) * 1000) }; }).filter((m): m is Move => !!m), vs);
+    if (typeof p !== 'string') { p.level = start; p.moves.sort((a, b) => b.v.z - a.v.z); } return p; // 奥から掘るので、水は最後に入る
   }
   restore(F: Frame3, w: number, h: number): Plan | Trouble { const vs = this.verts(F, w, h); return vs ? this.plan(vs.map(v => ({ v, to: v.now < 0 ? 0 : v.now })), vs) : 'edge'; }
   /** 同じ点の、今の高さで作り直す */

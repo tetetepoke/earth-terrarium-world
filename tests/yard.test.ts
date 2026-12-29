@@ -32,7 +32,7 @@ describe('物置', () => {
 describe('畑', () => {
   it('種が足りないと植えられない。その土地で育たない物も植えられない', async () => { const { s, c, id } = await farmer(); expect(await c.plant(id, 'berry', 0)).toBe(false); expect(await c.plant(id, 'fig', 1)).toBe(false); expect(s.bag.berries).toBe(10); expect(await c.plant(id, 'berry', 1)).toBe(true); expect(s.bag.berries).toBe(5); expect(await c.plant(id, 'berry', 1)).toBe(false); });
   it('水をやり続けると、決まった日数で実る。収穫して、また植えられる', async () => {
-    const { s, c, id, land, later } = await farmer(); await c.plant(id, 'berry', 1); let d = 0; while (c.houses[0].crop!.growth < 1 && d < 20) { await give(s, { water_bark: 1 }); expect(await c.water(id)).toBe(true); later(0.5); c.grow(land); d += 0.5; } expect(d).toBeGreaterThanOrEqual(CROPS.berry.days); expect(d).toBeLessThanOrEqual(CROPS.berry.days + 0.5);
+    const { s, c, id, land, later } = await farmer(); await c.plant(id, 'berry', 1); let d = 0; while (c.houses[0].crop!.growth < 1 && d < 20) { await give(s, { water_bark: 1 }); expect(await c.water(id)).toBe(true); later(0.5); c.grow(land); d += 0.5; } expect(d).toBeGreaterThanOrEqual(CROPS.berry.days / 1.25); expect(d).toBeLessThanOrEqual(CROPS.berry.days + 0.5);
     expect(await c.harvest(id)).toEqual({ item: 'berries', n: CROPS.berry.yieldN }); expect(await c.harvest(id)).toBeNull(); expect(s.bag.berries).toBe(5 + CROPS.berry.yieldN); expect(s.bag.bark_container).toBeGreaterThan(1); expect(await c.plant(id, 'berry', 1)).toBe(true);
   });
   it('乾くとゆっくり。閉じている間のぶんも進む。寒い土地では育たない。時計が戻っても壊れない', async () => {

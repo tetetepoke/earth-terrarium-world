@@ -10,6 +10,7 @@ import { comb } from '../terrain/vec';
 import { toDir, toGeo, type GeoPos } from '../world/geo';
 import type { Hands } from '../world/store';
 import type { House } from './camp';
+import { likes, poured } from './soil';
 import { DIGGERS, FILLERS, UNIT, YIELD, bestDigger, fillable, gain, spend, type Pile } from './dig-tools';
 import { WHY, frameAt, type Digging, type Frame3, type Move, type Plan, type Trouble, type Vert } from './dig';
 import type { Fellow, SavedFolk } from './folk-save';
@@ -23,9 +24,13 @@ export const KINDS: Record<OrderKind, { icon: string; name: string; note: string
   level: { icon: '⛰️', name: '整地', note: '範囲を平らにする。高い所を掘り、低い所へ運んで盛る', skill: 'dig' },
   dig: { icon: '⛏️', name: '掘る', note: '決めた深さまで掘り、出た土や石を物置へ運ぶ', skill: 'dig' },
   fill: { icon: '🟤', name: '埋め戻す', note: '掘った所を、元の地面の高さまで埋める', skill: 'dig' },
+  canal: { icon: '🌊', name: '水路', note: '近くの川や池から、選んだ所まで水を引く。奥から掘り、最後に水が入る', skill: 'dig' },
   wood: { icon: '🪓', name: '木を切る', note: '範囲の木を切り倒し、丸太と枝を物置へ運ぶ', skill: 'wood' },
-  haul: { icon: '📦', name: '運ぶ', note: '物置や現場に積んだ物を、別の物置へ運ぶ', skill: 'haul' }
+  haul: { icon: '📦', name: '運ぶ', note: '物置や現場に積んだ物を、別の物置へ運ぶ', skill: 'haul' },
+  draw: { icon: '🥣', name: '水くみ', note: '物置の空の入れ物に水をくんで、物置へもどす', skill: 'haul' },
+  water: { icon: '💧', name: '水やり', note: '範囲の畑を見回り、乾いたら水をやる。やめるまで続ける', skill: 'haul' }
 };
+/** 地面を変える仕事 */ export const EARTHY = (k: OrderKind) => k === 'level' || k === 'dig' || k === 'fill' || k === 'canal';
 export const GROUPS: Record<Group, string> = { all: '全部', earth: '土・砂・粘土', wood: '木材', stone: '石・鉱石', food: '食べ物' };
 const WOOD = new Set(['log', 'log_short', 'branch', 'dry_branch', 'bark', 'leaves']), ROCKS = new Set(['stone', 'flint', 'copper_ore', 'placer_ore', 'rock_salt', 'bauxite']);
 export const inGroup = (i: string, g: Group = 'all') => g === 'all' || (g === 'earth' ? FILLERS.includes(i) : g === 'wood' ? WOOD.has(i) : g === 'stone' ? ROCKS.has(i) : ['food', 'dish'].includes(ITEMS[i]?.category));
@@ -67,12 +72,12 @@ export class Foreman {
   private gap(a: Vec3, b: Vec3) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * this.h.R; }
   private site(o: Order) { return toDir(o) as Vec3; }
   /** 現場の山を置く所：範囲の手前のふち */
-  heap(o: Order): Vec3 { const F = this.frame(o), z = -(o.h + (o.kind === 'level' || o.kind === 'dig' ? 2.6 : 1)), v = comb([F.at, 1], [F.z, z / this.h.R]), l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; }
+  heap(o: Order): Vec3 { const F = this.frame(o), z = o.kind === 'canal' ? o.h + 2 : -(o.h + (o.kind === 'level' || o.kind === 'dig' ? 2.6 : 1)), v = comb([F.at, 1], [F.z, z / this.h.R]), l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; }
   box(id: number | null | undefined): House | null { return id === null || id === undefined ? null : this.h.houses().find(b => b.id === id && b.kind === 'storage') ?? null; }
   private near(d: Vec3, far = 150) { return this.h.houses().filter(b => b.kind === 'storage' && this.gap(toDir(b) as Vec3, d) < far).sort((a, b) => this.gap(toDir(a) as Vec3, d) - this.gap(toDir(b) as Vec3, d)); }
 
   // ---------- 目標と進み具合 ----------
-  plan(o: Pick<Order, 'kind' | 'lat' | 'lon' | 'rot' | 'w' | 'h' | 'level'>): Plan | Trouble { const F = this.frame(o), D = this.h.D; return o.kind === 'dig' ? D.carve(F, o.w, o.h, o.level!) : o.kind === 'fill' ? D.restore(F, o.w, o.h) : D.level(F, o.w, o.h, o.level); }
+  plan(o: Pick<Order, 'kind' | 'lat' | 'lon' | 'rot' | 'w' | 'h' | 'level'>): Plan | Trouble { const F = this.frame(o), D = this.h.D; return o.kind === 'canal' ? D.canal(F, o.w, o.h, o.level!) : o.kind === 'dig' ? D.carve(F, o.w, o.h, o.level!) : o.kind === 'fill' ? D.restore(F, o.w, o.h) : D.level(F, o.w, o.h, o.level); }
   private cells(o: Order): Goal[] { let g = this.goals.get(o.id); if (!g) { const p = this.plan(o); if (typeof p === 'string' && p !== 'none') this.why.set(o.id, WHY[p]); this.goals.set(o.id, g = typeof p === 'string' ? [] : p.moves.map(m => ({ v: m.v, to: m.to, key: `${m.v.f}/${m.v.i}/${m.v.j}` }))); } return g; }
   private gapOf(g: Goal) { return this.h.D.E.now(g.v.f, g.v.i, g.v.j) - g.to; }
   /** 残りの量 [m³]：掘る分と、盛る分 */
@@ -82,16 +87,16 @@ export class Foreman {
   /** 運ぶ元に、まだある数 */
   private stock(o: Order): Record<string, number> { const s = (o.from ?? 0) < 0 ? this.list.find(x => x.id === -o.from!)?.pile : this.box(o.from)?.items; return Object.fromEntries(Object.entries(s ?? {}).filter(([i, n]) => n > 0 && inGroup(i, o.group))); }
   /** 進み具合 0〜1 */
-  progress(o: Order): number { if (o.state === 'done') return 1; if (o.kind === 'wood' || o.kind === 'haul') return o.total ? Math.min(1, o.done / o.total) : 0; const l = this.left(o); return o.total ? Math.max(0, Math.min(0.999, 1 - (l.cut + l.fill) / o.total)) : 0; }
-  private units(o: Order) { if (o.kind === 'wood' || o.kind === 'haul') return Math.max(0, o.total - o.done); const l = this.left(o); return l.cut + l.fill; }
+  progress(o: Order): number { if (o.state === 'done') return 1; if (o.kind === 'water') { const f = this.plots(o); return f.length ? f.filter(h => !this.dryPlot(h)).length / f.length : 0; } if (!EARTHY(o.kind)) return o.total ? Math.min(1, o.done / o.total) : 0; const l = this.left(o); return o.total ? Math.max(0, Math.min(0.999, 1 - (l.cut + l.fill) / o.total)) : 0; }
+  private units(o: Order) { if (!EARTHY(o.kind)) return Math.max(0, o.total - o.done); const l = this.left(o); return l.cut + l.fill; }
   /** あと何秒か。30秒以上はたらいていれば、実際の速さから。働く人がいなければ null */
   eta(o: Order): number | null {
-    const left = this.units(o), team = this.h.folk().filter(f => o.who.includes(f.key)); if (!team.length || o.state !== 'on') return null; let m = this.pace.get(o.id); const t = this.h.clock(); if (!m) this.pace.set(o.id, m = { t, left, sec: 0 });
+    const left = this.units(o), team = this.h.folk().filter(f => o.who.includes(f.key)); if (!team.length || o.state !== 'on' || o.kind === 'water') return null; let m = this.pace.get(o.id); const t = this.h.clock(); if (!m) this.pace.set(o.id, m = { t, left, sec: 0 });
     if (t - m.t > 30 && m.left - left > 1e-6) { m.sec = (t - m.t) / (m.left - left); if (t - m.t > 240) this.pace.set(o.id, { t, left, sec: m.sec }); } return m.sec ? left * m.sec : this.guess(o, team.map(f => f.p));
   }
   /** はじめる前の見積もり [秒]：作業の時間と、物置までの行き帰り */
   guess(o: Order, team: Fellow[]): number {
-    if (!team.length) return 0; const b = this.box(o.box), far = b ? this.gap(toDir(b) as Vec3, this.site(o)) : 6, each = (k: Craft) => team.reduce((a, p) => a + speedOf(p, k), 0); if (o.kind === 'haul') { const s = (o.from ?? 0) > 0 ? this.box(o.from) : this.list.find(x => x.id === -o.from!), d = s && b ? this.gap(toDir(s) as Vec3, toDir(b) as Vec3) : 20, w = Object.entries(this.stock(o)).reduce((a, [i, n]) => a + weigh(i) * n, 0); return Math.ceil(w / CARRY / team.length) * (d * 2 / 1.8 + 5); }
+    if (!team.length || o.kind === 'water') return 0; if (o.kind === 'draw') { const s = this.box(o.box), w = s && this.h.water(toDir(s) as Vec3); return Math.ceil(o.total / POTS / team.length) * ((w && s ? this.gap(w, toDir(s) as Vec3) : 60) * 2 / 1.8 + 8); } const b = this.box(o.box), far = b ? this.gap(toDir(b) as Vec3, this.site(o)) : 6, each = (k: Craft) => team.reduce((a, p) => a + speedOf(p, k), 0); if (o.kind === 'haul') { const s = (o.from ?? 0) > 0 ? this.box(o.from) : this.list.find(x => x.id === -o.from!), d = s && b ? this.gap(toDir(s) as Vec3, toDir(b) as Vec3) : 20, w = Object.entries(this.stock(o)).reduce((a, [i, n]) => a + weigh(i) * n, 0); return Math.ceil(w / CARRY / team.length) * (d * 2 / 1.8 + 5); }
     if (o.kind === 'wood') return o.total * (7 / each('wood') * 1 + (10 + (b ? 2 * far * 2 / 1.8 : 0)) / team.length); const l = this.left(o), bag = { ...tools(team[0]) }; for (const s of this.near(this.site(o))) for (const i of Object.keys(DIGGERS)) if (s.items?.[i]) bag[i] = 1; const t = DIGGERS[bestDigger(bag, 1) ?? bestDigger(bag, 0)!], out = Math.max(0, l.cut - l.fill), work = (l.cut + l.fill) / (t.rate * each('dig')); return 30 + work + (l.cut * 4 + l.fill * 14 + (b ? out / 2 * (far * 2 / 1.8 + 4) : 0)) / team.length;
   }
 
@@ -101,7 +106,7 @@ export class Foreman {
   /** 指示の一覧だけを変えて保存する */
   private edit(f: (l: Order[]) => boolean): Promise<boolean> { let next: Order[] = []; return this.h.commit(() => [], h => { next = structuredClone(this.list); if (!f(next)) return false; h.orders = next; h.people = this.h.snap(); return true; }).then(ok => { if (ok) this.list = next; return ok; }); }
   async add(o: Omit<Order, 'id' | 'made' | 'done' | 'state' | 'pile' | 'loose' | 'total'>): Promise<Order | null> {
-    let total = 0; const probe = { ...o, id: 0, made: 0, done: 0, state: 'on', pile: {}, loose: {}, total: 0 } as Order; if (o.kind === 'wood') total = this.trees(o)?.length ?? 0; else if (o.kind === 'haul') total = Object.values(this.stock(probe)).reduce((a, n) => a + n, 0); else { const p = this.plan(o); if (typeof p === 'string') return null; total = p.cut + p.fill; } if (total <= 0 || !o.who.length) return null;
+    let total = 0; const probe = { ...o, id: 0, made: 0, done: 0, state: 'on', pile: {}, loose: {}, total: 0 } as Order; if (o.kind === 'wood') total = this.trees(o)?.length ?? 0; else if (o.kind === 'water') total = this.plots(o).length; else if (o.kind === 'draw') total = this.box(o.box)?.items?.bark_container ?? 0; else if (o.kind === 'haul') total = Object.values(this.stock(probe)).reduce((a, n) => a + n, 0); else { const p = this.plan(o); if (typeof p === 'string') return null; total = p.cut + p.fill; } if (total <= 0 || !o.who.length) return null;
     const id = Math.max(0, ...this.list.map(x => x.id)) + 1, ok = await this.edit(l => { if (l.length >= MAX_ORDERS) { const k = l.findIndex(x => x.state === 'done' && !Object.keys(x.pile).length); if (k < 0) return false; l.splice(k, 1); } for (const x of l) if (x.state !== 'done') x.who = x.who.filter(w => !o.who.includes(w)); l.push({ ...o, id, total, done: 0, state: 'on', made: this.h.now(), pile: {}, loose: {} }); return true; }); return ok ? this.list.find(x => x.id === id)! : null;
   }
   /** 人を替える・休む・再開する */
@@ -161,7 +166,7 @@ export class Foreman {
   /** 次にすること。null なら、少し待つ */
   next(f: Folk): Task | null {
     if (this.busy.has(f.key)) return null; const n = this.needs(f); if (n) return n; if (f.p.doing === 'sleep') return null; const o = this.of(f); if (!o) return null; for (const [k, c] of this.claims) if (c.who === f.key || c.until < this.h.clock()) this.claims.delete(k); this.why.delete(o.id);
-    return o.kind === 'wood' ? this.wood(f, o) : o.kind === 'haul' ? this.haul(f, o) : this.earth(f, o);
+    return o.kind === 'draw' ? this.draw(f, o) : o.kind === 'water' ? this.irrigate(f, o) : o.kind === 'wood' ? this.wood(f, o) : o.kind === 'haul' ? this.haul(f, o) : this.earth(f, o);
   }
   private late(f: Folk) { return (f.p.water ?? 3) < 0.5 && (this.dry.get(`w${f.key}`) ?? -Infinity) > this.h.clock() ? '（のどがかわいている。近くに水がない）' : f.p.kcal < 500 ? '（おなかがすいている）' : ''; }
   /** 要る道具を、近くの物置へ取りに行く */
@@ -172,7 +177,7 @@ export class Foreman {
   private unload(f: Folk, o: Order, only: (i: string) => boolean = i => !isTool(i) && !isFood(i)): Task {
     const b = this.box(o.box), at = b ? toDir(b) as Vec3 : this.heap(o); let items: Record<string, number> = {};
     return this.go(f, at, b ? 1.3 : 1.2, 'PickUp', 1.1, null, b ? '物置へ運んでいる' : '現場に積んでいる', async () => {
-      let n = 0; const ok = await this.tx(f, () => [], (_, l) => { const x = l.find(y => y.id === o.id), h = b && this.box(b.id); if (!x || (b && !h)) return false; const out = f.p.bag.filter(([i]) => only(i)); n = 0; items = b ? { ...h!.items } : { ...x.pile }; for (const [i, k] of out) { items[i] = (items[i] ?? 0) + k; n += k; } f.p.bag = f.p.bag.filter(([i]) => !only(i)); if (!b) x.pile = { ...items }; if (o.kind === 'haul') x.done = Math.min(x.total, x.done + n); if (!n) return false; train(f.p, 'haul'); return true; }, (_, __, l) => { const x = b && l.find(y => y.id === b.id); if (x) x.items = { ...items }; }); if (!ok) f.throwAt = this.h.clock() + 3;
+      let n = 0; const ok = await this.tx(f, () => [], (_, l) => { const x = l.find(y => y.id === o.id), h = b && this.box(b.id); if (!x || (b && !h)) return false; const out = f.p.bag.filter(([i]) => only(i)); n = 0; items = b ? { ...h!.items } : { ...x.pile }; for (const [i, k] of out) { items[i] = (items[i] ?? 0) + k; n += k; } f.p.bag = f.p.bag.filter(([i]) => !only(i)); if (!b) x.pile = { ...items }; if (o.kind === 'haul') x.done = Math.min(x.total, x.done + n); if (o.kind === 'draw') x.done = Math.min(x.total, x.done + (Object.fromEntries(out).water_bark ?? 0)); if (!n) return false; train(f.p, 'haul'); return true; }, (_, __, l) => { const x = b && l.find(y => y.id === b.id); if (x) x.items = { ...items }; }); if (!ok) f.throwAt = this.h.clock() + 3;
     });
   }
   /** 現場の山か物置から、盛る土を取ってくる */
@@ -183,12 +188,13 @@ export class Foreman {
   /** 空いている持ち場を選んで予約する。ほかの人の持ち場からは離れる */
   private pick(f: Folk, o: Order, sign: 1 | -1, volume: number, skip: Set<string>): Goal[] {
     const others = [...this.claims.values()].filter(c => c.who !== f.key).map(c => c.at), A = this.cells(o).length ? this.h.D.area(this.cells(o)[0].v) : 1; let best: Goal | null = null, bs = Infinity;
-    for (const g of this.cells(o)) { const d = this.gapOf(g) * sign; if (d <= 0 || this.claims.has(g.key) || skip.has(g.key)) continue; let s = this.gap(g.v.d, f.d) - Math.min(2000, d) / 700; for (const c of others) if (this.gap(c, g.v.d) < 1.8) s += 6; if (s < bs) { bs = s; best = g; } } if (!best) return [];
+    for (const g of this.cells(o)) { const d = this.gapOf(g) * sign; if (d <= 0 || this.claims.has(g.key) || skip.has(g.key)) continue; let s = this.gap(g.v.d, f.d) - Math.min(2000, d) / 700; for (const c of others) if (this.gap(c, g.v.d) < 1.8) s += 6; if (o.kind === 'canal') s -= g.v.z * 0.6; // 水路は、水から遠い奥から掘る
+      if (s < bs) { bs = s; best = g; } } if (!best) return [];
     const c = best.v.d, l = this.cells(o).filter(g => this.gapOf(g) * sign > 0 && !this.claims.has(g.key) && !skip.has(g.key)).map(g => ({ g, m: this.gap(g.v.d, c) })).filter(x => x.m < 1.5).sort((a, b) => a.m - b.m), out: Goal[] = []; let v = 0; for (const { g } of l) { if (v >= volume) break; v += Math.min(SLICE, this.gapOf(g) * sign) * A / 1000; out.push(g); } for (const g of out) this.claims.set(g.key, { who: f.key, until: this.h.clock() + 90, at: c }); return out;
   }
   private earth(f: Folk, o: Order): Task | null {
     const D = this.h.D, l = this.left(o), p = f.p, load = loadOf(p), room = CARRY - load, stuck = this.hard.get(o.id) ?? new Set<string>(); let mine = tools(p), soil = fillable(this.pileOf(p));
-    if (l.cut + l.fill < 1e-6) { if (load >= 0.25) return this.unload(f, o); if (this.h.folk().some(q => q !== f && o.who.includes(q.key) && (this.busy.has(q.key) || loadOf(q.p) >= 0.25))) return this.wait(f, '仲間の荷運びを待っている'); if (o.box !== null && Object.keys(o.pile).length && this.box(o.box)) return this.clearHeap(f, o); this.wait(f, '終わった', 5); void this.close(o.id, `${KINDS[o.kind].icon} ${KINDS[o.kind].name}が終わりました${o.kind === 'level' ? '。家や柵を建てられます' : ''}`).catch(e => this.h.oops(e)); return null; }
+    if (l.cut + l.fill < 1e-6) { if (load >= 0.25) return this.unload(f, o); if (this.h.folk().some(q => q !== f && o.who.includes(q.key) && (this.busy.has(q.key) || loadOf(q.p) >= 0.25))) return this.wait(f, '仲間の荷運びを待っている'); if (o.box !== null && Object.keys(o.pile).length && this.box(o.box)) return this.clearHeap(f, o); this.wait(f, '終わった', 5); void this.close(o.id, `${KINDS[o.kind].icon} ${KINDS[o.kind].name}が終わりました${o.kind === 'level' ? '。家や柵を建てられます' : o.kind === 'canal' ? '。水が流れてきます' : ''}`).catch(e => this.h.oops(e)); return null; }
     const best = (pw: number) => { const b = bestDigger(mine, pw); return b ? DIGGERS[b].rate : 0; }, better = (l.cut > 0.3 || l.fill > 0.3) && this.fetchTool(f, o, i => !!DIGGERS[i]?.ready && DIGGERS[i].rate > best(0) * 1.5, i => DIGGERS[i].rate); if (better) return better;
     const canCut = l.cut > 1e-6 && room >= 0.9, wantFill = l.fill > 1e-6 && soil > 0.5;
     if (wantFill && (load >= CARRY * 0.6 || !canCut || !this.cells(o).some(g => this.gapOf(g) > 0 && !this.claims.has(g.key) && !stuck.has(g.key)))) { const c = this.pick(f, o, -1, soil / 1000, new Set()); if (c.length) return this.fillAt(f, o, c, soil); }
@@ -242,6 +248,27 @@ export class Foreman {
     if (!Object.keys(s).length) { if (this.h.folk().some(q => q !== f && o.who.includes(q.key) && (this.busy.has(q.key) || q.p.bag.some(([i]) => only(i))))) return this.wait(f, '仲間を待っている'); this.wait(f, '終わった', 5); void this.close(o.id, '📦 運び終わりました').catch(e => this.h.oops(e)); return null; }
     let items: Record<string, number> = {}; return this.go(f, src ? this.heap(src) : toDir(b!) as Vec3, 1.3, 'PickUp', 1.2, null, '荷物を取りに行く', () => this.tx(f, () => [], (_, l) => { const x = src ? l.find(y => y.id === src.id) : null, h = b && this.box(b.id); if (src ? !x : !h) return false; items = { ...(src ? x!.pile : h!.items) }; if (!this.grab(f.p, items, i => inGroup(i, o.group))) return false; if (x) { x.pile = { ...items }; if (x.state === 'done' && !Object.keys(x.pile).length) l.splice(l.indexOf(x), 1); } return true; }, (_, __, l) => { const x = !src && b && l.find(y => y.id === b.id); if (x) x.items = { ...items }; }));
   }
+  // ---------- 水 ----------
+  private plots(o: Pick<Order, 'lat' | 'lon' | 'rot' | 'w' | 'h'>) { return this.h.houses().filter(h => h.kind === 'farm' && this.inside(o, toDir(h) as Vec3, 1)); }
+  private dryPlot(h: House) { const c = h.crop; return !!c && c.growth < 1 && c.moist < likes(c.kind)[0] && (h.wet ?? 0) < likes(c.kind)[0]; }
+  private count(p: Fellow, i: string) { return p.bag.find(b => b[0] === i)?.[1] ?? 0; }
+  /** 水ぎわまで行って、持っている入れ物に水をくむ */
+  private dip(f: Folk, from: Vec3): Task | null { const w = this.h.water(from); return w && this.go(f, w, 1.2, 'PickUp', 2, null, '水をくみに行く', () => this.tx(f, () => [], () => { const n = this.count(f.p, 'bark_container'); if (!n || !bagRemove(f.p, 'bark_container', n)) return false; bagAdd(f.p, 'water_bark' as never, n); return true; })); }
+  /** 物置から、入れ物などを n 個まで取る */
+  private bring(f: Folk, b: House, item: string, n: number, text: string): Task { let items: Record<string, number> = {}; return this.go(f, toDir(b) as Vec3, 1.3, 'PickUp', 1.1, null, text, () => this.tx(f, () => [], () => { const h = this.box(b.id), k = Math.min(n, h?.items?.[item] ?? 0); if (!k) return false; items = { ...h!.items }; if (!(items[item] -= k)) delete items[item]; bagAdd(f.p, item as never, k); return true; }, (_, __, l) => { const x = l.find(y => y.id === b.id); if (x) x.items = { ...items }; })); }
+  private draw(f: Folk, o: Order): Task | null {
+    const b = this.box(o.box); if (!b) { this.why.set(o.id, '水を入れる物置がありません'); return this.wait(f, '物置がない', 8); } const only = (i: string) => i === 'water_bark' || i === 'bark_container';
+    if (this.count(f.p, 'water_bark')) return this.unload(f, o, only); if (this.count(f.p, 'bark_container')) { const t = this.dip(f, toDir(b) as Vec3); if (t) return t; this.why.set(o.id, '近くに、水をくめる所がありません'); return this.unload(f, o, only); }
+    if (o.done < o.total && (b.items?.bark_container ?? 0) > 0) return this.bring(f, b, 'bark_container', POTS, '入れ物を取りに行く'); if (this.h.folk().some(q => q !== f && o.who.includes(q.key) && (this.count(q.p, 'water_bark') || this.count(q.p, 'bark_container')))) return this.wait(f, '仲間を待っている');
+    this.wait(f, '終わった', 5); void this.close(o.id, `🥣 水くみが終わりました（${o.done}杯）`).catch(e => this.h.oops(e)); return null;
+  }
+  private irrigate(f: Folk, o: Order): Task | null {
+    const l = this.plots(o), dry = l.filter(h => this.dryPlot(h) && !this.claims.has(`p${h.id}`)).sort((a, b) => this.gap(toDir(a) as Vec3, f.d) - this.gap(toDir(b) as Vec3, f.d)); if (!l.length) { this.why.set(o.id, '範囲に畑がありません'); return this.wait(f, '畑がない', 8); }
+    if (!dry.length) { if (this.gap(this.site(o), f.d) > o.w + 6) return this.go(f, this.site(o), Math.max(2, o.w), 'Idle', 0.5, null, '畑を見回っている', async () => {}); return this.wait(f, l.some(h => h.crop) ? '畑はしめっている' : '作物を待っている', 6); }
+    if (!this.count(f.p, 'water_bark')) { if (this.count(f.p, 'bark_container')) { const t = this.dip(f, this.site(o)); if (t) return t; this.why.set(o.id, '近くに、水をくめる所がありません。水路を引くと近くなります'); return this.wait(f, '水が遠い', 8); } const near = this.near(this.site(o)), full = near.find(b => (b.items?.water_bark ?? 0) > 0), pot = near.find(b => (b.items?.bark_container ?? 0) > 0); if (full) return this.bring(f, full, 'water_bark', 2, '水を取りに行く'); if (pot) return this.bring(f, pot, 'bark_container', 2, '入れ物を取りに行く'); this.why.set(o.id, '「樹皮の入れ物」がありません。物置に入れてください'); return this.wait(f, '入れ物がない', 8); }
+    const h = dry[0]; this.claims.set(`p${h.id}`, { who: f.key, until: this.h.clock() + 60, at: toDir(h) as Vec3 }); return this.go(f, toDir(h) as Vec3, 1.4, 'PickUp', 1.8, null, '水をやっている', async () => { await this.tx(f, () => [], (_, os) => { const c = this.h.houses().find(x => x.id === h.id)?.crop; if (!c || !bagRemove(f.p, 'water_bark', 1)) return false; bagAdd(f.p, 'bark_container', 1); const x = os.find(y => y.id === o.id); if (x) x.done++; train(f.p, 'haul'); return true; }, (_, __, hs) => { const x = hs.find(y => y.id === h.id); if (x?.crop) x.crop = { ...x.crop, moist: poured(x.crop.kind, x.crop.moist) }; }); this.free(f); });
+  }
   /** 今すぐ持ち場にいる人の数（表示用） */ working(o: Order) { return this.h.folk().filter(f => o.who.includes(f.key) && f.p.doing !== 'sleep').length; }
 }
 /** 1回で掘る・盛る深さの限り [mm] */ const SLICE = 700;
+/** 1回にくむ水の数 */ const POTS = 4;

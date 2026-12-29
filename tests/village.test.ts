@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { poured } from '../src/adventure/soil';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Vec3 } from '@et/sim/cubesphere';
@@ -31,7 +32,7 @@ describe('村の仕事', () => {
   it('2人が同時に同じ木から採っても、残りより多くは取れない', async () => { const { v, items } = await town(), a = spring(); await Promise.all(Array.from({ length: 8 }, () => v.gather(someone('gather'), a, 1))); expect(items().berries).toBeLessThanOrEqual(4); expect(items().dry_branch).toBeLessThanOrEqual(3); });
   it('畑：植える・水をやる・収穫する。種と水は物置から。川が近ければ入れ物でくめる', async () => {
     const q = CROPS.berry, { c, v, items } = await town({ berries: q.seedN, bark_container: 1 }, [{}]), p = someone('farm'); let j = v.farmJob(good, false)!; expect(j).toMatchObject({ act: 'sow' }); expect(await v.farm(p, { ...j, seed: 'berry' }, 1)).toBe(true); expect(items().berries).toBeUndefined(); expect(v.farmJob(good, true)).toBeNull();
-    c.houses[1].crop!.moist = 0; expect(v.farmJob(good, false)).toBeNull(); j = v.farmJob(good, true)!; expect(j.act).toBe('water'); await v.farm(p, j, 1); expect(c.houses[1].crop!.moist).toBe(1); expect(items().bark_container).toBe(1);
+    c.houses[1].crop!.moist = 0; expect(v.farmJob(good, false)).toBeNull(); j = v.farmJob(good, true)!; expect(j.act).toBe('water'); await v.farm(p, j, 1); expect(c.houses[1].crop!.moist).toBe(poured(c.houses[1].crop!.kind, 0)); expect(items().bark_container).toBe(1);
     c.houses[1].crop!.growth = 1; j = v.farmJob(good, false)!; expect(await v.farm(p, j, 1)).toEqual([[q.seed, q.yieldN]]); expect(await v.farm(p, j, 1)).toBeNull(); expect(items()[q.seed]).toBe(q.yieldN); expect(v.farmJob(() => 0, false)).toBeNull();
   });
   it('料理：物置の材料が減って、料理が入る。火口が無ければ作れない', async () => {

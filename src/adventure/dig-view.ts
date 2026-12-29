@@ -18,11 +18,12 @@ import { hold, use } from './craft';
 import { Digging, Job, PAD, WHY, frameAt, type Frame3, type Move, type Plan } from './dig';
 import { DIGGERS, FILLERS, UNIT, bestDigger, fillable, gain, isDigger, litres, spend, YIELD, type Pile } from './dig-tools';
 import type { Yard } from './yard';
+import { LONG, type Route } from './waterworks';
 type Taken = { id: string; stock: Record<string, number>; felled?: true };
 
 export const SIZES = [3, 5, 10, 15];
 const TURN = 1, LAYER: Record<Layer, string> = { soil: '土', sand: '砂', clay: '粘土', rock: '岩' };
-export interface DigHost { T: WorldTerrain; E: Edits; scene: THREE.Scene; ground: Ground; camp: Camp; store: WorldStore; yard: Yard; climate: Climate; geo: EarthGeo; root: HTMLElement; me(): { dir: Vec3; look: Vec3; face: Vec3; radius: number }; free(): boolean; /** 動きを見せて、その間は歩けなくする */ act(sec: number, tool: string): void; /** 持ち物が変わったあと */ changed(): void; closed(): boolean; oops(e: unknown): void }
+export interface DigHost { T: WorldTerrain; E: Edits; scene: THREE.Scene; ground: Ground; camp: Camp; store: WorldStore; yard: Yard; climate: Climate; geo: EarthGeo; root: HTMLElement; me(): { dir: Vec3; look: Vec3; face: Vec3; radius: number }; free(): boolean; /** 動きを見せて、その間は歩けなくする */ act(sec: number, tool: string): void; /** 持ち物が変わったあと */ changed(): void; closed(): boolean; oops(e: unknown): void; /** 地面が変わった点。水の計算が使う */ moved(l: [number, number, number][]): void; /** 水を引く道すじ */ route(end: Vec3, w: number): Route | string }
 const m3 = (x: number) => x < 0.05 ? '0' : x < 10 ? x.toFixed(1) : `${Math.round(x)}`, units = (l: number) => Math.ceil(l / UNIT - 0.004);
 const clock = (s: number) => s < 60 ? `約${Math.max(1, Math.ceil(s))}秒` : `約${Math.floor(s / 60)}分${Math.round(s % 60 / 10) * 10 % 60 ? `${Math.round(s % 60 / 10) * 10}秒` : ''}`;
 
@@ -45,7 +46,7 @@ export class Earthworks {
   buttons(put: (a: string, s: string | null) => void, ok: boolean) {
     const t = this.tool, on = ok && !!t && !this.job && this.h.free(); this.seen.dig = on; put('dig', on ? `${DIGGERS[t!].icon} 掘る` : null);
     if (on) { const F = this.spot(DIGGERS[t!].width), e = this.h.E.at(F.at); put('pile', fillable(this.pile()) > 1 ? e && e.h < -0.05 ? '🟤 埋める' : '🟤 盛る' : null); } else put('pile', null);
-    put('level', on ? '⛰️ 整地' : null); put('digend', on && t === 'hand' ? 'やめる' : null); if (!on) this.down = this.down && !!this.tool;
+    put('level', on ? '⛰️ 整地' : null); put('canal', on ? '🌊 水路' : null); put('digend', on && t === 'hand' ? 'やめる' : null); if (!on) this.down = this.down && !!this.tool;
   }
   /** 指で押している間は、続けて掘る */
   press(a: 'dig' | 'pile' | null) { this.down = !!a; if (a) this.again = a; }
@@ -65,7 +66,7 @@ export class Earthworks {
     const run = async () => {
       const D = this.D; let done: Move[] = [], land: ReturnType<Digging['patches']> = [];
       const ok = await this.h.camp.op(q => { const h = q as unknown as Hands, r = work(h); if (!r) return false; done = moves(); if (done.some(m => D.E.now(m.v.f, m.v.i, m.v.j) !== m.v.now)) return false; /* ほかの人が、先に変えていた */ if (done.length) { land = D.patches(done); h.land = land; } return r; }, live);
-      if (ok && !this.h.closed()) { for (const p of land) this.h.E.set(p); if (land.length) this.h.ground.patch(land, done.map(m => [m.v.f, m.v.i, m.v.j])); } return ok;
+      if (ok && !this.h.closed()) { for (const p of land) this.h.E.set(p); if (land.length) { const l = done.map(m => [m.v.f, m.v.i, m.v.j] as [number, number, number]); this.h.ground.patch(land, l); this.h.moved(l); } } return ok;
     }, p = this.line.then(run); this.line = p.catch(() => {}); return p;
   }
   private async mine(moves: () => Move[], work: (h: Hands) => boolean) { this.saving = true; try { return await this.commit(moves, work); } finally { this.saving = false; } }
@@ -102,34 +103,45 @@ export class Earthworks {
       const top = box.scrollTop; box.innerHTML = `<div class="ways sizes">${SIZES.map(s => `<button data-s="${s}" aria-pressed="${s === st.size}">${s}×${s} m</button>`).join('')}</div>${text}${why ? `<p class="warn">⚠️ ${esc(why)}</p>` : ''}<div class="ways pads"><button data-h="1">高く</button><button data-h="-1">低く</button><button data-h="0" aria-pressed="${st.level === undefined}" ${lack ? 'class="hint"' : ''}>おまかせ</button></div><div class="ways pads"><button data-m="0,1" aria-label="奥へずらす">↑</button><button data-m="0,-1" aria-label="手前へずらす">↓</button><button data-m="-1,0" aria-label="左へずらす">←</button><button data-m="1,0" aria-label="右へずらす">→</button><button class="go" data-go ${why ? 'disabled' : ''}>はじめる</button></div><p class="fine">🟧 掘る所　🟦 盛る所　⬜ 平らになる広さ。まわりは、歩けるゆるい坂になります。</p>`; box.scrollTop = top;
       box.querySelectorAll<HTMLElement>('[data-s]').forEach(b => b.onclick = () => { st.size = +b.dataset.s!; draw(); }); box.querySelectorAll<HTMLElement>('[data-m]').forEach(b => b.onclick = () => { const [x, z] = b.dataset.m!.split(',').map(Number); st.dx += x; st.dz = Math.max(-st.size, st.dz + z); st.dx = Math.max(-15, Math.min(15, st.dx)); st.dz = Math.min(15, st.dz); draw(); });
       box.querySelectorAll<HTMLElement>('[data-h]').forEach(b => b.onclick = () => { const k = +b.dataset.h!; st.level = k ? Math.round(((st.level ?? (typeof p === 'string' ? ground : p.level!)) + k * 0.1) * 100) / 100 : undefined; draw(); });
-      $<HTMLButtonElement>('[data-go]', box).onclick = () => { if (typeof plan === 'string' || why) return; const j = plan; hideSheet(); this.job = new Job(this.D, j); this.wait = 0.2; this.before = { ...this.h.store.bag }; this.ores = []; this.bar(); };
+      $<HTMLButtonElement>('[data-go]', box).onclick = () => { if (typeof plan === 'string' || why) return; const j = plan; hideSheet(); this.start(j, '⛰️ 整地しています', '⛰️ 平らになりました。家や柵を建てられます'); };
       this.view = { at: F.at, r: groundRadius(this.h.T, F.at).r, size: st.size }; this.ghostly(F, typeof p === 'string' ? null : p, st.size);
+    }; draw();
+  }
+  private start(j: Plan, doing: string, done: string) { this.words = [doing, done]; this.job = new Job(this.D, j); this.wait = 0.2; this.before = { ...this.h.store.bag }; this.ores = []; this.bar(); } private words = ['', ''];
+  /** 水路：今いる所まで、水を引く */
+  openCanal() {
+    if (!this.h.free() || this.job) return; const end = this.h.me().dir; let w = 0.6; const box = sheet('水路', '', () => { this.view = null; this.clearGhost(); });
+    const draw = () => {
+      const r = this.h.route(end, w), bag = this.h.store.bag, ok = typeof r !== 'string', sec = ok ? this.D.time(r.plan, bag) : null, why = !ok ? r : this.near(r.plan.moves) ?? (sec === null ? 'かたい岩があります。「石のつるはし」を作ると掘れます' : null);
+      box.innerHTML = `<p>近くの川や池から、<b>今いる所</b>まで水を引きます。水は、高い所から低い所へ流れます。</p><div class="ways"><button data-w="0.6" aria-pressed="${w === 0.6}">細い（1.2 m）</button><button data-w="1.2" aria-pressed="${w === 1.2}">太い（2.4 m）</button></div>${ok ? `<dl class="facts dig"><div><dt>長さ</dt><dd>${Math.round(r.h * 2)} m</dd></div><div><dt>掘る</dt><dd>${m3(r.plan.cut)} m³</dd></div><div><dt>作業時間</dt><dd>${sec === null ? '—' : clock(sec)}</dd></div></dl><p class="fine">水面は、足もとより${Math.abs(r.rise) < 0.05 ? 'ほぼ同じ高さ' : `${Math.abs(r.rise).toFixed(1)} m ${r.rise > 0 ? '低い' : '高い'}`}です。${r.rise < -0.1 ? '着いた所で水があふれます。先をほって池にすると、ためられます。' : '水路から9 m までの畑に、水がしみていきます。'}</p>` : ''}${why ? `<p class="warn">⚠️ ${esc(why)}</p>` : ''}<button class="go wide" data-go ${why ? 'disabled' : ''}>はじめる</button><p class="fine">🟧 掘る所。奥から掘り、最後に水が入ります。仲間に頼むこともできます（「集落」→「作業を頼む」）。水を引けるのは、水から ${LONG} m までです。</p>`;
+      box.querySelectorAll<HTMLElement>('[data-w]').forEach(b => b.onclick = () => { w = +b.dataset.w!; draw(); }); $<HTMLButtonElement>('[data-go]', box).onclick = () => { if (!ok || why) return; hideSheet(); this.start(r.plan, '🌊 水路を掘っています', '🌊 水路ができました。水が流れてきます'); };
+      if (ok) { this.view = { at: r.F.at, r: groundRadius(this.h.T, r.F.at).r, size: Math.min(24, r.h * 1.3) }; this.ghostly(r.F, r.plan, r.w * 2, !why, r.h * 2); } else { this.view = null; this.clearGhost(); }
     }; draw();
   }
   private before: Record<string, number> = {}; private ores: string[] = [];
   clearGhost() { if (!this.ghost) return; this.h.scene.remove(this.ghost); this.ghost.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose(); (m.material as THREE.Material | undefined)?.dispose(); }); this.ghost = null; }
   /** 完成予定の地面。掘る所は橙、盛る所は青 */
-  ghostly(F: Frame3, p: Plan | null, size: number, fine = !!p) {
-    this.clearGhost(); const R = this.h.T.R, r0 = groundRadius(this.h.T, F.at).r, O = this.origin = comb([F.at, r0]), g = this.ghost = new THREE.Group(), half = size / 2;
+  ghostly(F: Frame3, p: Plan | null, size: number, fine = !!p, long = size) {
+    this.clearGhost(); const R = this.h.T.R, r0 = groundRadius(this.h.T, F.at).r, O = this.origin = comb([F.at, r0]), g = this.ghost = new THREE.Group(), half = size / 2, deep = long / 2;
     if (p) {
       const to = new Map(p.moves.map(m => [m.v, m.to])), ix = new Map<string, number>(), pos: number[] = [], col: number[] = [], tri: number[] = [];
-      for (const v of p.verts) { if (!to.has(v) && (Math.abs(v.x) > half + PAD || Math.abs(v.z) > half + PAD)) continue; const t = to.get(v) ?? v.now, q = comb([v.d, R + v.base + t / 1000 + 0.04], [O, -1]), k = (t - v.now) / 1000; ix.set(`${v.i}/${v.j}`, pos.length / 3); pos.push(...q); col.push(...(k < -0.02 ? [1, 0.42, 0.08] : k > 0.02 ? [0.12, 0.42, 1] : [0.95, 0.97, 1])); }
+      for (const v of p.verts) { if (!to.has(v) && (Math.abs(v.x) > half + PAD || Math.abs(v.z) > deep + PAD)) continue; const t = to.get(v) ?? v.now, q = comb([v.d, R + v.base + t / 1000 + 0.04], [O, -1]), k = (t - v.now) / 1000; ix.set(`${v.i}/${v.j}`, pos.length / 3); pos.push(...q); col.push(...(k < -0.02 ? [1, 0.42, 0.08] : k > 0.02 ? [0.12, 0.42, 1] : [0.95, 0.97, 1])); }
       for (const v of p.verts) { const a = ix.get(`${v.i}/${v.j}`), b = ix.get(`${v.i + 1}/${v.j}`), c = ix.get(`${v.i + 1}/${v.j + 1}`), d = ix.get(`${v.i}/${v.j + 1}`); if (a !== undefined && b !== undefined && c !== undefined && d !== undefined) tri.push(a, b, c, a, c, d); }
       const m = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3)).setIndex(tri), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.68, depthTest: false, depthWrite: false, side: THREE.DoubleSide, fog: false })); m.frustumCulled = false; m.renderOrder = 3; g.add(m);
     }
-    const lift = (x: number, z: number) => { const d = unit(comb([F.at, 1], [F.x, x / R], [F.z, z / R])); return comb([d, (p?.level !== undefined ? R + p.level : groundRadius(this.h.T, d).r) + 0.06], [O, -1]); }, edge: number[] = []; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) edge.push(...lift(a * half, b * half));
+    const lift = (x: number, z: number) => { const d = unit(comb([F.at, 1], [F.x, x / R], [F.z, z / R])); return comb([d, (p?.level !== undefined && long === size ? R + p.level : groundRadius(this.h.T, d).r) + 0.06], [O, -1]); }, edge: number[] = []; for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) edge.push(...lift(a * half, b * deep));
     const l = new THREE.LineLoop(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(edge, 3)), new THREE.LineBasicMaterial({ color: fine ? '#ffffff' : '#ff7a6a', depthTest: false, transparent: true, fog: false })); l.frustumCulled = false; l.renderOrder = 4; g.add(l); this.h.scene.add(g);
   }
-  private bar() { const b = $('.jobbar', this.h.root), j = this.job; b.hidden = !j; if (!j) return; const k = Math.floor(j.done / j.total * 100), t = `⛰️ 整地しています ${k}%`; if ($('b', b).textContent !== t) $('b', b).textContent = t; $('i', b).style.width = `${k}%`; }
+  private bar() { const b = $('.jobbar', this.h.root), j = this.job; b.hidden = !j; if (!j) return; const k = Math.floor(j.done / j.total * 100), t = `${this.words[0]} ${k}%`; if ($('b', b).textContent !== t) $('b', b).textContent = t; $('i', b).style.width = `${k}%`; }
   /** 作業をやめる。そこまでの分は残る */
-  halt(why = '') { if (!this.job) return; this.job = null; this.bar(); toast(why || '作業をやめました。ならした所は、そのまま残ります'); }
+  halt(why = '') { if (!this.job) return; this.job = null; this.bar(); toast(why || '作業をやめました。できた所は、そのまま残ります'); }
   /** 作業を進める */
   tick(dt: number) {
     const j = this.job; if (!j) { if (this.down && this.h.free() && !this.saving && this.seen.dig) this.again === 'dig' ? this.dig() : this.fill(); return; }
     this.wait -= dt; if (this.wait > 0 || this.saving) return; this.wait = TURN; const tool = bestDigger(this.h.store.bag, 0)!; this.h.act(TURN + 0.15, tool); let s: ReturnType<Job['step']> | null = null; const broke: string[] = [];
     void this.mine(() => s!.moves, h => { s = j.step(TURN, h); for (const [t, n] of Object.entries(s.used)) if (t !== 'hand' && use(h, t, Math.max(1, Math.round(n)))) broke.push(t); return s.moves.length > 0; }).then(async ok => {
       if (this.h.closed()) return; if (s) this.ores.push(...s.ores); this.h.changed(); if (this.job !== j) return; this.bar(); if (broke.length) toast(`${ITEMS[broke[0]].name}が壊れました。${j.over ? '' : 'ほかの道具で続けます'}`);
-      if (!ok && !j.over) { j.undo(s?.moves ?? []); return this.halt('ほかの人が同じ所を変えたので、作業を止めました。もう一度、整地を選んでください'); } if (j.stop) return this.halt(`${j.stop}。そこまでの分は残ります`); if (j.over || !ok) { this.job = null; this.bar(); const got = this.told(this.before, this.ores), n = await this.found(this.ores); if (!this.h.closed()) toast(`⛰️ 平らになりました。家や柵を建てられます${got ? `　${got}` : ''}${n}`); }
+      if (!ok && !j.over) { j.undo(s?.moves ?? []); return this.halt('ほかの人が同じ所を変えたので、作業を止めました。もう一度、選んでください'); } if (j.stop) return this.halt(`${j.stop}。そこまでの分は残ります`); if (j.over || !ok) { this.job = null; this.bar(); const got = this.told(this.before, this.ores), n = await this.found(this.ores); if (!this.h.closed()) toast(`${this.words[1]}${got ? `　${got}` : ''}${n}`); }
     }).catch(e => { if (s) j.undo(s.moves); this.halt('保存できなかったので、作業を止めました。空き容量を確かめてください'); this.h.oops(e); });
   }
   /** 建てる前に、足もとを平らにする。土が足りないときや、まわりに物があるときは、そのまま（前と同じ建て方） */

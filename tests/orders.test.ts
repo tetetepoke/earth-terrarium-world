@@ -26,6 +26,7 @@ import { goodCells } from '../src/world/places';
 import { toGeo } from '../src/world/geo';
 import { makeBackup, parseBackup } from '../src/world/backup';
 import { WorldStore, landKey, type Hands } from '../src/world/store';
+import { poured } from '../src/adventure/soil';
 import { frameOf } from '../src/adventure/yard';
 const load = (p: string) => { const b = gunzipSync(readFileSync(p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 const e = parseEarth(load('vendor/earth-terrarium/public/earth/earth-data.bin')), g = parseGeo(load('data/earth/earth-geo.bin'), e), T = new WorldTerrain(terrainSource(e, g)), cl = { tempC: e.f.tempC, precipMm: e.f.precipMm };
@@ -103,4 +104,15 @@ describe('仲間への指示', () => {
   }, 90000);
   it('仲間の荷物と道具を、受け取ったりわたしたりできる。数は合う', async () => { const { F, P, s } = await world(1), f = P.all[0]; await s.change(h => { h.items.stone_shovel = 1; h.wear.stone_shovel = 7; return []; }); expect(await F.lend(f, 'stone_shovel')).toBe(true); expect(s.bag.stone_shovel).toBeUndefined(); expect(f.p.wear!.stone_shovel).toBe(7); expect(await F.lend(f, 'stone_shovel')).toBe(false); expect(await F.take(f, 'stone_shovel')).toBe(true); expect(s.bag.stone_shovel).toBe(1); expect(s.wear.stone_shovel).toBe(7); expect(f.p.bag).toEqual([]); });
   it('記録の形：こわれた指示は読まない。前の人の記録は、そのまま読める', async () => { const { P } = await world(1); const f = P.snap()[0]; expect(validFolk(f)).toBe(true); expect(validFolk({ ...f, p: { ...f.p, water: 9 } })).toBe(false); const o = { id: 1, kind: 'level', ...at(0, 0), w: 5, h: 5, who: ['a'], box: null, total: 3, done: 0, state: 'on', made: 1, pile: {}, loose: {} }; expect(validOrder(o)).toBe(true); for (const x of [{ kind: 'war' }, { w: 0 }, { w: 40 }, { who: [3] }, { pile: { soil: -1 } }, { state: 'x' }, { box: 1.5 }]) expect(validOrder({ ...o, ...x })).toBe(false); expect(ITEMS.log).toBeTruthy(); void LOOK; });
+  it('水くみ：物置の空の入れ物に水をくみ、数だけもどす', async () => {
+    const { F, P, w, run, items } = await world(2, { bark_container: 6 }), o = (await F.add({ kind: 'draw', ...at(0, 0), w: 1, h: 1, who: P.all.map(f => f.key), box: 1 }))!; expect(o.total).toBe(6); await run(400, () => !F.list.some(x => x.state === 'on')); expect(F.list.length).toBe(0); expect(items().water_bark).toBe(6); expect(items().bark_container ?? 0).toBe(0); expect(w.said.some(t => t.includes('水くみが終わりました（6杯）'))).toBe(true); expect(w.max).toBeLessThan(0.5);
+    const none = await world(1, {}); expect(await none.F.add({ kind: 'draw', ...at(0, 0), w: 1, h: 1, who: ['t#0'], box: 1 })).toBeNull();
+  }, 60000);
+  it('水やり：乾いた畑だけに水をやり、しめっている間は待つ。水路の近くの畑には、やらない', async () => {
+    const { F, P, run, camp, items } = await world(1, { bark_container: 2 }); await camp.op(() => true, (_, __, h) => { const c = { kind: 'berry', growth: 0.1, moist: 0.05, at: camp.now() }; h.push({ id: 2, kind: 'farm', ...at(3, 0), crop: { ...c } }, { id: 3, kind: 'farm', ...at(-3, 0), crop: { ...c }, wet: 0.7 }); }); const o = (await F.add({ kind: 'water', ...at(0, 0), w: 10, h: 10, who: ['t#0'], box: null }))!; expect(o.total).toBe(2); expect(F.progress(o)).toBe(0.5);
+    await run(300, () => F.progress(F.list[0]) === 1); const [, a, b] = camp.houses; expect(a.crop!.moist).toBeCloseTo(poured('berry', 0.05)); expect(b.crop!.moist).toBe(0.05); await run(30); expect(F.list[0].state).toBe('on'); expect(F.list[0].done).toBe(1); expect(F.doing.get('t#0')).toContain('しめっている'); expect((items().bark_container ?? 0) + P.all[0].p.bag.reduce((s, [i, n]) => s + (/bark/.test(i) ? n : 0), 0)).toBe(2); expect(validOrder(F.list[0])).toBe(true);
+  }, 60000);
+  it('水路：仲間が、水から遠い奥から掘る。できた形は、計画どおりに下る', async () => {
+    const { F, P, run, D, dirt, held } = await world(2, { stone_shovel: 2 }), lv = groundRadius(T, ME).r - T.R - 0.5, o = (await F.add({ kind: 'canal', ...at(0, 0), w: 0.6, h: 13, level: lv, who: P.all.map(f => f.key), box: 1 }))!; expect(validOrder(o)).toBe(true); const Fr = F.frame(o), bed = (z: number) => groundRadius(T, unit(comb([Fr.at, 1], [Fr.z, z / T.R]))).r - T.R; const near0 = bed(-12), far0 = bed(12); let far = 0; await run(4000, () => { if (!far && far0 - bed(12) > 0.3) far = near0 - bed(-12) < 0.05 ? 1 : 2; return !F.list.some(x => x.state === 'on'); }); expect(F.list.length).toBe(0); expect(far).toBe(1); for (let z = -11; z < 12; z += 1.5) expect(bed(z + 1.5)).toBeLessThan(bed(z) + 0.12); expect(D.canal(Fr, 0.6, 13, lv)).toBe('none'); expect(Math.abs(dirt() - held())).toBeLessThan(1);
+  }, 120000);
 });

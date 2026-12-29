@@ -88,5 +88,5 @@ float fallen = smoothstep(0.93, 1., vFlow.w), streak = n2(vec2(t * 0.9, vFlow.y 
 }
 const flat1 = (d: Vec3): Vec3 => { const a: Vec3 = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]; return unit(comb([a, 1], [d, -dot(a, d)])); };
 /** 葦：細い葉4枚と、穂1つ */
-function reed() { const v: number[] = []; for (let i = 0; i < 4; i++) { const a = i * 1.7, x = Math.cos(a), z = Math.sin(a), h = 1.1 + (i % 3) * 0.22; v.push(-z * 0.035, 0, x * 0.035, z * 0.035, 0, -x * 0.035, x * 0.2, h, z * 0.2); } v.push(-0.03, 1.05, 0, 0.03, 1.05, 0, 0, 1.6, 0.02); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g; }
+export function reed() { const v: number[] = []; for (let i = 0; i < 4; i++) { const a = i * 1.7, x = Math.cos(a), z = Math.sin(a), h = 1.1 + (i % 3) * 0.22; v.push(-z * 0.035, 0, x * 0.035, z * 0.035, 0, -x * 0.035, x * 0.2, h, z * 0.2); } v.push(-0.03, 1.05, 0, 0.03, 1.05, 0, 0, 1.6, 0.02); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g; }
 

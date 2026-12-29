@@ -36,6 +36,8 @@ export class Edits {
   all(): Patch[] { return [...this.keys].map(k => this.patch(k)); }
   /** 変えた所をふくむ1枚か（level 18・19）。もっと細かく描く */
   split(f: number, level: number, x: number, y: number) { return level < FINE && level >= FINE - 2 && this.parts[level - FINE + 2].has(num(f, x, y)); }
+  /** まとまりの中の、変えた点の番号 */
+  *cellsIn(key: string): Generator<number> { const [f, x, y] = key.split('/').map(Number), c = this.m.get(num(f, x, y)); if (c) for (let q = 0; q < c.now.length; q++) if (c.now[q] !== NONE) yield q; }
   touched(f: number, i: number, j: number) { const c = this.m.get(num(f, i >> 6, j >> 6)); return !!c && c.now[(j & 63) * CHUNK + (i & 63)] !== NONE; }
   /** 今の高さの差 [mm] */ now(f: number, i: number, j: number) { const c = this.m.get(num(f, i >> 6, j >> 6)), v = c ? c.now[(j & 63) * CHUNK + (i & 63)] : NONE; return v === NONE ? 0 : v; }
   low(f: number, i: number, j: number) { const c = this.m.get(num(f, i >> 6, j >> 6)); return c ? c.low[(j & 63) * CHUNK + (i & 63)] : 0; }
