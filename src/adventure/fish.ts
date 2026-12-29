@@ -66,6 +66,8 @@ export const FISH_RECIPES = ([
 export const isRod = (id: string | null | undefined): id is string => id === 'rod_wood' || id === 'rod_bone';
 export const isFishItem = (id: string) => id in NEW;
 const BAITS: Bait[] = ['worm', 'hopper', 'raw_fish', 'raw_meat'];
+/** えさに寄る魚の中から、好みに合わせて1種類を選ぶ */
+export function hooked(l: FishDef[], bait: Bait, u: number): FishDef | null { const w = l.map(f => f.no ? 0 : f.likes[bait] ?? 0), sum = w.reduce((a, b) => a + b, 0); if (!sum) return null; let r = u * sum; for (const [k, f] of l.entries()) if ((r -= w[k]) < 0) return f; return l[l.length - 1]; }
 export const baitsIn = (items: Record<string, number>) => BAITS.filter(b => items[b] > 0);
 /** 石をどけた・草を採ったときに、えさの虫が見つかるか。u は 0〜1 の乱数 */
 export function bugIn(what: 'stone' | 'grass' | 'soil', p: { tempC: number; rain: number; day: boolean; wet: boolean }, u: number): Bait | null {
@@ -107,12 +109,14 @@ export class Angler {
 }
 
 // ---------- 記録と、魚の数 ----------
-export const ROOMS: Record<Water, number> = { river: 5, pond: 5, lake: 5, sea: 6 }; /** 1匹もどるのにかかる遊びの時間 [分] */ export const BACK_MIN = 360;
-export const lostNow = (l: FishLog | null | undefined, zone: string, min: number) => { const t = l?.taken[zone]; return t ? Math.max(0, t[0] - Math.floor(Math.max(0, min - t[1]) / BACK_MIN)) : 0; };
-export const roomFor = (l: FishLog | null | undefined, zone: string, w: Water, min: number) => Math.max(0, ROOMS[w] - lostNow(l, zone, min));
+export const ROOMS: Record<Water, number> = { river: 5, pond: 5, lake: 5, sea: 6 };
+/** 増える速さ [1/分]。残りが多いほど、早く元にもどる。とりつくすと、よそから来た少しの魚から増えるので、1日半ほどかかる */ const BREED = 0.00225, STRAY = 0.3;
+/** 今その場所で減っている数（端数あり）。場所の広さまで、だんだん増える */
+export function lostNow(l: FishLog | null | undefined, zone: string, w: Water, min: number) { const t = l?.taken[zone], K = ROOMS[w]; if (!t || t[0] <= 0) return 0; const n = Math.max(STRAY, K - t[0]); return Math.max(0, K - K / (1 + (K - n) / n * Math.exp(-BREED * Math.max(0, min - t[1])))); }
+export const roomFor = (l: FishLog | null | undefined, zone: string, w: Water, min: number) => Math.max(0, Math.round(ROOMS[w] - lostNow(l, zone, w, min)));
 /** 釣った魚を書きとめる。取れた身の数と、記録が伸びたかを返す */
 export function land(h: Pick<Hands, 'items' | 'fish'>, f: FishDef, kg: number, w: Water, zone: string, min: number, now: number): { got: number; first: boolean; best: boolean } {
   const l: FishLog = { log: { ...h.fish?.log }, taken: { ...h.fish?.taken } }, o = l.log[f.id], got = fillets(f, kg), best = !o || kg > o.kg; l.log[f.id] = { n: (o?.n ?? 0) + 1, ...(best ? { kg: Math.round(kg * 1000) / 1000, cm: Math.round(lengthOf(f, kg) * 10) / 10, at: now, in: w } : { kg: o.kg, cm: o.cm, at: o.at, in: o.in }) };
-  if (got) { h.items.raw_fish = (h.items.raw_fish ?? 0) + got; const n = lostNow(l, zone, min); l.taken[zone] = [Math.min(20, n + 1), Math.max(0, Math.round(min))]; for (const k of Object.keys(l.taken)) if (k !== zone && !lostNow(l, k, min)) delete l.taken[k]; const ks = Object.keys(l.taken); if (ks.length > 400) delete l.taken[ks.sort((a, b) => l.taken[a][1] - l.taken[b][1])[0]]; }
+  if (got) { h.items.raw_fish = (h.items.raw_fish ?? 0) + got; const n = lostNow(l, zone, w, min); l.taken[zone] = [Math.round(Math.min(ROOMS[w], n + 1) * 100) / 100, Math.max(0, Math.round(min))]; for (const k of Object.keys(l.taken)) if (k !== zone && min - l.taken[k][1] > 4000) delete l.taken[k]; const ks = Object.keys(l.taken); if (ks.length > 400) delete l.taken[ks.sort((a, b) => l.taken[a][1] - l.taken[b][1])[0]]; }
   h.fish = l; return { got, first: !o, best: best && !!o };
 }
