@@ -138,6 +138,8 @@ export class Streams {
   }
   /** その場所の流れ：向きと速さ [m/秒]。流れの外なら null */
   current(d: Vec3): { dir: Vec3; speed: number; fall: boolean } | null { let b: Piece | null = null, v = 0; for (const p of this.bucket(d).pieces) { const ab = comb([p.b, 1], [p.a, -1]), t = clamp(dot(comb([d, 1], [p.a, -1]), ab) / dot(ab, ab), 0, 1), D = this.gap(d, comb([p.a, 1], [ab, t])), h = lerp(p.ha, p.hb, t); if (D < h && 1 - D / h > v) { v = 1 - D / h; b = p; } } if (!b) return null; const ab = comb([b.b, 1], [b.a, -1]); return { dir: unit(comb([ab, 1], [d, -dot(ab, d)])), speed: b.speed * Math.min(1, 0.35 + v), fall: b.fall }; }
+  /** その場所を流れる区間 */
+  piece(d: Vec3): Piece | null { let b: Piece | null = null, v = Infinity; for (const p of this.bucket(d).pieces) { const ab = comb([p.b, 1], [p.a, -1]), t = clamp(dot(comb([d, 1], [p.a, -1]), ab) / dot(ab, ab), 0, 1), D = this.gap(d, comb([p.a, 1], [ab, t])) - lerp(p.ha, p.hb, t); if (D < v) { v = D; b = p; } } return v < 3 ? b : null; }
   /** いちばん近い水ぎわ（岸から少し陸側）。r [m] より遠ければ null */
   shore(d: Vec3, r: number): Vec3 | null { const B = this.within(d, r); let best: Vec3 | null = null, v = r; for (const p of B.pieces) { if (p.fall) continue; const ab = comb([p.b, 1], [p.a, -1]), t = clamp(dot(comb([d, 1], [p.a, -1]), ab) / dot(ab, ab), 0, 1), c = unit(comb([p.a, 1], [ab, t])), D = this.gap(d, c), h = lerp(p.ha, p.hb, t) + 0.5; if (D - h < v) { v = Math.max(0, D - h); best = D < 0.01 ? d : unit(comb([c, 1], [comb([d, 1], [c, -1]), Math.min(1, h / D)])); } } for (const w of B.ponds) { const D = this.gap(w.d, d), o = this.edge(w, d); if (o < v) { v = Math.max(0, o); best = unit(comb([w.d, 1], [comb([d, 1], [w.d, -1]), Math.min(1, (D - o + 0.5) / Math.max(1, D))])); } } return best; }
 }

@@ -23,9 +23,9 @@ export class Animals {
   constructor(private T: WorldTerrain, private source: FaunaSource) { this.first = source.first(); }
   get count() { return [...this.all.values()].filter(o => o.obj).length; }
   /** 動物を dt 秒動かす。起きたことを返す */
-  live(dt: number, now: number, who: Person, blocked: (d: Vec3) => boolean = () => false): { o: One; e: BeastEvent }[] {
+  live(dt: number, now: number, who: Person, blocked: (d: Vec3) => boolean = () => false, water: (d: Vec3) => Vec3 | null = () => null): { o: One; e: BeastEvent }[] {
     this.clock = now; const out: { o: One; e: BeastEvent }[] = [], wet = (d: Vec3) => { if (blocked(d)) return true; const g = groundRadius(this.T, d); return g.water !== null && g.water - g.r > 0.5; };
-    for (const o of this.all.values()) if (o.b && o.obj) { for (const e of stepBeast(o.b, dt, now, who, this.T.R, wet, Math.random)) out.push({ o, e }); }
+    for (const o of this.all.values()) if (o.b && o.obj) { if (!o.b.drink && (o.b.mood === 'graze' || o.b.mood === 'wander') && now > (o.b.thirstAt ??= now + Math.random() * 60)) { o.b.thirstAt = now + 90 + Math.random() * 150; o.b.drink = water(o.b.d); } for (const e of stepBeast(o.b, dt, now, who, this.T.R, wet, Math.random)) out.push({ o, e }); }
     return out;
   }
   /** 音を鳴らすための、近くの動物 */
@@ -53,7 +53,7 @@ export class Animals {
     for (const o of this.all.values()) {
       if (!o.obj) continue;
       if (o.b) { // 陸の動物：いる所と向きは beasts.ts から
-        const b = o.b, g = groundRadius(this.T, b.d), dead = b.mood === 'dead', hit = Math.max(0, 1 - (now - b.hitAt) / 0.35), bite = b.bite ? Math.max(0, 1 - Math.abs(b.bite - now - 0.12) / 0.3) : 0, hop = dead ? 0 : b.speed > 0.3 ? Math.abs(Math.sin(now * Math.min(9, 3 + b.speed) + o.phase)) * Math.min(0.12, 0.05 + b.speed * 0.01) * o.high : 0;
+        const b = o.b, g = groundRadius(this.T, b.d), dead = b.mood === 'dead', hit = Math.max(0, 1 - (now - b.hitAt) / 0.35), bite = b.sip ? 0.75 + 0.15 * Math.sin(now * 5) : b.bite ? Math.max(0, 1 - Math.abs(b.bite - now - 0.12) / 0.3) : 0, hop = dead ? 0 : b.speed > 0.3 ? Math.abs(Math.sin(now * Math.min(9, 3 + b.speed) + o.phase)) * Math.min(0.12, 0.05 + b.speed * 0.01) * o.high : 0;
         if (dead && now - b.deadAt > 2880) { this.remove(o); continue; } // 2日で土にかえる
         o.at = comb([b.d, g.r]); y.set(...b.d); z.set(...b.h); x.crossVectors(y, z).normalize(); o.obj.quaternion.setFromRotationMatrix(m.makeBasis(x, y, z)); const fall = dead ? Math.min(1, (now - b.deadAt) * 3) : 0;
         if (fall) o.obj.quaternion.multiply(this.roll.setFromAxisAngle(this.fwd, fall * 1.45)); else if (bite) o.obj.quaternion.multiply(this.roll.setFromAxisAngle(this.side, -bite * 0.35));

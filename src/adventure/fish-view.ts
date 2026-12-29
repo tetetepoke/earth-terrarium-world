@@ -10,7 +10,7 @@ import { fishAt, lengthOf, weigh, type FishDef, type Near, type Water } from './
 const MAX = 9, FAR = 46, LEAST = 0.32;
 export interface Spotted { water: Water; depth: number; /** 水面と底の、地球の中心からの距離 */ top: number; bed: number }
 /** その場所の水。無ければ null */
-export function waterAt(T: WorldTerrain, d: Vec3): Spotted | null { const g = groundRadius(T, d); if (g.water === null) return null; const s = T.sample(d), depth = g.water - g.r; return depth < 0.05 ? null : { water: s.kind === 'sea' ? 'sea' : s.kind === 'river' ? 'river' : s.small ? 'pond' : 'lake', depth, top: g.water, bed: g.r }; }
+export function waterAt(T: WorldTerrain, d: Vec3): Spotted | null { const g = groundRadius(T, d); if (g.water === null) return null; const s = T.sample(d), depth = g.water - g.r; return depth < 0.05 ? null : { water: s.kind === 'land' ? 'pond' : s.kind === 'sea' ? 'sea' : s.kind === 'river' ? 'river' : s.small ? 'pond' : 'lake', depth, top: g.water, bed: g.r }; }
 /** 減った数を数える広さ。約60 m 四方 */
 export const zoneOf = (T: WorldTerrain, d: Vec3) => d.map(v => Math.round(v * T.R / 60)).join('/');
 interface Swimmer { key: string; def: FishDef; kg: number; cm: number; water: Water; zone: string; d: Vec3; h: Vec3; r: number; goal: number; turn: number; scared: number; look: number; obj: THREE.Group | null; time: { value: number }; dead: boolean; lure: Vec3 | null; held: Vec3 | null; /** 釣り上げた魚の、頭の向き */ axis: Vec3 | null; w: Spotted }
@@ -28,7 +28,7 @@ export class FishView {
     const T = this.T, R = T.R, u = this.rnd, near = T.streams?.within(me, 36), ps = near?.pieces.filter(p => !p.fall && p.depth > 0.5) ?? []; let d: Vec3;
     if (ps.length && u() < 0.7) { const p = ps[Math.floor(u() * ps.length)], t = u(), c = unit(comb([p.a, 1 - t], [p.b, t])), side = unit(cross(comb([p.b, 1], [p.a, -1]), c)); d = unit(comb([c, 1], [side, (u() - 0.5) * p.ha / R])); }
     else { const n = flat([0.3, 1, 0.2], me), a = u() * Math.PI * 2, r = 5 + u() * 34; d = unit(comb([me, 1], [n, Math.cos(a) * r / R], [cross(n, me), Math.sin(a) * r / R])); }
-    const m = this.gap(d, me); if (m > FAR || m < (first ? 3 : 9)) return; const w = waterAt(T, d); if (!w || w.depth < 0.42) return; const zone = zoneOf(T, d), here = this.all.filter(f => f.zone === zone).length; if (here >= this.room(zone, w.water)) return;
+    const m = this.gap(d, me); if (m > FAR || m < (first ? 3 : 9)) return; const w = waterAt(T, d); if (!w || w.depth < 0.42) return; const zone = zoneOf(T, d), here = this.all.filter(f => f.zone === zone).length; if (here >= this.room(zone, w.water)) return; if (T.pools && T.sample(d).kind === 'land' && here >= T.pools.roomAt(d)) return; // 作った池：川とつながり、広くて深いほど、多くすむ
     const l = fishAt({ water: w.water, depth: w.depth, ...this.climate(d) }); if (!l.length) return; const def = l[Math.floor(u() * l.length)]; let kg = weigh(def, u(), u()); const most = w.depth * 95; if (lengthOf(def, kg) > most) kg *= (most / lengthOf(def, kg)) ** 3; // 浅い所には、大きな魚はいない
     const h = flat([u() - 0.5, u() - 0.5, u() - 0.5], d), o: Swimmer = { key: `f${this.n++}`, def, kg, cm: lengthOf(def, kg), water: w.water, zone, d, h, r: w.top, goal: 0.2, turn: u() * 3, scared: 0, look: 0, obj: null, time: { value: u() * 9 }, dead: false, lure: null, held: null, axis: null, w }; o.r = this.level(o, w); this.all.push(o);
     void this.source.model(def.id).then(m => { if (o.dead) return; o.obj = this.dress(m, o); this.group.add(o.obj); }).catch(e => console.warn('魚の模型を読めませんでした', def.id, e));

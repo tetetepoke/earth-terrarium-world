@@ -73,3 +73,5 @@
 #walk .reel div { display: none; width: 100%; height: 12px; margin-top: 8px; border-radius: 6px; background: #ffffff30; overflow: hidden; } #walk .reel.fight div { display: block; } #walk .reel i { display: block; height: 100%; background: #6fe0a8; } #walk .reel.danger i { background: #ff6a55; }
 #walk .reel.hot { background: #e2483d; } #walk .reel.hot:not(.fight) { font-size: 20px; }
 @media (orientation: landscape) and (max-height: 520px) { #walk .reel { left: 50%; bottom: auto; top: calc(var(--t) + 14px); transform: translateX(-50%); width: 250px; min-height: 0; } #walk.angling .acts { bottom: calc(var(--b) + 24px); right: calc(var(--r) + 24px); } #walk .act[data-a=strike] { min-height: 92px; } }
+/* 畑の水：ちょうどよい所の印 */
+.bond > div:has(.fit) { position: relative; } .bond i.fit { position: absolute; top: 0; background: #7ed67a66; box-shadow: inset 2px 0 #7ed67a, inset -2px 0 #7ed67a; }
