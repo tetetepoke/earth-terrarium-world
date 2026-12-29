@@ -17,7 +17,9 @@ def evaluate(pg, js, *a): find_part(pg, re.search(PARTS_OF, js) if "querySelecto
 WAIT, DOWN = Page.wait_for_selector, Page.is_disabled
 def wait(pg, sel, **k): pg.wait_for_timeout(400); find_part(pg, re.match(PARTS_OF, sel)); return WAIT(pg, sel, **k)
 def down(pg, sel, **k): find_part(pg, re.match(PARTS_OF, sel)); return DOWN(pg, sel, **k)
-Page.click, Page.evaluate, Page.wait_for_selector, Page.is_disabled = click, evaluate, wait, down
+LOCATE = Page.locator
+def locate(pg, sel, **k): find_part(pg, re.match(PARTS_OF, sel)); return LOCATE(pg, sel, **k)
+Page.click, Page.evaluate, Page.wait_for_selector, Page.is_disabled, Page.locator = click, evaluate, wait, down, locate
 exe = (glob.glob('/opt/pw-browsers/chromium-*/chrome-linux*/chrome') or [None])[0]
 out = sys.argv[1] if len(sys.argv) > 1 else '/tmp'
 URL = 'http://localhost:4180/'
