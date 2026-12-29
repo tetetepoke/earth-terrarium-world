@@ -32,7 +32,7 @@ export const frameAt = (at: Vec3, look: Vec3): Frame3 => { const z = unit(comb([
 
 export class Digging {
   private lat = new Map<string, { h: number; dry: boolean; near: boolean }>(); private finds = new Map<number, string[]>();
-  limit: { dig: number; pile: number } = LIMITS.stone;
+  limit: { dig: number; pile: number } = LIMITS.stone; get ores() { return this.geo?.ores ?? null; }
   constructor(readonly T: WorldTerrain, readonly E: Edits, private cl: Climate, private geo: EarthGeo | null) {}
   /** 元の地面の格子の点。同じ所を何度も調べるので覚えておく */
   private corner(f: number, a: number, b: number) { const k = `${f}/${a}/${b}`; let o = this.lat.get(k); if (!o) { if (this.lat.size > 40000) this.lat.clear(); const s = this.T.sample(latticeDir(f, a * 4, b * 4), nodeSize(this.T.R, MAX_LEVEL) / SEG); this.lat.set(k, o = { h: s.height, dry: s.kind === 'land' && s.height > 1, near: s.kind !== 'land' || s.bank < 6 }); } return o; }
