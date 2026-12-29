@@ -17,12 +17,13 @@ function apart(a: Seg, b: Seg): number { const s = (p: Seg, x: number, z: number
 const dotR = (a: Vec3, b: Vec3, R: number) => (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) * R;
 type Seg = [x1: number, z1: number, x2: number, z2: number, r: number];
 const C = CABIN_HALF, FENCE: Seg[] = [[-FENCE_HALF, 0, FENCE_HALF, 0, 0.08]], BOX: Seg[] = [[-0.25, 0, 0.25, 0, 0.38]], CABIN: Seg[] = [[-C, -C, C, -C, 0.17], [-C, -C, -C, C, 0.17], [C, -C, C, C, 0.17], [-C, C, -DOOR_HALF, C, 0.17], [DOOR_HALF, C, C, C, 0.17]];
+/** 水車は z が流れの向き */ const WHEEL: Seg[] = [[0, -0.9, 0, 0.9, 0.5]], MILL: Seg[] = [[-0.5, -0.5, 0.5, -0.5, 0.55], [-0.5, 0.45, 0.5, 0.45, 0.55]], POST: Seg[] = [[-0.05, 0, 0.05, 0, 0.12]];
 const BENCH: Seg[] = [[-0.4, 0, 0.4, 0, 0.34]];
 /** 囲いの出入り口の半分の角度。囲いの柵は、円を12に分けた折れ線 */
 export const PEN_GATE = 0.24;
 const PR = 3.2, RING: Seg[] = Array.from({ length: 12 }, (_, i) => { const a = (k: number) => PEN_GATE + (Math.PI * 2 - PEN_GATE * 2) * k / 12; return [Math.sin(a(i)) * PR, Math.cos(a(i)) * PR, Math.sin(a(i + 1)) * PR, Math.cos(a(i + 1)) * PR, 0.08]; });
 /** 家は、2段より高く積むと通れない壁になる */
-const segs = (p: House): Seg[] => p.kind === 'fence' ? FENCE : p.kind === 'pen' ? RING : p.kind === 'storage' ? BOX : p.kind === 'workbench' ? BENCH : p.kind === 'furnace' ? BOX : p.kind === 'cabin' && (p.stage ?? 0) > 8 ? CABIN : [];
+const segs = (p: House): Seg[] => p.kind === 'fence' ? FENCE : p.kind === 'pen' ? RING : p.kind === 'storage' ? BOX : p.kind === 'workbench' ? BENCH : p.kind === 'furnace' ? BOX : p.kind === 'waterwheel' ? WHEEL : p.kind === 'mill' ? MILL : p.kind === 'shaft' ? POST : p.kind === 'cabin' && (p.stage ?? 0) > 8 ? CABIN : [];
 const nearest = ([a, b, c, d]: Seg, x: number, z: number): [number, number] => { const u = c - a, v = d - b, t = Math.max(0, Math.min(1, ((x - a) * u + (z - b) * v) / (u * u + v * v || 1))); return [a + u * t, b + v * t]; };
 
 /** 閉じた柵の中を調べる細かさ [m]、調べる広さの半分 [m]、柵の端のすき間をふさぐ太さ [m] */
@@ -99,7 +100,7 @@ export class Yard {
   }
 }
 /** 建てる物の半径 m。重なりの判定に使う */
-const SIZE: Record<House['kind'], number> = { bed: 0.85, shelter: 1.75, storage: 0.7, fence: 0.3, farm: 1.7, cabin: 2.2, pen: 3.4, trap: 0.45, workbench: 0.8, furnace: 0.9 };
+const SIZE: Record<House['kind'], number> = { bed: 0.85, shelter: 1.75, storage: 0.7, fence: 0.3, farm: 1.7, cabin: 2.2, pen: 3.4, trap: 0.45, workbench: 0.8, furnace: 0.9, waterwheel: 1.3, shaft: 0.3, mill: 1.3 };
 /** 建てられる近さか。寝床と物置は、小屋や家の中にも置ける */
 export function tooClose(kind: House['kind'], at: Vec3, houses: House[], fires: Vec3[], yard: Yard, R: number): boolean {
   const gap = (d: Vec3) => Math.hypot(d[0] - at[0], d[1] - at[1], d[2] - at[2]) * R, small = (k: string) => k === 'bed' || k === 'storage' || k === 'workbench', roof = (k: string) => k === 'shelter' || k === 'cabin';

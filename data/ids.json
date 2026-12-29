@@ -53,6 +53,30 @@
    "from": "build:pen"
   },
   {
+   "id": "B00011",
+   "name": "炉（金属用）",
+   "basis": "建てる物（図鑑側の確認待ち）",
+   "status": "provisional"
+  },
+  {
+   "id": "B00012",
+   "name": "水車",
+   "basis": "建てる物（図鑑側の確認待ち）",
+   "status": "provisional"
+  },
+  {
+   "id": "B00013",
+   "name": "中継の軸",
+   "basis": "建てる物（図鑑側の確認待ち）",
+   "status": "provisional"
+  },
+  {
+   "id": "B00014",
+   "name": "機械小屋",
+   "basis": "建てる物（図鑑側の確認待ち）",
+   "status": "provisional"
+  },
+  {
    "id": "E00003",
    "name": "リチウム",
    "basis": "元素。番号は原子番号（図鑑側の確認待ち）",

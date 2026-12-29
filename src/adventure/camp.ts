@@ -10,17 +10,18 @@ import type { GeoPos } from '../world/geo';
 import { clock as world } from '../world/clock';
 import { digBonus, digger, missing, use } from './craft';
 import { bladeIn } from './invent';
+import { FEED, HOPPER, MACHINES, MAX_COGS, cogsOf, isMach, type Mach } from './machines';
 import { DOUSE, FIRE_WET, IGNITE_WET } from './sky';
 import { MAX_LED, PEN, fodderOf, keepPen, setTrap, spOf, type Kept, type PenNews, type Wild } from './keep';
 
 export interface BodyState { hp: number; kcal: number; water: number; /** おなかをこわしている残りの秒 */ sick: number; protein: number; fat: number; carb: number; vitC: number; /** 体温 [℃] */ temp: number; /** 疲れ 0〜100 */ fatigue: number }
 /** まわりの様子。clothing：服の保温 0〜0.9、fireHeat：焚き火の暖かさ 0〜1 */
 export interface Around { airC: number; fireHeat: number; bed: boolean; shelter: boolean; clothing: number; /** 雨や水でぬれている */ wet?: boolean }
-export const HOUSE_KINDS = ['bed', 'shelter', 'storage', 'fence', 'farm', 'cabin', 'pen', 'trap', 'workbench', 'furnace'] as const;
+export const HOUSE_KINDS = ['bed', 'shelter', 'storage', 'fence', 'farm', 'cabin', 'pen', 'trap', 'workbench', 'furnace', 'waterwheel', 'shaft', 'mill'] as const;
 export type HouseKind = typeof HOUSE_KINDS[number];
 /** 畑の作物。at：最後に育ち具合を計算した時刻 [ms]。閉じている間のぶんは、次に開いたときに進める */
 export interface Sown { kind: string; growth: number; moist: number; at: number }
-export interface House { id: number; kind: HouseKind; lat: number; lon: number; /** 正面の向き。北から東まわりの度 */ rot: number; /** 物置の中身 */ items?: Record<string, number>; /** 畑 */ crop?: Sown; /** 畑に、水路や川からしみてくる水 0〜1 */ wet?: number; /** 丸太の家：積んだ本数。最後の1は屋根 */ stage?: number; /** 囲いの動物。えさと卵は items */ herd?: Kept[]; /** わなにかかった動物 */ caught?: string; /** 囲い・わなを最後に進めた時刻 [ms] */ tick?: number; /** 閉じた柵の中で飼うときの、中の場所と、飼える数。柵の1つがまとめて覚える */ pen?: { lat: number; lon: number; room: number } }
+export interface House { id: number; kind: HouseKind; lat: number; lon: number; /** 正面の向き。北から東まわりの度 */ rot: number; /** 物置の中身 */ items?: Record<string, number>; /** 畑 */ crop?: Sown; /** 畑に、水路や川からしみてくる水 0〜1 */ wet?: number; /** 丸太の家：積んだ本数。最後の1は屋根 */ stage?: number; /** 囲いの動物。えさと卵は items */ herd?: Kept[]; /** わなにかかった動物 */ caught?: string; /** 囲い・わな・機械を最後に進めた時刻 [ms] */ tick?: number; /** 機械小屋の機械と、木・金属の歯車の組の数、1回分のとちゅう 0〜1 */ mach?: string; cogs?: number; fine?: number; part?: number; /** 水車の、最後に測った動力 [W]・回転 [回/分]・落差 [m]・流れ [m/秒] */ watts?: number; rpm?: number; head?: number; flow?: number; /** 閉じた柵の中で飼うときの、中の場所と、飼える数。柵の1つがまとめて覚える */ pen?: { lat: number; lon: number; room: number } }
 /** 動物を飼える所か：囲い、または、閉じた柵 */
 export const isPen = (h: House) => h.kind === 'pen' || !!h.pen;
 export const roomOf = (h: House) => h.pen?.room ?? PEN.capacity;
@@ -31,7 +32,14 @@ export interface Fire { id: number; lat: number; lon: number; lit: boolean; /** 
 export const freshBody = (): BodyState => ({ hp: 100, kcal: 1800, water: 2.4, sick: 0, protein: 0.7, fat: 0.7, carb: 0.7, vitC: 0.7, temp: 37, fatigue: 10 });
 /** 丸太の家：丸太24本を積み、枯れ草と枝で屋根をふく */
 export const CABIN_LOGS = 24, CABIN_STAGES = 25, ROOF: Partial<Record<ItemId, number>> = { dry_grass: 12, branch: 4 };
-export const HOUSES = Object.fromEntries(HOUSE_KINDS.map(k => [k, k === 'cabin' ? { ...BUILDS.cabin, recipe: { id: 'cabin', out: 'cabin', n: 1, need: { log: 1 }, minutes: 10, place: true, note: '' }, w: 3.6, d: 3.6, maxRise: 0.9 } : k === 'furnace' ? { name: '炉', icon: '🏺', w: 1.3, d: 1.3, maxRise: 0.5, note: '石を積み、粘土をぬった炉。焚き火よりずっと熱い火になる', recipe: { id: 'furnace', out: 'furnace', n: 1, need: { stone: 8, clay: 4 }, minutes: 60, place: true, note: '' } } : { recipe: RECIPES.find(r => r.id === k)!, ...BUILDS[k], ...(k === 'farm' && { maxRise: 1 }) }])) /* 畑は坂に沿わせるので、今までより急な坂にも作れる */ as unknown as Record<HouseKind, { recipe: typeof RECIPES[number]; name: string; icon: string; w: number; d: number; maxRise: number; note: string }>;
+const place = (id: string, need: Record<string, number>, tools: string[]) => ({ id, out: id, n: 1, need, tools, minutes: 90, place: true, note: '' });
+/** 水車まわり。形と動きは machines.ts */
+const WORKS: Record<string, unknown> = {
+  waterwheel: { name: '水車', icon: '🎡', w: 2.4, d: 1.2, maxRise: 9, note: '水の力で回る車。流れが速く、落差が大きいほど、力が出る', recipe: place('waterwheel', { board: 8, nail: 12, axle: 1, fitting: 2 }, ['hammer']) },
+  shaft: { name: '中継の軸', icon: '➖', w: 0.6, d: 0.6, maxRise: 1.5, note: '回る力を、7 m 先まで伝える', recipe: place('shaft', { axle: 1, branch: 2, cord: 1 }, ['flake']) },
+  mill: { name: '機械小屋', icon: '🏚️', w: 2.2, d: 2.2, maxRise: 0.6, note: '中に置く機械を選んで、水車の力で動かす', recipe: place('mill', { board: 6, nail: 8, axle: 1, log_short: 2 }, ['hammer']) }
+};
+export const HOUSES = Object.fromEntries(HOUSE_KINDS.map(k => [k, WORKS[k] ? WORKS[k] : k === 'cabin' ? { ...BUILDS.cabin, recipe: { id: 'cabin', out: 'cabin', n: 1, need: { log: 1 }, minutes: 10, place: true, note: '' }, w: 3.6, d: 3.6, maxRise: 0.9 } : k === 'furnace' ? { name: '炉', icon: '🏺', w: 1.3, d: 1.3, maxRise: 0.5, note: '石を積み、粘土をぬった炉。焚き火よりずっと熱い火になる', recipe: { id: 'furnace', out: 'furnace', n: 1, need: { stone: 8, clay: 4 }, minutes: 60, place: true, note: '' } } : { recipe: RECIPES.find(r => r.id === k)!, ...BUILDS[k as keyof typeof BUILDS], ...(k === 'farm' && { maxRise: 1 }) }])) /* 畑は坂に沿わせるので、今までより急な坂にも作れる */ as unknown as Record<HouseKind, { recipe: typeof RECIPES[number]; name: string; icon: string; w: number; d: number; maxRise: number; note: string }>;
 export const MAX_HOUSES = 200, SLEEP_RATE = 30, DAY_MIN = 1440;
 export const MAX_FIRES = 20, MAX_FUEL = 180, SLOTS = 4;
 /** くべたときに、のびる時間 [分] */
@@ -121,11 +129,17 @@ export class Camp {
   /** 片づける。石3つが戻る */
   clear(id: number) { return this.op(h => { if (!this.fires.some(f => f.id === id)) return false; h.items.stone = (h.items.stone ?? 0) + 3; return true; }, (_, f) => { const i = f.findIndex(x => x.id === id); if (i >= 0) f.splice(i, 1); }); }
   /** 寝床・小屋を建てる */
-  raise(kind: HouseKind, at: GeoPos, rot: number) {
+  raise(kind: HouseKind, at: GeoPos, rot: number, more: Partial<House> = {}) {
     const now = this.now(), id = Math.max(0, ...this.houses.map(f => f.id)) + 1, need = HOUSES[kind].recipe; if (this.houses.length >= MAX_HOUSES) return Promise.resolve(false);
-    return this.op(h => { if (missing(h.items, need).length) return false; for (const [i, n] of Object.entries(need.need)) h.items[i] -= n!; return true; }, (_, __, p) => { p.push({ id, kind, lat: at.lat, lon: at.lon, rot, ...(kind === 'storage' && { items: {} }), ...(kind === 'cabin' && { stage: 1 }), ...(kind === 'furnace' && { stage: 0 }), ...(kind === 'pen' && { items: {}, herd: [] }), ...((kind === 'pen' || kind === 'trap') && { tick: now }) }); });
+    return this.op(h => { if (missing(h.items, need).length) return false; for (const [i, n] of Object.entries(need.need)) h.items[i] -= n!; return true; }, (_, __, p) => { p.push({ id, kind, lat: at.lat, lon: at.lon, rot, ...(kind === 'storage' && { items: {} }), ...(kind === 'cabin' && { stage: 1 }), ...(kind === 'furnace' && { stage: 0 }), ...(kind === 'pen' && { items: {}, herd: [] }), ...(kind === 'mill' && { items: {} }), ...((kind === 'pen' || kind === 'trap' || kind === 'mill') && { tick: now }), ...more }); });
   }
   private one(id: number, kind: HouseKind) { return this.houses.find(p => p.id === id && p.kind === kind); }
+  /** 機械小屋に機械を置く。前の機械の材料と、入れてあった物はもどる */
+  setMachine(id: number, m: Mach) { return this.edit(id, h => { const o = this.one(id, 'mill'); if (!o || o.mach === m) return false; const back = isMach(o.mach) ? MACHINES[o.mach].need : {}; for (const [i, n] of [...Object.entries(back), ...Object.entries(o.items ?? {})]) h.items[i] = (h.items[i] ?? 0) + n; if (Object.entries(MACHINES[m].need).some(([i, n]) => !(h.items[i] >= n))) return false; for (const [i, n] of Object.entries(MACHINES[m].need)) h.items[i] -= n; return true; }, o => { o.mach = m; o.items = {}; o.part = 0; o.tick = this.now(); }); }
+  /** 歯車を1組足す・外す。1組に2つ使う */
+  setCogs(id: number, kind: 'gear' | 'metal_gear', by: 1 | -1) { const k = kind === 'gear' ? 'cogs' : 'fine'; return this.edit(id, h => { const o = this.one(id, 'mill'); if (!o || (by > 0 ? cogsOf(o) >= MAX_COGS || !(h.items[kind] >= 2) : !o[k])) return false; h.items[kind] = (h.items[kind] ?? 0) - by * 2; return true; }, o => { o[k] = (o[k] ?? 0) + by; if (!o[k]) delete o[k]; }); }
+  /** 機械に物を入れる（n が正）・全部取り出す（負）。動いた数を返す */
+  async hopper(id: number, item: string, n: number): Promise<number> { let m = 0; const ok = await this.edit(id, h => { const o = this.one(id, 'mill'); if (!o || !isMach(o.mach)) return false; const have = (n > 0 ? h.items[item] : o.items?.[item]) ?? 0; m = Math.min(Math.abs(n), have, n > 0 ? HOPPER - (o.items?.[item] ?? 0) : Infinity); if (m <= 0 || (n > 0 && !FEED[o.mach].includes(item))) return false; h.items[item] = (h.items[item] ?? 0) + (n > 0 ? -m : m); return true; }, o => { const l = { ...o.items }; l[item] = (l[item] ?? 0) + (n > 0 ? m : -m); if (!l[item]) delete l[item]; o.items = l; }); return ok ? m : 0; }
   /** 1つの建物を変える */
   private edit(id: number, items: Parameters<Camp['op']>[0], f: (o: House) => void) { return this.op(items, (_, __, p) => { const o = p.find(x => x.id === id); if (o) f(o); }); }
   /** 物置：n が正ならしまう、負なら出す。動いた数を返す */
@@ -172,7 +186,7 @@ export class Camp {
     const now = this.now(), pen: { h: House; news: PenNews[] }[] = [], trap: { h: House; w: Wild }[] = []; for (const h of this.houses) { if (isPen(h)) { const news = keepPen(h, now, this.rnd, this.newId, calm); if (news.length) pen.push({ h, news }); } else if (h.kind === 'trap') { const w = setTrap(h, now, () => wild(h), this.rnd); if (w) trap.push({ h, w }); } } if (pen.length || trap.length) void this.save().catch(e => console.error(e)); return { pen, trap };
   }
   /** 片づける。材料の半分と、物置の中身が戻る。動物のいる囲いは、片づけられない */
-  tearDown(id: number) { const o = this.houses.find(p => p.id === id); return o && !o.herd?.length ? this.op(h => { for (const [i, n] of Object.entries(o.items ?? {})) h.items[i] = (h.items[i] ?? 0) + n; for (const [i, n] of Object.entries(o.kind === 'cabin' ? { log: Math.min(CABIN_LOGS, o.stage ?? 0) } : HOUSES[o.kind].recipe.need)) { const k = Math.floor(n! / 2); if (k) h.items[i] = (h.items[i] ?? 0) + k; } return true; }, (_, __, p) => { const i = p.findIndex(x => x.id === id); if (i >= 0) p.splice(i, 1); }) : Promise.resolve(false); }
+  tearDown(id: number) { const o = this.houses.find(p => p.id === id); return o && !o.herd?.length ? this.op(h => { for (const [i, n] of [...(isMach(o.mach) ? Object.entries(MACHINES[o.mach].need) : []), ['gear', (o.cogs ?? 0) * 2], ['metal_gear', (o.fine ?? 0) * 2]] as [string, number][]) if (n) h.items[i] = (h.items[i] ?? 0) + n; for (const [i, n] of Object.entries(o.items ?? {})) h.items[i] = (h.items[i] ?? 0) + n; for (const [i, n] of Object.entries(o.kind === 'cabin' ? { log: Math.min(CABIN_LOGS, o.stage ?? 0) } : HOUSES[o.kind].recipe.need)) { const k = Math.floor(n! / 2); if (k) h.items[i] = (h.items[i] ?? 0) + k; } return true; }, (_, __, p) => { const i = p.findIndex(x => x.id === id); if (i >= 0) p.splice(i, 1); }) : Promise.resolve(false); }
   /** 火をおこす。55%（雨の中では 12%）でつく。燃えつきた炉は、枯れ草が1ついる */
   async ignite(id: number, wet = false): Promise<'lit' | 'smoke' | 'no_drill' | 'no_grass'> {
     let why: 'no_drill' | 'no_grass' = 'no_drill'; const luck = this.rnd() < (wet ? IGNITE_WET : 0.55), spent = !(this.fires.find(f => f.id === id)?.fuel);
