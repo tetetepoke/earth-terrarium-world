@@ -113,10 +113,10 @@ export const ROOMS: Record<Water, number> = { river: 5, pond: 5, lake: 5, sea: 6
 /** 増える速さ [1/分]。残りが多いほど、早く元にもどる。とりつくすと、よそから来た少しの魚から増えるので、1日半ほどかかる */ const BREED = 0.00225, STRAY = 0.3;
 /** 今その場所で減っている数（端数あり）。場所の広さまで、だんだん増える */
 export function lostNow(l: FishLog | null | undefined, zone: string, w: Water, min: number) { const t = l?.taken[zone], K = ROOMS[w]; if (!t || t[0] <= 0) return 0; const n = Math.max(STRAY, K - t[0]); return Math.max(0, K - K / (1 + (K - n) / n * Math.exp(-BREED * Math.max(0, min - t[1])))); }
-export const roomFor = (l: FishLog | null | undefined, zone: string, w: Water, min: number) => Math.max(0, Math.round(ROOMS[w] - lostNow(l, zone, w, min)));
+export const roomFor = (l: FishLog | null | undefined, zone: string, w: Water, min: number) => { const n = lostNow(l, zone, w, min); return n < 0.5 ? ROOMS[w] : Math.max(0, Math.floor(ROOMS[w] - n + 1e-6)); /* 少なめに数える。もどりきる手前は、もどったとみなす */ };
 /** 釣った魚を書きとめる。取れた身の数と、記録が伸びたかを返す */
 export function land(h: Pick<Hands, 'items' | 'fish'>, f: FishDef, kg: number, w: Water, zone: string, min: number, now: number): { got: number; first: boolean; best: boolean } {
   const l: FishLog = { log: { ...h.fish?.log }, taken: { ...h.fish?.taken } }, o = l.log[f.id], got = fillets(f, kg), best = !o || kg > o.kg; l.log[f.id] = { n: (o?.n ?? 0) + 1, ...(best ? { kg: Math.round(kg * 1000) / 1000, cm: Math.round(lengthOf(f, kg) * 10) / 10, at: now, in: w } : { kg: o.kg, cm: o.cm, at: o.at, in: o.in }) };
-  if (got) { h.items.raw_fish = (h.items.raw_fish ?? 0) + got; const n = lostNow(l, zone, w, min); l.taken[zone] = [Math.round(Math.min(ROOMS[w], n + 1) * 100) / 100, Math.max(0, Math.round(min))]; for (const k of Object.keys(l.taken)) if (k !== zone && min - l.taken[k][1] > 4000) delete l.taken[k]; const ks = Object.keys(l.taken); if (ks.length > 400) delete l.taken[ks.sort((a, b) => l.taken[a][1] - l.taken[b][1])[0]]; }
+  if (got) { h.items.raw_fish = (h.items.raw_fish ?? 0) + got; const n = lostNow(l, zone, w, min); l.taken[zone] = [Math.floor(Math.min(ROOMS[w], n + 1) * 100 + 1e-6) / 100, Math.max(0, Math.floor(min))]; for (const k of Object.keys(l.taken)) if (k !== zone && min - l.taken[k][1] > 4000) delete l.taken[k]; const ks = Object.keys(l.taken); if (ks.length > 400) delete l.taken[ks.sort((a, b) => l.taken[a][1] - l.taken[b][1])[0]]; }
   h.fish = l; return { got, first: !o, best: best && !!o };
 }
