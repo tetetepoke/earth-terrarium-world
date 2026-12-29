@@ -11,7 +11,7 @@ import { entryById } from '@et/atlas/entries';
 import { parseGeo } from '../src/earth/geo-data';
 import { Camp, cookables, foodLike } from '../src/adventure/camp';
 import { TOOLS_TO_MAKE, craft } from '../src/adventure/craft';
-import { Angler, BACK_MIN, FISH, FISH_ITEMS, bugIn, fillets, fishAt, fishDef, land, lengthOf, lostNow, roomFor, validFish, weigh, type Bitten, type Near } from '../src/adventure/fish';
+import { Angler, FISH, FISH_ITEMS, bugIn, fillets, fishAt, fishDef, land, lengthOf, lostNow, roomFor, validFish, weigh, type Bitten, type Near } from '../src/adventure/fish';
 import { FishView, waterAt } from '../src/adventure/fish-view';
 import { useful } from '../src/adventure/uses';
 import { comb } from '../src/terrain/vec';
@@ -46,7 +46,7 @@ describe('道具・料理・記録', () => {
   it('えさの虫：石の下と土にミミズ、昼の草にバッタ。乾いた所と寒い所にはいない', () => { const p = { tempC: 20, rain: 900, day: true, wet: false }; expect(bugIn('stone', p, 0.1)).toBe('worm'); expect(bugIn('soil', p, 0.1)).toBe('worm'); expect(bugIn('grass', p, 0.1)).toBe('hopper'); expect(bugIn('grass', { ...p, day: false }, 0.1)).toBe(null); expect(bugIn('stone', { ...p, rain: 100 }, 0.1)).toBe(null); expect(bugIn('soil', { ...p, tempC: -5 }, 0.1)).toBe(null); });
   it('種類ごとに数といちばん重い1匹を残し、開き直しても控えにも残る。釣ると減り、時間がたつと戻る', async () => {
     const s = new WorldStore(); await s.open(); await s.change(h => { expect(land(h, cat, 2, 'river', '1/2/3', 1000, 5)).toEqual({ got: 4, first: true, best: false }); expect(land(h, cat, 1, 'river', '1/2/3', 1001, 6)).toEqual({ got: 2, first: false, best: false }); expect(land(h, cat, 3, 'lake', '9/9/9', 1002, 7).best).toBe(true); return []; });
-    const t = new WorldStore(); await t.open(); expect(t.bag.raw_fish).toBe(12); expect(t.fish!.log['CL-A030']).toMatchObject({ n: 3, kg: 3, in: 'lake', at: 7 }); expect(lostNow(t.fish, '1/2/3', 1001)).toBe(2); expect(roomFor(t.fish, '1/2/3', 'river', 1001)).toBe(3); expect(roomFor(t.fish, '1/2/3', 'river', 1001 + BACK_MIN * 2)).toBe(5); expect(validFish(t.fish)).toBe(true); expect(validFish({ log: { 'A00123': { n: -1, kg: 1, cm: 1, at: 1, in: 'river' } }, taken: {} })).toBe(false); expect(validFish({ log: { x: 1 }, taken: {} })).toBe(false);
+    const t = new WorldStore(); await t.open(); expect(t.bag.raw_fish).toBe(12); expect(t.fish!.log['CL-A030']).toMatchObject({ n: 3, kg: 3, in: 'lake', at: 7 }); expect(lostNow(t.fish, '1/2/3', 'river', 1001)).toBeCloseTo(2, 1); expect(roomFor(t.fish, '1/2/3', 'river', 1001)).toBe(3); expect(roomFor(t.fish, '1/2/3', 'river', 1001 + 1500)).toBe(5); const wait = (lost: number) => { let m = 0; while (roomFor({ log: {}, taken: { z: [lost, 0] } }, 'z', 'river', m) < 5) m += 10; return m; }; expect(wait(1)).toBeLessThan(400); expect(wait(5)).toBeGreaterThan(wait(1) * 4); expect(roomFor({ log: {}, taken: { z: [5, 0] } }, 'z', 'river', 0)).toBe(0); expect(validFish(t.fish)).toBe(true); expect(validFish({ log: { 'A00123': { n: -1, kg: 1, cm: 1, at: 1, in: 'river' } }, taken: {} })).toBe(false); expect(validFish({ log: { x: 1 }, taken: {} })).toBe(false);
     const x = JSON.stringify(makeBackup([], [], null, new Date(0), t.bagRecord, [])); expect(parseBackup(x).bag!.fish!.log['CL-A030'].n).toBe(3); const old = JSON.parse(x); delete old.bag.fish; expect(parseBackup(JSON.stringify(old)).bag!.fish).toBeUndefined(); await t.change(h => { h.items.stone = 1; return []; }); expect(t.fish!.log['CL-A030'].n).toBe(3);
   });
 });

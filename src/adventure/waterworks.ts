@@ -11,10 +11,14 @@ import type { Camp } from './camp';
 import { WHY, frameAt, type Digging, type Frame3, type Plan } from './dig';
 import { PoolView } from './pool-view';
 import { seep } from './soil';
+import { fishAt, roomFor } from './fish';
+import { waterAt, zoneOf } from './fish-view';
+import type { Bank } from './orders';
 
+/** 仲間が釣りをする水辺を探す広さ [m] */ export const FISH_R = 45;
 /** 水路の長さの限り [m] */ export const LONG = 60;
 export interface Route { F: Frame3; w: number; h: number; start: number; plan: Plan; /** 水面から、着く所の地面までの高さ [m] */ rise: number }
-export interface WaterHost { T: WorldTerrain; E: Edits; D: Digging; store: WorldStore; camp: Camp; now(): number; tempC(): number; raining(): boolean; oops(e: unknown): void }
+export interface WaterHost { T: WorldTerrain; E: Edits; D: Digging; store: WorldStore; camp: Camp; now(): number; tempC(): number; raining(): boolean; /** その場所の気温と高さ */ climate(d: Vec3): { tempC: number; height: number }; oops(e: unknown): void }
 const near = (T: WorldTerrain, a: Vec3, b: Vec3) => Math.hypot(...comb([a, 1], [b, -1])) * T.R;
 
 export class Waterworks {
@@ -23,7 +27,7 @@ export class Waterworks {
     this.P = h.T.pools = new Pools(h.T, h.E, (f, i, j) => h.D.base(f, i, j)); const l = [...h.store.land.values()].filter(x => x.wet?.length); this.seenAt = h.now(); if (l.length) this.P.load(l.map(x => ({ key: x.id.slice(3), wet: x.wet! })), Math.max(0, h.now() - Math.max(...l.map(x => x.wetAt ?? 0))) / 1000); this.view = new PoolView(h.T, this.P);
   }
   /** 地面が変わった */
-  changed(me: Vec3, l: [number, number, number][]) { this.P.around(me); this.P.touch(l); }
+  changed(me: Vec3, l: [number, number, number][]) { this.spots.clear(); this.P.around(me); this.P.touch(l); }
   tick(dt: number, me: Vec3) {
     this.P.around(me); this.P.tick(dt); this.at += dt; this.save += dt; this.look += dt;
     if (this.at > 4) { this.at = 0; const t = this.h.now(), min = Math.max(0, t - this.seenAt) / 1000; this.seenAt = t; this.P.weather(min, this.h.tempC(), this.h.raining() ? min * 0.17 : 0); }
@@ -49,6 +53,15 @@ export class Waterworks {
     const cost = (s: { d: Vec3; level: number }) => { const L = near(T, s.d, end), n = Math.max(3, Math.ceil(L / 3)); let v = 0, deep = 0, bed = s.level - 0.5; for (let k = 0; k <= n; k++) { const g = groundRadius(T, unit(comb([s.d, 1 - k / n], [end, k / n]))).r - R; bed = Math.min(bed - 0.01, g - 0.6); const c = Math.max(0.3, g - bed); deep = Math.max(deep, c); v += c * (0.8 + c) * L / n; } return { s, L, v, deep }; };
     const all = l.map(cost).filter(c => c.L > 2.5).sort((a, b) => a.v - b.v), ok = all.filter(c => c.deep < D.limit.dig - 0.3); if (!ok.length) return ground > Math.max(...l.map(x => x.level)) + 2 ? 'ここは、近くの水面より高すぎて、水が流れてきません。もっと低い所を選んでください' : `間の地面が高すぎます（${D.limit.dig} m より深く掘ることになります）。別の所を選んでください`;
     let why = ''; for (const c of ok.slice(0, 4)) { const L = c.L + 1.2, z = frameAt(end, comb([end, 1], [c.s.d, -1])).z, at = unit(comb([end, 1], [z, (0.6 - L / 2) / R])), F = frameAt(at, z), h = L / 2, start = Math.round((c.s.level - 0.5) * 100) / 100, plan = D.canal(F, w, h, start); if (typeof plan === 'string') { why = plan === 'none' ? 'もう、水路ができています' : WHY[plan]; continue; } return { F, w, h, start, plan, rise: ground - c.s.level }; } return why;
+  }
+  private spots = new Map<string, { t: number; l: Omit<Bank, 'left'>[] }>();
+  /** 釣りのできる水辺。約60 m 四方ごとに1つ、近い順 */
+  banks(at: Vec3): Bank[] {
+    const { T, store, now } = this.h, R = T.R, key = at.map(x => Math.round(x * R / 4)).join(), min = now() / 1000; let c = this.spots.get(key); if (!c || Math.abs(min - c.t) > 240) {
+      const l: Vec3[] = [], out = new Map<string, Omit<Bank, 'left'> & { m: number }>(); for (const p of T.streams?.within(at, FISH_R).pieces ?? []) if (!p.fall && p.depth > 0.5) l.push(unit(comb([p.a, 1], [p.b, 1]))); this.P.each((q, k) => { if (q.depth > 0.5 && k % 7 === 0) l.push(q.d); });
+      if (T.sample(at).bank < FISH_R + 30 || T.sample(at).height < 12) { const n = Math.abs(at[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], e = unit([n[1] * at[2] - n[2] * at[1], n[2] * at[0] - n[0] * at[2], n[0] * at[1] - n[1] * at[0]]), q: Vec3 = [e[1] * at[2] - e[2] * at[1], e[2] * at[0] - e[0] * at[2], e[0] * at[1] - e[1] * at[0]]; for (let r = 4; r <= FISH_R; r += 5) for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8; l.push(unit(comb([at, 1], [e, Math.cos(a) * r / R], [q, Math.sin(a) * r / R]))); } }
+      for (const d of l) { const m = near(T, d, at); if (m > FISH_R) continue; const zone = zoneOf(T, d), old = out.get(zone); if (old && old.m <= m) continue; const w = waterAt(T, d); if (!w || w.depth < 0.42 || (T.sample(d).kind === 'land' && !this.P.roomAt(d))) continue; let stand: Vec3 | null = null; for (let k = 1; k <= 30 && !stand; k++) { const q = unit(comb([d, Math.max(0, 1 - k * 0.7 / Math.max(1, m))], [at, Math.min(1, k * 0.7 / Math.max(1, m))])); if (groundRadius(T, q).water === null) stand = q; if (k * 0.7 > m) break; } if (!stand) continue; out.set(zone, { stand, at: d, zone, water: w.water, m, fish: fishAt({ water: w.water, depth: w.depth, ...this.h.climate(d) }) }); }
+      if (this.spots.size > 30) this.spots.clear(); this.spots.set(key, c = { t: min, l: [...out.values()].sort((a, b) => a.m - b.m).slice(0, 6) }); } return c.l.map(b => ({ ...b, left: roomFor(store.fish, b.zone, b.water, min) }));
   }
   dispose() { void this.keep(); this.view.dispose(); this.h.T.pools = null; }
 }
