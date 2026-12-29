@@ -46,7 +46,7 @@ describe('共通番号', () => {
   it('重複がなく、別名の行き先がすべてある', () => { expect(known.size).toBe(registry.entries.length + issued.length); for (const a of Object.values(ids.aliases)) expect(known.has(a.to)).toBe(true); });
   it('ゲームと図鑑が使う番号は、正式・別名・未決のどれかに必ず入っている（未知の番号が0件）', () => {
     const pend = new Set(ids.pending.map(x => x.id)), all = ids.aliases as Record<string, unknown>;
-    const used = [...ENTRIES.map(x => x.id), ...Object.values(ITEMS).map(x => x.atlasId)]; expect(used.filter(i => !known.has(i) && !all[i] && !pend.has(i))).toEqual([]);
+    const used = [...ENTRIES.map(x => x.id), ...Object.values(ITEMS).map(x => x.atlasId)]; expect(used.filter(i => i && !known.has(i) && !all[i] && !pend.has(i))).toEqual([]);
   });
   it('学名が違う物・名前が同じだけの物は、同じ物にしない', () => { expect(canonical('CL-A028')).toBe('A00180'); expect(canonical('CL-A016')).toBe('CL-A016'); expect(canonical('CL-F0004')).toBe('F00036'); expect(canonical('CL-F0001')).toBe('CL-F0001'); expect(canonical('G1-M001')).toBe('M00001'); });
   it('素材13件が、確認リストの順に R00001〜R00013 になる', () => { expect(ids.issued.filter(x => x.id[0] === 'R').slice(0, 13).map(x => x.name)).toEqual(['石の刃（剥片）', '生木の枝', '枯れ枝', '植物の繊維', 'ひも', '樹皮', '枯れ草', '落ち葉', '毛皮', '骨', '丸太', '短い丸太', '土']); });

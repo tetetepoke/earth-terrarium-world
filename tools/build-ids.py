@@ -1,6 +1,7 @@
 # 共通番号の表 data/ids.json と、図鑑の受領記録 data/atlas/registry.json を作る。
 # 使い方: python3 tools/build-ids.py 図鑑の atlas.csv
 # - 一度出した番号（issued）は、名前が変わっても消さず、使い回さない。新しい物は末尾に足す
+# - status: provisional は、最新の立体図鑑の台帳と照らし合わせるまでの暫定の番号。照らし合わせが済んだら status だけを消す。番号は変えない
 # - 動物は学名（属と種）が一致したときだけ「same」。名前だけの一致は、data/reviewed.json で確認ずみの物だけ「same」、ほかは「candidate」
 import csv, json, os, re, sys
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/'
@@ -19,7 +20,7 @@ def issue(prefix, name, src, note=None):
     for x in issued.values():
         if (x.get('from') or f"{x['id'][0]}:{x['name']}") == key: return x['id']
     n = max([int(i[1:]) for i in issued if i[0] == prefix] or [0]) + 1
-    i = f'{prefix}{n:05d}'; issued[i] = {'id': i, 'name': name, **({'from': src} if src else {}), **({'basis': note} if note else {})}
+    i = f'{prefix}{n:05d}'; issued[i] = {'id': i, 'name': name, **({'from': src} if src else {}), **({'basis': note} if note else {}), 'status': 'provisional'}
     return i
 
 for src in ['G1-M001', 'G1-M002', 'G1-R001']: issue('M', game[src]['name'], src)
