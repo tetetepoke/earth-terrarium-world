@@ -52,6 +52,7 @@ const smooth = (x: number) => { const u = x < 0 ? 0 : x > 1 ? 1 : x; return u * 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export class WorldTerrain {
+  /** 変える前の地面の、格子の点の高さ（node.ts の natural が使う）。地形の決め方を変えたら空にする */ readonly lattice = new Map<number, { h: number; safe: boolean }>();
   readonly grid: CubeSphereGrid;
   readonly R: number;
   /** セル1辺のおよその長さ [m] */

@@ -23,4 +23,5 @@ body:not([data-tab=earth]) .at-bar { display: none; }
   .at-bar, body.landed .at-bar { left: calc(var(--l) + 12px) !important; bottom: calc(var(--b) + 10px) !important; width: 280px !important; }
   .landed[data-tab=earth] #tabs { left: auto; right: calc(var(--r) + 12px); transform: none; }
 }
-#found .line { margin: -6px 0 10px; font-size: 14px; color: var(--muted, #b9c4ea); }
+#found .line { margin: -6px 0 10px; font-size: 14px; color: #55607f; font-weight: 700; }
+#found .pic { display: grid; place-items: center; height: 96px; font-size: 44px; font-weight: 800; color: #17245c; } #found p.pic { position: absolute; inset: 0; height: auto; margin: 0; font-size: 110px; }

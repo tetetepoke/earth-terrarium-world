@@ -6,7 +6,7 @@ import { groundRadius, hash } from '../terrain/node';
 import type { WorldTerrain } from '../terrain/terrain';
 import { comb, cross, unit } from '../terrain/vec';
 import { MATTER } from '../world/matter';
-import type { Body, Ores } from '../world/ores';
+import { spur, type Body, type Ores } from '../world/ores';
 import type { Kind, Nature } from './nature';
 
 /** 見える広さ [m]、作り直す歩いた長さ [m]、いちばん多い数 */ const FAR = 110, STEP = 14, MANY = 220, ROCKS = 60;
@@ -28,7 +28,7 @@ export class OreView {
     this.bodies = o.near(dir, FAR).map(x => x.b); const put = (m: THREE.InstancedMesh, i: number, d: Vec3, size: number, turn: number, sink: number, col: THREE.Color, flat: number) => { const g = groundRadius(this.T, d); if (g.water !== null) return null; const p = comb([d, g.r + size * (1 - sink) * flat]); up.setFromUnitVectors(Y, new THREE.Vector3(...d)); q.setFromAxisAngle(Y, turn).premultiply(up); M.compose(new THREE.Vector3(...comb([p, 1], [foot, -1])), q, new THREE.Vector3(size, size * flat, size * 0.85)); m.setMatrixAt(i, M); m.setColorAt(i, col); return p; };
     for (const b of this.bodies) {
       if (b.top > 0.6) continue; const main = C.set(MATTER[b.sys.cap[0][0]]?.color ?? 0x8b8378).clone(), E = unit(cross(Math.abs(b.d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], b.d)), U = cross(b.d, E);
-      for (let i = 0; i < (b.lode ? 14 : 5) && k < ROCKS; i++) { const a = hash(b.seed, i, 71) * 6.28, r = b.r * (b.lode ? 0.7 : 0.35) * hash(b.seed, i, 73) / R, d = unit(comb([b.d, 1], [E, Math.cos(a) * r], [U, Math.sin(a) * r])), s = 0.5 + 0.7 * hash(b.seed, i, 79); if (put(this.rocks, k, d, s, a, 0.55, gray.clone().lerp(main, 0.25 + 0.45 * hash(b.seed, i, 83)), 0.7)) k++; }
+      for (let i = 0; i < (b.lode ? 24 : 5) && k < ROCKS; i++) { const a = hash(b.seed, i, 71) * 6.28, r = (b.lode ? 5 : b.r * 0.25) * hash(b.seed, i, 73) / R, [cx, cy] = b.lode ? spur(b, i % 4) : [0, 0], d = unit(comb([b.d, 1], [E, Math.cos(a) * r + cx / R], [U, Math.sin(a) * r + cy / R])), s = 0.45 + 0.8 * hash(b.seed, i, 79) ** 2; if (put(this.rocks, k, d, s, a, 0.55, gray.clone().lerp(main, 0.25 + 0.45 * hash(b.seed, i, 83)), 0.7)) k++; }
       for (const s of o.stones(b)) { if (n >= MANY) break; const kind = gemKind(s.item); if (Math.hypot(...comb([s.d, 1], [dir, -1])) * R > FAR || !(this.N.stock(s.id, kind)[s.item] >= 1)) continue; const p = put(this.gems, n, s.d, s.size, s.turn, 0.25, C.set(MATTER[s.item]?.color ?? 0x8c8f98), 0.8); if (p) { n++; this.list.push({ id: s.id, item: s.item, at: p, d: s.d, kind }); } }
     }
     this.gems.count = n; this.rocks.count = k; for (const m of [this.gems, this.rocks]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }

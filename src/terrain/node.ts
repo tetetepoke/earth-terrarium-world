@@ -116,6 +116,8 @@ export const latticeDir = (f: number, i: number, j: number) => faceToDir(f, -1 +
 /** 変える前の地面：いちばん細かい格子の三角形の上の高さ */
 export function natural(T: WorldTerrain, d: Vec3): { r: number; water: number | null; slope: number; gx: number; gy: number } {
   const p = dirToFace(d[0], d[1], d[2]), M = 2 ** MAX_LEVEL * SEG, x = (p.s + 1) / 2 * M, y = (p.t + 1) / 2 * M, i = Math.min(M - 1, Math.floor(x)), j = Math.min(M - 1, Math.floor(y)), u = x - i, v = y - j, st = nodeSize(T.R, MAX_LEVEL) / SEG;
-  const h = (a: number, b: number) => T.sample(faceToDir(p.f, -1 + (i + a) * 2 / M, -1 + (j + b) * 2 / M), st).height, A = h(0, 0), D = h(1, 1), B = u >= v ? h(1, 0) : h(0, 1), gx = u >= v ? B - A : D - B, gy = u >= v ? D - B : B - A, H = A + gx * u + gy * v;
+  // 同じ格子の点を、動物や仲間が毎コマ何度も調べるので、覚えておく。safe：陸で、水ぎわから12 m より遠い
+  const L = T.lattice, q = (a: number, b: number) => { const k = ((i + a) * (M + 1) + j + b) * 6 + p.f; let o = L.get(k); if (!o) { if (L.size > 50000) L.clear(); const s = T.sample(faceToDir(p.f, -1 + (i + a) * 2 / M, -1 + (j + b) * 2 / M), st); L.set(k, o = { h: s.height, safe: s.kind === 'land' && s.height > 1.5 && s.bank > 12 }); } return o; }, a0 = q(0, 0), d0 = q(1, 1), b0 = u >= v ? q(1, 0) : q(0, 1), A = a0.h, D = d0.h, B = b0.h, gx = u >= v ? B - A : D - B, gy = u >= v ? D - B : B - A, H = A + gx * u + gy * v;
+  if (a0.safe && b0.safe && d0.safe) return { r: T.R + H, gx: gx / st, gy: gy / st, slope: Math.hypot(gx, gy) / st, water: null };
   const s = T.sample(d, st); return { r: T.R + H, gx: gx / st, gy: gy / st, slope: Math.hypot(gx, gy) / st, water: s.water !== null && s.water > H ? T.R + s.water : null };
 }

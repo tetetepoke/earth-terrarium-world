@@ -84,7 +84,7 @@ export interface Spot extends GeoPos { name?: string; facing?: number }
 /** 沢ができる前に作った物の場所。そのまわりの地面と水は変えない（1度だけ調べて、記録に残す） */
 function madeBefore(s: WorldStore): [number, number][] { const c = s.camp, o: [number, number][] = [...c.houses, ...c.fires, ...(c.village ? [c.village] : []), ...s.orders].map(p => [p.lat, p.lon]); for (const l of s.land.keys()) { const [f, x, y] = l.slice(3).split('/').map(Number), M = 2 ** MAX_LEVEL, g = toGeo(faceToDir(f, -1 + (x + 0.5) * 2 / M, -1 + (y + 0.5) * 2 / M)); o.push([g.lat, g.lon]); } for (const f of s.folk) if (f.p.role !== 'wild') o.push([f.homeLat, f.homeLon]); return [...new Map(o.map(p => [p.map(v => v.toFixed(5)).join(), p])).values()].slice(0, 400); }
 /** 湖を入れる前に建てた家が湖の中になるときは、そこを島として残す */
-function islands(t: { T: WorldTerrain; src: TerrainSource }, at: Vec3[]) { t.T.keep = []; t.T.keep = t.src.keep = at.filter(d => t.T.sample(d).kind === 'lake'); }
+function islands(t: { T: WorldTerrain; src: TerrainSource }, at: Vec3[]) { t.T.keep = []; t.T.keep = t.src.keep = at.filter(d => t.T.sample(d).kind === 'lake'); t.T.lattice.clear(); }
 const GREY = new THREE.Color(), RAIN_LOW = new THREE.Color('#aebccb'), RAIN_TOP = new THREE.Color('#7f91a8');
 const NOON_LOW = new THREE.Color('#c4e0f7'), NOON_TOP = new THREE.Color('#3f86d8'), NOON_SKY = new THREE.Color('#cfe6ff'), DUSK = new THREE.Color('#f3a06c');
 const TALL = 1.6, HIGH = 5000, PITCH = 0.42, JUMP = 6.6, FALL = 22; // 高さ約1 m、0.6秒
@@ -93,6 +93,7 @@ export interface WalkHost { store: WorldStore; fauna(): Promise<FaunaSource | nu
 
 /** 主人公：探検家C。土地を移っても、同じ物を使い回す */
 const readHero = once(() => retry(() => new GLTFLoader().loadAsync(new URL('./play/atlas/models/HERO_C_primitive.glb', location.href).href)));
+/** 地球の計算を待つ間に、主人公の形を先に受け取っておく */ export const warmUp = () => void readHero().catch(() => {});
 /** 仲間が持ったときの戦い方の説明 */
 const armText = (i: string) => { const s = styleOf(i); return s.close ? `相手に近づいて戦う：強さ${Math.round(s.power[0])}〜${Math.round(s.power[1])}` : `${s.range} m まで離れて戦う：強さ${Math.round(s.power[0])}〜${Math.round(s.power[1])}。狩りの仕事にも使う`; };
 export class Walk {
@@ -822,7 +823,7 @@ export class Walk {
     const T = this.target; this.mark.visible = !!T && this.dist < 60; if (T) { this.mark.position.copy(rel(this.ground.where(T.t))).addScaledVector(V(up), (T.t.shape < 5 ? 2.5 : T.t.shape === 9 ? 1.45 : 1) + Math.sin(this.clock * 4) * 0.05); this.mark.quaternion.copy(this.pin.quaternion); }
     if (this.frames % 20 === 1) { const t = `🗺 ${esc(this.place())}<small>高さ ${Math.max(0, Math.round(this.radius - this.T.R)).toLocaleString()} m・${this.skyIcon()} ${this.temp()}℃・${this.time()}</small>`, b = $('.where', this.root); if (b.innerHTML !== t) b.innerHTML = t; }
     { const v = this.fishing.view, t = this.tool; if (v) { v.group.visible = this.dist < 60; let tip: THREE.Vector3 | null = null; if (t && this.fishing.float) { t.obj.updateWorldMatrix(true, false); tip = t.obj.localToWorld(new THREE.Vector3(0, (ITEMS[t.id].holdM ?? 1.7) * 0.88, 0.08)); } this.fishing.draw(rel, $('#sheet').hidden ? dt : 0, tip); } }
-    this.gl.render(this.scene, this.cam);
+    if (this.started || this.frames % 30 === 0) this.gl.render(this.scene, this.cam); // 地面がそろうまでは幕の下なので、描く手間をはぶく
   }
   private cell() { return this.cellOf(this.dir); }
   private cellOf(d: Vec3) { return this.T.grid.cellAt(...this.T.riverDir(d)); }

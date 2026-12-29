@@ -9,6 +9,8 @@ import { allItems, cellsOf } from '../src/atlas/items';
 import { parseGeo } from '../src/earth/geo-data';
 import { ELEMS, MATTER } from '../src/world/matter';
 import { BELTS, SYSTEMS, dirOf, effort, gradeOf, parseOres } from '../src/world/ores';
+import { MAX_LEVEL, SEG, natural, nodeSize } from '../src/terrain/node';
+import { terrainOf } from '../src/terrain/world';
 import ids from '../data/ids.json';
 const BASE = 'vendor/earth-terrarium/public/earth/earth-data.bin', un = (p: string) => { const r = gunzipSync(readFileSync(p)); return r.buffer.slice(r.byteOffset, r.byteOffset + r.length) as ArrayBuffer; };
 const e = parseEarth(un(BASE)), g = parseGeo(un('data/earth/earth-geo.bin'), e), O = g.ores = parseOres(un('data/earth/earth-ores.bin'), e, g), land = [...Array(e.cells).keys()].filter(c => e.f.depth[c] <= 0), mid = (c: number) => [...e.grid.center.slice(c * 3, c * 3 + 3)] as Vec3;
@@ -32,7 +34,7 @@ describe('補完した鉱床', () => {
   it('同じ場所は、いつ見ても同じ。大きな鉱床のそばで掘ると、その鉱石が出る。外では出ない', () => {
     const l = O.lodes.find(x => x.sys.key === 'porphyry' && x.top === 0)!, d = dirOf(l), n = O.near(d, 200); expect(n[0].b.lode).toBe(l); expect(JSON.stringify(O.near(d, 3000).map(x => x.b.id))).toBe(JSON.stringify(parseOres(un('data/earth/earth-ores.bin'), e, g).near(d, 3000).map(x => x.b.id)));
     const got: Record<string, number> = {}; for (let i = 0; i < 40; i++) for (let j = 0; j < 40; j++) for (let k = 0; k < 16; k++) { const x = O.dig([n[0].b], d, 5000 + i, 7000 + j, (k + 0.5) / 2); if (x) got[x] = (got[x] ?? 0) + 1; } expect(got.copper_ore).toBeGreaterThan(got.native_copper); expect(got.copper_sulfide).toBeGreaterThan(100); const all = Object.values(got).reduce((a, x) => a + x, 0) / 25600; expect(all).toBeGreaterThan(0.1); expect(all).toBeLessThan(0.4); const far: Vec3 = dirOf({ lat: l.lat + 0.01, lon: l.lon }); expect(O.dig([n[0].b], far, 1, 1, 1)).toBeNull();
-    const s = O.stones(n[0].b); expect(s.length).toBe(26); for (const x of s) { expect(x.id).toMatch(/^o1:[\d/]+:\d+$/); expect(MATTER[x.item]).toBeTruthy(); } expect(new Set(s.map(x => x.id)).size).toBe(26);
+    const s = O.stones(n[0].b); expect(s.length).toBe(32); for (const x of s) { expect(x.id).toMatch(/^o1:[\d/]+:\d+$/); expect(MATTER[x.item]).toBeTruthy(); } expect(new Set(s.map(x => x.id)).size).toBe(32);
   });
 });
 describe('鉱石・金属・元素の図鑑', () => {
@@ -40,4 +42,9 @@ describe('鉱石・金属・元素の図鑑', () => {
     const known = new Map(ids.issued.map(x => [x.id, x.name])), l = allItems(); expect(new Set(l.map(x => x.id)).size).toBe(l.length); for (const m of Object.values(MATTER)) { expect(known.get(m.atlas)).toBe(m.name); expect(m.els.length).toBeGreaterThan(0); } for (const x of ELEMS) expect(known.get(x.id)).toBe(x.name); expect(l.filter(x => x.cat === 'metal').length).toBe(12); expect(l.filter(x => x.cat === 'element').length).toBe(ELEMS.length); expect(MATTER.bronze_bar.kind).toBe('alloy'); expect(MATTER.copper_bar.kind).toBe('metal'); for (const x of l.filter(x => ['metal', 'element'].includes(x.cat))) { expect(x.features.length).toBeGreaterThan(10); expect(x.line).toBeTruthy(); }
   });
   it('鉱石は、ありそうな場所を地球で見られる。どの鉱脈の物も、持ち物として使える', () => { for (const s of SYSTEMS) for (const [i] of [...s.cap, ...s.deep]) { expect(MATTER[i], i).toBeTruthy(); expect(ITEMS[i].atlasId).toBe(MATTER[i].atlas); } const c = cellsOf(MATTER.tin_ore.atlas, g, x => e.f.depth[x] > 0); expect(c.cells.length).toBeGreaterThan(100); expect(c.cells.length).toBeLessThan(3000); expect(cellsOf('M00004', g, x => e.f.depth[x] > 0).cells.length).toBe(0); });
+});
+describe('地面の高さを覚えておく仕組み', () => {
+  it('覚えた高さと、そのつど計算した高さは、まったく同じ。水ぎわでも、水の有無が変わらない', () => {
+    const T = terrainOf(e, g).T; let wet = 0, dry = 0; for (let k = 0; k < 40; k++) { const c = land[k * 197 % land.length], o = mid(c); for (let q = 0; q < 60; q++) { const v: Vec3 = [o[0] + Math.sin(q * 1.7 + k) * 2e-5 * q, o[1] + Math.cos(q * 2.3) * 2e-5 * q, o[2] + Math.sin(q * 0.9) * 2e-5 * q], l = Math.hypot(...v), d: Vec3 = [v[0] / l, v[1] / l, v[2] / l]; T.lattice.clear(); const a = natural(T, d), b = natural(T, d); expect(b).toEqual(a); const s = T.sample(d, nodeSize(T.R, MAX_LEVEL) / SEG); expect(a.water).toBe(s.water !== null && s.water > a.r - T.R ? T.R + s.water : null); if (a.water === null) dry++; else wet++; } } expect(dry).toBeGreaterThan(100); expect(wet).toBeGreaterThan(5);
+  });
 });

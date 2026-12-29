@@ -95,10 +95,12 @@ export class Ores {
   }
   /** 地表に落ちている鉱石のかけら。顔を出している鉱脈だけ */
   stones(b: Body): { id: string; item: string; d: Vec3; size: number; turn: number }[] {
-    if (b.top > 0.6) return []; const n = b.lode ? 26 : 9 + Math.floor(hash(b.seed, 5, 1) * 7), E = unit(cross(Math.abs(b.d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], b.d)), U = cross(b.d, E);
-    return Array.from({ length: n }, (_, k) => { const a = hash(b.seed, k, 11) * Math.PI * 2, r = b.r * Math.sqrt(hash(b.seed, k, 23)) * 0.95 / this.R; return { id: `o1:${b.lode ? `9/${b.lode.n}` : b.id.replace(/_/g, '/')}:${k}`, item: pick(b.sys.cap, hash(b.seed, k, 37)), d: unit(comb([b.d, 1], [E, Math.cos(a) * r], [U, Math.sin(a) * r])), size: 0.16 + 0.2 * hash(b.seed, k, 41), turn: hash(b.seed, k, 43) * 6.28 }; });
+    if (b.top > 0.6) return []; const n = b.lode ? 32 : 9 + Math.floor(hash(b.seed, 5, 1) * 7), E = unit(cross(Math.abs(b.d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], b.d)), U = cross(b.d, E);
+    return Array.from({ length: n }, (_, k) => { const a = hash(b.seed, k, 11) * Math.PI * 2, r = (b.lode ? 11 : b.r * 0.75) * Math.sqrt(hash(b.seed, k, 23)) / this.R, [cx, cy] = b.lode ? spur(b, k % 4) : [0, 0]; return { id: `o1:${b.lode ? `9/${b.lode.n}` : b.id.replace(/_/g, '/')}:${k}`, item: pick(b.sys.cap, hash(b.seed, k, 37)), d: unit(comb([b.d, 1], [E, Math.cos(a) * r + cx / this.R], [U, Math.sin(a) * r + cy / this.R])), size: 0.16 + 0.2 * hash(b.seed, k, 41), turn: hash(b.seed, k, 43) * 6.28 }; });
   }
 }
+/** 大きな鉱床は、4か所の露頭のまわりに、かけらが集まる。真ん中からの位置 [m] */
+export const spur = (b: Body, k: number): [number, number] => { const a = (k + hash(b.seed, k, 61) * 0.7) * Math.PI / 2, r = b.r * (0.25 + 0.45 * hash(b.seed, k, 67)); return [Math.cos(a) * r, Math.sin(a) * r]; };
 export const pick = (m: Mix, r: number) => { let t = r * m.reduce((a, x) => a + x[1], 0); return (m.find(x => (t -= x[1]) <= 0) ?? m[m.length - 1])[0]; };
 export const dirOf = (p: GeoPos) => toDir(p) as Vec3;
 const square = (d: Vec3) => { const p = dirToFace(d[0], d[1], d[2]), c = (v: number) => Math.max(0, Math.min(M - 1, Math.floor((v + 1) / 2 * M))); return `${p.f}/${c(p.s)}/${c(p.t)}`; };
