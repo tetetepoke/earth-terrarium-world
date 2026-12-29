@@ -4,16 +4,18 @@ import { NATURE_VERSION, SMALL_LEVEL, STRIDE, TREE_LEVEL, buildGrove, nodeSize, 
 import type { WorldTerrain } from '../terrain/terrain';
 import { comb, cross, unit } from '../terrain/vec';
 import type { Kind, Nature } from './nature';
+import { SYSTEMS } from '../world/ores';
 
 /** 探せる広さ [m] */
 export const SEEK_FAR = 400;
 const SMALL = new Set(['stone', 'flint', 'fiber', 'dry_grass']), TREES = new Set(['branch', 'dry_branch', 'leaves', 'bark']);
+/** 地面に落ちている鉱石 */ const PICKED = new Set(SYSTEMS.flatMap(s => s.cap.map(c => c[0])));
 /** 作る物の材料は、もとの材料を探す */
 const FROM: Record<string, string> = { cord: 'dry_grass', flake: 'flint' };
 export interface Spot { item: string; id: string; kind: Kind; at: Vec3; m: number }
 /** 足りない材料のうち、はじめの1つを探せるなら、その名前 */
 export function toSeek(items: Record<string, number>, r: { need: Partial<Record<string, number>>; tools?: string[] }): string | null {
-  const i = [...Object.entries(r.need), ...(r.tools ?? []).map(t => [t, 1] as const)].find(([k, n]) => (items[k] ?? 0) < n!)?.[0], s = i && (FROM[i] ?? i); if (!s || (s !== i && (items[s] ?? 0) >= (s === 'dry_grass' ? 4 : 1))) return null; return SMALL.has(s) || TREES.has(s) ? s : null;
+  const i = [...Object.entries(r.need), ...(r.tools ?? []).map(t => [t, 1] as const)].find(([k, n]) => (items[k] ?? 0) < n!)?.[0], s = i && (FROM[i] ?? i); if (!s || (s !== i && (items[s] ?? 0) >= (s === 'dry_grass' ? 4 : 1))) return null; return SMALL.has(s) || TREES.has(s) || PICKED.has(s) ? s : null;
 }
 /** 近い所から順に、少しずつ広げて探す */
 export function seek(T: WorldTerrain, cl: Climate, N: Nature, me: Vec3, item: string): Spot | null {

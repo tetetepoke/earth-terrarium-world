@@ -79,3 +79,5 @@ label.rename input { width: 100%; }
 /* 畑の水：ちょうどよい所の印 */
 .bond > div:has(.fit) { position: relative; } .bond i.fit { position: absolute; top: 0; background: #7ed67a66; box-shadow: inset 2px 0 #7ed67a, inset -2px 0 #7ed67a; }
 #walk .trio { flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 36px); } @media (orientation: landscape) and (max-height: 520px) { #walk .trio { max-width: calc(100vw - 340px); } }
+.traits { margin: 8px 0 4px; display: grid; gap: 5px; } .traits div { display: grid; grid-template-columns: 6.2em 1fr; align-items: center; } .traits dt { font-size: 13px; color: var(--muted); } .traits dd { margin: 0; position: relative; display: flex; align-items: center; min-height: 20px; border-radius: 8px; background: #ffffff14; overflow: hidden; } .traits dd i { position: absolute; inset: 0 auto 0 0; background: #3f6fd1; } .traits dd span { position: relative; padding: 0 8px; font-size: 12px; font-weight: 700; }
+.how { margin: -4px 0 10px; font-size: 13px; line-height: 1.5; color: var(--muted); } .notes small { display: block; font-size: 12px; color: var(--muted); }

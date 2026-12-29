@@ -8,7 +8,9 @@ import { MAX_LEVEL, SEG, hash, latticeDir, nodeSize, type Climate } from '../ter
 import { HARD, strataAt, type Layer, type Strata } from '../terrain/strata';
 import type { WorldTerrain } from '../terrain/terrain';
 import { comb, cross, unit } from '../terrain/vec';
-import { DIGGERS, FILLERS, ORES, UNIT, YIELD, bestDigger, fillable, gain, spend, type Pile } from './dig-tools';
+import type { Body } from '../world/ores';
+import { yieldOf } from './invent';
+import { biteOf, DIGGERS, FILLERS, ORES, UNIT, YIELD, bestDigger, fillable, gain, spend, type Pile } from './dig-tools';
 
 /** となりの点（約60 cm）との、高さの差の限り [mm]。これより急だと、くずれる */ export const STEEP = 1500;
 /** 掘れる深さと、盛れる高さ [m]。元の地面から */ export const MAX_DIG = 8, MAX_PILE = 6;
@@ -19,7 +21,7 @@ export const LIMITS = { stone: { dig: MAX_DIG, pile: MAX_PILE }, bronze: { dig: 
 /** 四角のふちまで平らにするために、外側へ余分にならす幅 [m]（点どうしの間かく分） */ export const PAD = 0.9;
 export interface Vert { f: number; i: number; j: number; d: Vec3; /** 中心から見た位置 [m] */ x: number; z: number; /** 元の高さ [m] */ base: number; /** 今と、いちばん深く掘ったときの差 [mm] */ now: number; low: number; dry: boolean }
 export interface Move { v: Vert; to: number }
-export interface Cut { /** 層ごとの量 [L] */ litres: Partial<Record<Layer, number>>; ores: string[] }
+export interface Cut { /** 層ごとの量 [L] */ litres: Partial<Record<Layer, number>>; ores: string[]; /** かたくて、くだけてしまった鉱石の数 */ lost?: number }
 /** 1つの仕事。moves を順に行えば終わる */
 export interface Plan { moves: Move[]; /** 掘る量・盛る量 [m³] */ cut: number; fill: number; litres: Partial<Record<Layer, number>>; /** いちばん固い層 */ power: number; /** できあがりの高さ [m]（地球の半径から） */ level?: number; verts: Vert[] }
 export type Trouble = 'edge' | 'water' | 'full' | 'steep' | 'deep' | 'high' | 'none';
@@ -46,16 +48,23 @@ export class Digging {
     for (let j = cj - nj; j <= cj + nj; j++) for (let i = ci - ni; i <= ci + ni; i++) { const v = this.vert(p.f, i, j, F, w, h); if (v) l.push(v); } return l;
   }
   /** 足もとの地面の下：層と深さ、出るかもしれない鉱物（図鑑の番号） */
-  under(d: Vec3): { strata: Strata; ores: string[] } { const p = dirToFace(...d), v = { f: p.f, i: Math.floor((p.s + 1) / 2 * GRID), j: Math.floor((p.t + 1) / 2 * GRID), d } as Vert; return { strata: this.strata(v), ores: this.minerals(v).map(m => m.split(':')[0]) }; }
+  under(d: Vec3): { strata: Strata; ores: string[]; bodies: Body[] } { const p = dirToFace(...d), v = { f: p.f, i: Math.floor((p.s + 1) / 2 * GRID), j: Math.floor((p.t + 1) / 2 * GRID), d } as Vert; return { strata: this.strata(v), ores: this.minerals(v).map(m => m.split(':')[0]), bodies: this.bodies(v).filter(b => Math.hypot(b.d[0] - d[0], b.d[1] - d[1], b.d[2] - d[2]) * this.T.R < b.r) }; }
   /** 点1つが受け持つ広さ [m²]。まとまりごとに決まった値を使うので、掘った量と埋めた量がずれない */
   area(v: Vert) { const i = (v.i >> 6 << 6) + 32, j = (v.j >> 6 << 6) + 32, o = latticeDir(v.f, i, j), a = comb([latticeDir(v.f, i + 1, j), 1], [o, -1]), b = comb([latticeDir(v.f, i, j + 1), 1], [o, -1]); return Math.hypot(...cross(a, b)) * this.T.R ** 2; }
   private strata(v: Vert): Strata { const M = 2 ** MAX_LEVEL - 1; return strataAt(this.T, this.cl, v.f, Math.min(M, v.i >> 6), Math.min(M, v.j >> 6)); }
   /** その土地で出るかもしれない鉱物（図鑑の番号）と、出やすさ */
   private minerals(v: Vert): string[] { if (!this.geo) return []; const w = this.T.riverDir(v.d), c = this.T.grid.cellAt(w[0], w[1], w[2]); let o = this.finds.get(c); if (!o) this.finds.set(c, o = findsAt(this.geo, c).filter(x => x.how !== 'deep' && ORES[x.id]).map(x => `${x.id}:${x.how}`)); return o; }
   /** 1つの点を to [mm] まで下げたときに取れる物。あとから入れた土は、土にもどるだけ */
-  cutBy(v: Vert, to: number, out: Cut = { litres: {}, ores: [] }): Cut {
+  cutBy(v: Vert, to: number, out: Cut = { litres: {}, ores: [] }, bite = 9): Cut {
     const A = this.area(v), add = (k: Layer, mm: number) => { if (mm > 0) out.litres[k] = (out.litres[k] ?? 0) + mm * A; }, solid = Math.min(v.now, v.low); add('soil', v.now - Math.max(to, solid)); if (to >= solid) return out;
-    const s = this.strata(v); let top = 0; for (const [k, b] of s.layers) { const a0 = Math.max(top * 1000, -solid), b0 = Math.min(b * 1000, -to); if (b0 > a0) { add(k, b0 - a0); if (!(v.i & 1) && !(v.j & 1)) for (let n = Math.floor(a0 / 500); n < Math.floor(b0 / 500); n++) { const r = hash(v.i / 16, v.j / 16, n + v.f * 64); let p = 0; for (const m of this.minerals(v)) { const [id, how] = m.split(':'); if (!ORES[id].layers.includes(k)) continue; p += how === 'deposit' ? 0.2 : 0.06; if (r < p) { out.ores.push(ORES[id].item); break; } } if (r > 0.9 && k === 'rock' && s.rock === 4) out.ores.push('flint'); if (r > 0.72 && k === 'sand' && s.rock < 3) out.ores.push('iron_sand'); /* 砂鉄は岩からくずれ出る。鉱床の科学計算には無いので、岩の種類だけで決める（ゲームの決まり） */ } } top = b; } return out;
+    const s = this.strata(v); let top = 0; for (const [k, b] of s.layers) { const a0 = Math.max(top * 1000, -solid), b0 = Math.min(b * 1000, -to); if (b0 > a0) { add(k, b0 - a0); if (!(v.i & 1) && !(v.j & 1)) for (let n = Math.floor(a0 / 500); n < Math.floor(b0 / 500); n++) { const r = hash(v.i / 16, v.j / 16, n + v.f * 64); let p = 0; for (const m of this.minerals(v)) { const [id, how] = m.split(':'); if (!ORES[id].layers.includes(k)) continue; p += how === 'deposit' ? 0.2 : 0.06; if (r < p) { out.ores.push(ORES[id].item); break; } } if (r > 0.9 && k === 'rock' && s.rock === 4) out.ores.push('flint'); if (r > 0.72 && k === 'sand' && s.rock < 3) out.ores.push('iron_sand'); /* 砂鉄は岩からくずれ出る。鉱床の科学計算には無いので、岩の種類だけで決める（ゲームの決まり） */ } } top = b; } this.lode(v, solid, to, out, bite); return out;
+  }
+  private veins = new Map<string, Body[]>();
+  /** 補完した鉱脈。約38 m 四方ごとに、とどく鉱脈を覚えておく */
+  bodies(v: Pick<Vert, 'f' | 'i' | 'j'>): Body[] { const o = this.geo?.ores; if (!o) return []; const k = `${v.f}/${v.i >> 6}/${v.j >> 6}`; let l = this.veins.get(k); if (!l) { if (this.veins.size > 600) this.veins.clear(); this.veins.set(k, l = o.near(latticeDir(v.f, (v.i >> 6 << 6) + 32, (v.j >> 6 << 6) + 32), 34).map(x => x.b)); } return l; }
+  /** 鉱脈を通った分の鉱石。bite：道具が鉱脈を割る力。足りないと、くだけて取れないことがある */
+  private lode(v: Vert, solid: number, to: number, out: Cut, bite: number) {
+    const l = this.bodies(v); if (!l.length) return; const o = this.geo!.ores!; for (let n = Math.floor(-solid / 500); n < Math.floor(-to / 500); n++) { const x = o.dig(l, v.d, v.i, v.j, (n + 0.5) / 2); if (!x) continue; const hard = l.find(b => b.sys.cap.some(q => q[0] === x) || b.sys.deep.some(q => q[0] === x))?.sys.hard ?? 2; if (hash(v.j + 3, v.i + 5, n + 91) < yieldOf(bite, hard)) out.ores.push(x); else out.lost = (out.lost ?? 0) + 1; }
   }
   /** 変える点から、仕事を作る */
   /** skip：水の中の点だけをよける。水ぎわまで掘れば、水が流れこむ */
@@ -131,7 +140,7 @@ export class Job {
     while (sec > 0 && !this.over) {
       const f = this.fills[0], need = f ? (f.to - f.v.now) * this.D.area(f.v) : Infinity;
       if (f && fillable(pile) + 0.01 >= need) { spend(pile, need); sec -= need / 1000 / DIGGERS[bestDigger(pile.items, 0)!].rate; moves.push(this.fills.shift()!); continue; }
-      const c = this.cuts[0]; if (!c) { this.stop = '土がたりなくなりました'; break; } const o = this.D.cutBy(c.v, c.to); let ok = true;
+      const c = this.cuts[0]; if (!c) { this.stop = '土がたりなくなりました'; break; } const rock = bestDigger(pile.items, 2), o = this.D.cutBy(c.v, c.to, undefined, biteOf(rock ?? bestDigger(pile.items, 0)!)); let ok = true;
       for (const [k, l] of Object.entries(o.litres) as [Layer, number][]) { if (l < 0.01) continue; const t = bestDigger(pile.items, HARD[k]); if (!t) { ok = false; break; } used[t] = (used[t] ?? 0) + l / 1000; sec -= l / 1000 / DIGGERS[t].rate; } if (!ok) { this.stop = '固い所に当たりました。使える道具がありません'; break; }
       for (const [k, l] of Object.entries(o.litres) as [Layer, number][]) gain(pile, YIELD[k], l); for (const i of o.ores) { pile.items[i] = (pile.items[i] ?? 0) + 1; ores.push(i); } moves.push(this.cuts.shift()!);
     }

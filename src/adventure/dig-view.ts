@@ -16,7 +16,7 @@ import type { Hands, WorldStore } from '../world/store';
 import { HOUSES, type Camp, type HouseKind } from './camp';
 import { hold, use } from './craft';
 import { Digging, Job, PAD, WHY, frameAt, type Frame3, type Move, type Plan } from './dig';
-import { DIGGERS, FILLERS, UNIT, bestDigger, fillable, gain, isDigger, litres, spend, YIELD, type Pile } from './dig-tools';
+import { biteOf, DIGGERS, FILLERS, UNIT, bestDigger, fillable, gain, isDigger, litres, spend, YIELD, type Pile } from './dig-tools';
 import type { Yard } from './yard';
 import { LONG, type Route } from './waterworks';
 type Taken = { id: string; stock: Record<string, number>; felled?: true };
@@ -78,7 +78,7 @@ export class Earthworks {
     if (typeof p === 'string') { this.down = false; return toast(p === 'none' ? hard ? this.tooHard(hard) : '急すぎて、これより深く掘れません。まわりから広げましょう' : WHY[p]); } if (no) { this.down = false; return toast(no); }
     if (hard && p.cut < 0.02) { this.down = false; return toast(this.tooHard(hard)); }
     const before = { ...this.h.store.bag }, ores: string[] = []; this.h.act(DIGGERS[t].sec, t);
-    window.setTimeout(() => { if (this.h.closed()) return; void this.mine(() => p.moves, h => { for (const [k, l] of Object.entries(p.litres) as [Layer, number][]) gain(h, YIELD[k], l); ores.length = 0; for (const m of p.moves) if (m.to < m.v.now) ores.push(...this.D.cutBy(m.v, m.to).ores); for (const i of ores) h.items[i] = (h.items[i] ?? 0) + 1; if (t !== 'hand' && use(h, t)) broke = true; return true; }).then(async ok => { if (!ok || this.h.closed()) return; const s = this.told(before, ores), n = await this.found(ores); if (this.h.closed()) return; if (broke) { this.down = false; toast(`${ITEMS[t].name}が壊れました`); } else if (s) toast(s + n); this.h.changed(); }).catch(this.h.oops); }, DIGGERS[t].sec * 600); let broke = false;
+    window.setTimeout(() => { if (this.h.closed()) return; void this.mine(() => p.moves, h => { for (const [k, l] of Object.entries(p.litres) as [Layer, number][]) gain(h, YIELD[k], l); ores.length = 0; for (const m of p.moves) if (m.to < m.v.now) ores.push(...this.D.cutBy(m.v, m.to, undefined, biteOf(t)).ores); for (const i of ores) h.items[i] = (h.items[i] ?? 0) + 1; if (t !== 'hand' && use(h, t)) broke = true; return true; }).then(async ok => { if (!ok || this.h.closed()) return; const s = this.told(before, ores), n = await this.found(ores); if (this.h.closed()) return; if (broke) { this.down = false; toast(`${ITEMS[t].name}が壊れました`); } else if (s) toast(s + n); this.h.changed(); }).catch(this.h.oops); }, DIGGERS[t].sec * 600); let broke = false;
   }
   private tooHard(k: Layer) { return k === 'rock' ? 'かたい岩です。「石のつるはし」を持つと掘れます' : `${LAYER[k]}の層です。素手では掘れません。「掘り棒」か「石のシャベル」を使いましょう`; }
   fill() {
