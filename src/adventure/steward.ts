@@ -42,7 +42,9 @@ export class Steward {
   }
   /** 村と、そのまわりの建物 */ private around(k: HouseKind): House[] { return this.h.hamlet.near(k, 110); }
   /** 時間がたっていたら、仕事をふり分ける */
-  async tick(force = false): Promise<void> {
+  tick(force = false): Promise<void> { return this.busy ? force ? this.run.then(() => this.tick(true)) : this.run : this.run = this.share(force); }
+  private run: Promise<void> = Promise.resolve();
+  private async share(force: boolean): Promise<void> {
     const h = this.h, t = h.now() / 1000; if (this.busy || (!force && Math.abs(t - this.at) < EVERY)) return; this.at = t; const H = h.hamlet, F = h.foreman, v = H.v, G = this.goals, autos = F.active.filter(o => o.auto); if (!v) return; this.busy = true;
     try {
       if (!G.on) { this.say.clear(); H.wish = null; for (const o of autos) await F.close(o.id); return; }
