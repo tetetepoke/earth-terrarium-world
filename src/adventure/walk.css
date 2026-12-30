@@ -88,3 +88,8 @@ label.rename input { width: 100%; }
 .two.four { grid-template-columns: repeat(4, 1fr); } .two.four button { padding: 0 2px; font-size: 14px; white-space: nowrap; }
 .items .goal .pm { display: flex; align-items: center; gap: 8px; } .items .goal .pm small { flex: 1; } .items .goal .pm button { min-width: 48px; padding: 0; font-size: 20px; }
 .two + .ways { margin-top: 10px; }
+
+.kara { background: #14215a; padding-bottom: 2px; } .kara canvas { display: block; width: 100%; max-width: 520px; margin: 0 auto; border-radius: 16px; touch-action: none; } .kara p { margin: 8px 0; }
+@media (orientation: portrait) { .kara { position: sticky; top: -20px; z-index: 2; padding-top: 4px; } }
+@media (orientation: landscape) and (max-height: 520px) { .kara { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; align-items: center; } }
+.kara-facts { flex-wrap: wrap; gap: 4px 16px; margin: 6px 0; } .kara-facts dt { font-size: 12px; } .kara-facts dd { font-size: 15px; }

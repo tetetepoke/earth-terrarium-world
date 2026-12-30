@@ -15,8 +15,12 @@ const NEW: Record<string, { id: string; name: string; icon: string; kg: number; 
   pulley: { id: 'T00020', name: '滑車', icon: '🎡', kg: 2, note: '溝のある小さな輪。1つ増やすごとに、引く力が少なくてすむ（引く長さは増える）', use: '小さな力で持ち上げる' },
   gear: { id: 'T00021', name: '木の歯車', icon: '⚙️', kg: 7, note: '板の輪に、木の歯を差しこんだ物。回る速さと力を変える', use: '回る速さと力を変える' },
   metal_gear: { id: 'T00022', name: '金属の歯車', icon: '⚙️', kg: 3, note: '型に流して作る歯車。木の歯車より、力をむだにしない', use: '力をむだにせず伝える' },
-  bearing: { id: 'T00023', name: '軸受け', icon: '⭕', kg: 0.6, note: '回る軸をささえる、なめらかな金属の輪。木どうしより、まさつが半分くらいになる', use: '軸のまさつを減らす' }
+  bearing: { id: 'T00023', name: '軸受け', icon: '⭕', kg: 0.6, note: '回る軸をささえる、なめらかな金属の輪。木どうしより、まさつが半分くらいになる', use: '軸のまさつを減らす' },
+  crank: { id: 'T00024', name: 'クランク', icon: '🔧', kg: 4, note: '軸の先に付ける、曲がった腕。回る動きと、行ったり来たりの動きを、たがいに変える', use: '回る動きを、往復の動きに変える' },
+  piston: { id: 'T00025', name: 'ピストン', icon: '🧯', kg: 9, note: '筒の中を、ぴったりの板が行き来する。風を送ったり、水をくみ上げたりする', use: '風や水を、おし出す' },
+  belt: { id: 'T00026', name: 'ベルト', icon: '➰', kg: 1.2, note: '皮をぬい合わせた、輪になった帯。はなれた滑車へ、回転を伝える', use: 'はなれた滑車を、一緒に回す' }
 };
+/** 機械の組み立て（karakuri.ts）だけに使う部品 */ export const MORE_PARTS = ['crank', 'piston', 'belt'];
 export type Part = 'board' | 'wheel' | 'axle' | 'pulley' | 'gear' | 'metal_gear' | 'bearing' | 'rope' | 'fitting' | 'nail';
 /** 番号の中のならび。順を変えると、前に作った物が別の物になる */
 export const PARTS: Part[] = ['board', 'wheel', 'axle', 'pulley', 'gear', 'metal_gear', 'bearing', 'rope', 'fitting', 'nail'];
@@ -36,6 +40,9 @@ export const PART_RECIPES = [
   { id: 'wheel_board', out: 'wheel', n: 1, need: { board: 2, nail: 4 }, tools: ['stone_axe'], minutes: 60, note: '板をはぎ合わせて、丸く切る' },
   { id: 'pulley', out: 'pulley', n: 2, need: { log_short: 1, branch: 1 }, tools: ['stone_axe', 'flake'], minutes: 40, note: '丸い木に、綱の通る溝をほる' },
   { id: 'gear', out: 'gear', n: 1, need: { board: 2, branch: 2 }, tools: ['stone_axe', 'flake'], minutes: 60, note: '板の輪に、かたい枝の歯を差しこむ' },
+  { id: 'crank', out: 'crank', n: 1, need: { axle: 1, fitting: 1 }, tools: ['stone_axe'], minutes: 40, note: '軸を切って、腕を直角につなぐ' },
+  { id: 'piston', out: 'piston', n: 1, need: { board: 2, hide: 1, fitting: 1 }, tools: ['stone_axe'], minutes: 60, note: '板の筒に、皮をまいた板をはめる' },
+  { id: 'belt', out: 'belt', n: 1, need: { hide: 1, cord: 1 }, tools: ['flake'], minutes: 30, note: '皮を帯に切り、ひもで輪にぬう' },
   ...metal('nail', 8, 1, ['copper_bar', 'bronze_bar', 'iron_bar', 'steel_bar'], BEAT, '細くたたきのばして、切る'),
   ...metal('fitting', 2, 1, ['copper_bar', 'bronze_bar', 'iron_bar', 'steel_bar'], BEAT, '帯にのばして、曲げる'),
   ...metal('metal_gear', 1, 3, ['bronze_bar', 'brass_bar', 'cast_iron'], POUR, '歯のある型に流す'),
