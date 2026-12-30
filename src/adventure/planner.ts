@@ -5,14 +5,15 @@ import { ALL_SPECIES, PLANT_CATALOG } from '@et/game/catalog';
 import { MATTER } from '../world/matter';
 import { TOOLS_TO_MAKE, TOOL_ROLES, missing, recipeName, suited } from './craft';
 import { hammerIn } from './forge-tools';
+import { GRIST, MACHINES, MAKES, gristFor, type Mach } from './machines';
 import { isInvented, read, recipeOf } from './invent';
 import { buildRecipe, readBuild } from './parts';
 import { AIRS, BEATS, BOOK, beaten, smelt, type Air, type Setup, type Vent } from './smelt';
 
 type Stock = Record<string, number>;
-export interface Place { furnace: boolean; brick: boolean; /** 水車の風 */ wind: boolean }
+export interface Place { furnace: boolean; brick: boolean; /** 水車の風 */ wind: boolean; /** 水車で動く機械。due：もう入っている材料と、できた物の合計 */ mills?: { id: number; mach: Mach; due: number }[] }
 /** 作業場での1回の仕事。need を使い、out ができる。道具は減らない */
-export interface Job { do: 'smelt' | 'beat' | 'make'; item: string; need: Stock; out: Stock; /** 炉のそばで行う */ hot: boolean; sec: number; name: string; /** 分かったことの番号 */ key?: string }
+export interface Job { do: 'smelt' | 'beat' | 'make' | 'run'; item: string; need: Stock; out: Stock; /** 炉のそばで行う */ hot: boolean; sec: number; name: string; /** 分かったことの番号 */ key?: string; /** 使う機械と、これから入れる分でほしい数。0 なら、できた物を取るだけ */ mill?: number; n?: number }
 export type Raw = 'wood' | 'mine' | 'gather' | 'hunt' | 'draw' | 'fish';
 export interface Fetch { do: Raw; item: string; n: number }
 export interface Lack { do: 'lack'; item: string; text: string }
@@ -43,10 +44,12 @@ export const recipesFor = (i: string): Recipe[] => TOOLS_TO_MAKE.filter(r => r.o
 const short = (i: string) => ITEMS[i].name.replace(/（.*）/, '');
 const has = (s: Stock, need: Stock) => Object.entries(need).every(([i, n]) => (s[i] ?? 0) >= n);
 
-interface Way { need: Stock; tools: string[]; n: number; job: (have: Stock) => Job }
+const runName = (m: Mach, item: string) => `${MACHINES[m].name}で${short(item)}を作る`;
+interface Way { need: Stock; tools: string[]; n: number; /** 1回の手間 */ ease?: number; job: (have: Stock) => Job }
 /** その物の作り方の全部。have は、たたく数や道具の選び方に使う */
 function waysOf(item: string, have: Stock, p: Place): Way[] {
-  const l: Way[] = []; if (p.furnace) {
+  const l: Way[] = []; for (const m of p.mills ?? []) if (MAKES[m.mach] === item) { const k = Math.min(8, Math.max(2, have.iron_bloom ?? 0)), ways: [Stock, number][] = m.mach === 'grind' ? GRIST.map(g => [{ [g]: gristFor(g) }, 1]) : m.mach === 'saw' ? [[{ log: 1 }, 5]] : m.mach === 'pump' ? [[{ bark_container: 1 }, 1]] : [[{ iron_bloom: k, charcoal: 1 }, Math.max(1, Math.floor(k * 0.95))]]; for (const [need, n] of ways) l.push({ need, tools: [], n, ease: 0.2, job: () => ({ do: 'run', item, need, out: { [item]: n }, hot: false, sec: 0, name: runName(m.mach, item), mill: m.id }) }); }
+  if (p.furnace) {
     for (const b of BEATS) if (b.to === item) { const k = Math.min(8, Math.max(b.key === 'wrought' ? 2 : 1, b.key === 'quench' ? 1 : have[b.from] ?? 0)), need = { ...b.need, [b.from]: k }, out = (h: Stock) => beaten(b, k, hammerIn(h)?.skill ?? 0.35); l.push({ need, tools: ['stone_anvil', 'hammer'], n: out(have), job: h => ({ do: 'beat', item, need, out: { [b.to]: out(h), ...b.back }, hot: true, sec: 9, name: b.name, key: b.key }) }); }
     for (const b of burnsFor(item, p)) l.push({ need: b.need, tools: b.gear, n: b.out[item], job: () => ({ do: 'smelt', item, need: b.need, out: b.out, hot: true, sec: 14, name: `${short(item)}を焼く`, key: b.key }) });
   }
@@ -59,16 +62,22 @@ function toil(item: string, n: number, have: Stock, p: Place, memo: Map<string, 
   const m = n - (have[item] ?? 0); if (m <= 0) return 0; const old = memo.get(item); if (old !== undefined) return old * m; if (depth > 8) return Infinity; memo.set(item, Infinity); // 自分にもどる作り方は使わない
   const raw = rawOf(item); let best = raw ? HARDSHIP[raw] * m : Infinity; for (const w of waysOf(item, have, p)) best = Math.min(best, effort(w, have, p, memo, depth, Math.ceil(m / w.n))); memo.set(item, best / m); return best;
 }
-function effort(w: Way, have: Stock, p: Place, memo: Map<string, number>, depth: number, times = 1): number { let c = 0.5 * times; for (const t of w.tools) if (!owned(t, have)) c += toil(t, 1, have, p, memo, depth + 1); for (const [i, k] of Object.entries(w.need)) c += toil(i, k * times, have, p, memo, depth + 1); return c; }
+function effort(w: Way, have: Stock, p: Place, memo: Map<string, number>, depth: number, times = 1): number { let c = (w.ease ?? 0.5) * times; for (const t of w.tools) if (!owned(t, have)) c += toil(t, 1, have, p, memo, depth + 1); for (const [i, k] of Object.entries(w.need)) c += toil(i, k * times, have, p, memo, depth + 1); return c; }
 
 /** item をあと n 個ふやすために、今できる次の1つ。いちばん手間の少ない作り方をたどる。作れなければ、何が足りないか */
 export function nextFor(item: string, n: number, have: Stock, p: Place, seen: ReadonlySet<string> = new Set()): Step {
+  // 機械に入っている分があれば、それを待って取る。足りない分だけ、材料を足す
+  const due = p.mills?.find(m => m.due > 0 && MAKES[m.mach] === item); if (due) { if (due.due < n) { const s = nextFor(item, n - due.due, have, { ...p, mills: p.mills!.map(m => m === due ? { ...m, due: 0 } : m) }, seen); if ('need' in s) return s; } return { do: 'run', item, need: {}, out: { [item]: Math.min(n, due.due) }, hot: false, sec: 0, name: runName(due.mach, item), mill: due.id, n: 0 }; }
   const lack = (text: string, i = item): Lack => ({ do: 'lack', item: i, text }), hot = !!MIX[item] || BEATS.some(b => b.to === item), raw = rawOf(item); if (seen.has(item)) return lack(`${short(item)}が足りません`); const deep = new Set([...seen, item]);
   const cost = (w: Way) => { const memo = new Map<string, number>([...deep].map(i => [i, Infinity])); return effort(w, have, p, memo, 0, Math.ceil(n / w.n)); }, l = waysOf(item, have, p).map(w => ({ w, c: cost(w) })).filter(x => x.c < Infinity).sort((a, b) => a.c - b.c)[0];
-  if (raw && (!l || HARDSHIP[raw] * n <= l.c)) return { do: raw, item, n }; if (l) { const t = l.w.tools.find(x => !owned(x, have)); if (t) return nextFor(t, 1, have, p, deep); for (const [i, k] of Object.entries(l.w.need)) { const m = k - (have[i] ?? 0); if (m > 0) return nextFor(i, m, have, p, deep); } return l.w.job(have); }
-  if (!p.furnace && (hot || (isInvented(item) && recipeOf(read(item)!, have).hot))) return lack('炉がありません。村に炉を建てると、精錬できます', 'furnace'); if (MIX[item] && !burnsFor(item, p).length) return lack(`${short(item)}には、もっと熱い火がいります。れんがの炉か、水車の送風機を用意してください`);
+  if (raw && (!l || HARDSHIP[raw] * n <= l.c)) return { do: raw, item, n }; if (l) { const t = l.w.tools.find(x => !owned(x, have)); if (t) return nextFor(t, 1, have, p, deep); for (const [i, k] of Object.entries(l.w.need)) { const m = k - (have[i] ?? 0); if (m > 0) return nextFor(i, m, have, p, deep); } const j = l.w.job(have); return j.do === 'run' ? { ...j, n } : j; }
+  if (!p.furnace && (hot || (isInvented(item) && recipeOf(read(item)!, have).hot))) return lack('炉がありません。村に炉を建てると、精錬できます', 'furnace'); if (MIX[item] && !burnsFor(item, p).length) return lack(`${short(item)}には、もっと熱い火がいります。れんがの炉か、水車の送風機を用意してください`, 'heat');
+  const mach = (Object.keys(MAKES) as Mach[]).find(m => MAKES[m] === item); if (mach && !waysOf(item, have, p).length) return lack(`${short(item)}を作るには、水車で動く「${MACHINES[mach].name}」がいります`);
   // 材料のどれかが行き止まり。そのわけを返す
   for (const w of waysOf(item, have, p)) for (const i of [...w.tools.filter(t => !owned(t, have)), ...Object.keys(w.need).filter(k => w.need[k] > (have[k] ?? 0))]) if (!deep.has(i)) { const s = nextFor(i, 1, have, p, deep); if (s.do === 'lack') return s; } return lack(`${short(item)}は、仲間には用意できません。物置に入れてください`);
 }
 /** その場の材料で、本当にできるか（保存の瞬間に確かめる） */
 export const doable = (j: Job, have: Stock) => has(have, j.need); export const knows = (key?: string) => !!key && key in BOOK; export { missing };
+
+/** item を n 個作るのに、途中で product が何個いるか（手持ちは数えない、おおよその数） */
+export function amountOf(item: string, n: number, product: string, p: Place, seen: ReadonlySet<string> = new Set()): number { if (item === product) return n; if (seen.has(item) || seen.size > 7 || rawOf(item)) return 0; const w = waysOf(item, {}, { ...p, mills: [] })[0], deep = new Set([...seen, item]); return w ? Object.entries(w.need).reduce((a, [i, k]) => a + amountOf(i, k * Math.ceil(n / w.n), product, p, deep), 0) : 0; }

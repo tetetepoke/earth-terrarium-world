@@ -9,6 +9,7 @@ import { ITEMS } from '@et/game/data';
 import { parseGeo } from '../src/earth/geo-data';
 import { Camp, type House } from '../src/adventure/camp';
 import { measure, siteFor } from '../src/adventure/mill-site';
+import { Sites } from '../src/adventure/scout';
 import { millMesh, postMesh, turn, wheelMesh } from '../src/adventure/mill-view';
 import { GRIST, LINK, MACHINES, blownBy, gristFor, network, powerOf, pumpedAt, ready, runAll, runOf, type Mach } from '../src/adventure/machines';
 import { fire } from '../src/adventure/smelt';
@@ -65,4 +66,10 @@ describe('本物の川に建てる', () => {
     const dry = goodCells(e.cells, c => e.env(c)).map(c => [0, 1, 2].map(i => T.grid.center[c * 3 + i]) as Vec3).find(d => T.sample(d).bank > 200 && !T.streams!.within(d, 60).pieces.length)!, q = unit(cross([0.3, 1, 0.2], dry)); expect(siteFor(T, dry, q)).toBeNull(); expect(measure(T, dry)).toBeNull();
   }, 60000);
   it('形がこわれず、回る', () => { const l = [wheel(), ...(Object.keys(MACHINES) as Mach[]).map((mach, k) => H(k + 2, 'mill', 3 + k, { mach, cogs: k % 4, items: { log: 3, acorn: 50, iron_bloom: 8, charcoal: 3 } }))], n = network(l, R); for (const h of l) { const o = h.kind === 'mill' ? millMesh(h) : wheelMesh(); turn(o, h, n, 1); expect(o.children.length).toBeGreaterThan(3); } expect(postMesh().children.length).toBeGreaterThan(2); const w = wheelMesh(); turn(w, l[0], n, 1); expect(w.getObjectByName('spin')!.rotation.x).not.toBe(0); });
+  it('仲間が水車を建てる所を探す。いちばん力の出る水辺と、軸のとどく小屋の所が決まる。重い計算は分けて進む', () => {
+    const e = parseEarth(load('vendor/earth-terrarium/public/earth/earth-data.bin')), { T } = terrainOf(e, parseGeo(load('data/earth/earth-geo.bin'), e)), cs = goodCells(e.cells, c => e.env(c)).filter((_, i) => i % 11 === 3).map(c => [0, 1, 2].map(i => T.grid.center[c * 3 + i]) as Vec3); let hit = 0; const slow: number[] = [];
+    for (const d0 of cs) { const p = T.streams!.within(d0, 500).pieces.find(q => q.fall); if (!p) continue; const c = unit(comb([p.a, 1], [unit(cross(p.a, [0.2, 1, 0.1])), 30 / T.R])), houses: House[] = [], G = T.sample.bind(T), S = new Sites({ T, houses: () => houses, center: () => c, problem: (_, d) => G(d).water !== null ? '水' : null, rot: () => 0, now: () => 0, land: () => 0 }); S.wheel(); let n = 1, w = undefined as ReturnType<Sites['wheel']>; while (w === undefined && n++ < 3000) { const t = performance.now(); w = S.wheel(); slow.push(performance.now() - t); }
+      if (!w) continue; hit++; const at = unit([Math.cos(w.lat * Math.PI / 180), 0, 0] as Vec3); void at; expect(w.watts).toBeGreaterThanOrEqual(80); expect(S.wheel()).toBe(w); houses.push({ id: 1, kind: 'waterwheel', lat: w.lat, lon: w.lon, rot: w.rot, watts: w.watts, rpm: w.rpm }); const m = S.mill('grind'); if (m) { expect(m.kind).toBe('mill'); houses.push({ id: 2, kind: 'mill', lat: m.lat, lon: m.lon, rot: 0 }); expect(network(houses, T.R).from.get(2)).toBe(1); expect(S.cogs(houses[1], 'grind')).toBe(m.cogs); } if (hit >= 4) break; }
+    slow.sort((a, b) => a - b); console.log('探す1回', slow.length, slow[slow.length >> 1].toFixed(1), slow[Math.floor(slow.length * 0.98)].toFixed(1)); expect(hit).toBeGreaterThan(1);
+  }, 120000);
 });
