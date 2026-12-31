@@ -7,13 +7,15 @@ import { TOOLS_TO_MAKE, TOOL_ROLES, missing, recipeName, suited } from './craft'
 import { hammerIn } from './forge-tools';
 import { GRIST, MACHINES, MAKES, gristFor, type Mach } from './machines';
 import { isInvented, read, recipeOf } from './invent';
-import { buildRecipe, readBuild } from './parts';
+import { HOUSES } from './camp';
+import { GOODS, type Station } from './goods';
+import { SAW, buildRecipe, readBuild } from './parts';
 import { AIRS, BEATS, BOOK, beaten, smelt, type Air, type Setup, type Vent } from './smelt';
 
 type Stock = Record<string, number>;
-export interface Place { furnace: boolean; brick: boolean; /** 水車の風 */ wind: boolean; /** 水車で動く機械。due：もう入っている材料と、できた物の合計 */ mills?: { id: number; mach: Mach; due: number }[] }
+export interface Place { furnace: boolean; brick: boolean; /** 水車の風 */ wind: boolean; /** 水車で動く機械。due：もう入っている材料と、できた物の合計 */ mills?: { id: number; mach: Mach; due: number }[]; /** 近くにある、工房の設備 */ st?: string[] }
 /** 作業場での1回の仕事。need を使い、out ができる。道具は減らない */
-export interface Job { do: 'smelt' | 'beat' | 'make' | 'run'; item: string; need: Stock; out: Stock; /** 炉のそばで行う */ hot: boolean; sec: number; name: string; /** 分かったことの番号 */ key?: string; /** 使う機械と、これから入れる分でほしい数。0 なら、できた物を取るだけ */ mill?: number; n?: number }
+export interface Job { do: 'smelt' | 'beat' | 'make' | 'run'; item: string; need: Stock; out: Stock; /** 炉のそばで行う */ hot: boolean; sec: number; name: string; /** 分かったことの番号 */ key?: string; /** 使う工房の設備 */ st?: Station; /** のこぎりを使う */ saw?: boolean; /** 使う機械と、これから入れる分でほしい数。0 なら、できた物を取るだけ */ mill?: number; n?: number }
 export type Raw = 'wood' | 'mine' | 'gather' | 'hunt' | 'draw' | 'fish';
 export interface Fetch { do: Raw; item: string; n: number }
 export interface Lack { do: 'lack'; item: string; text: string }
@@ -21,7 +23,7 @@ export type Step = Job | Fetch | Lack;
 
 /** 炉に入れる組み合わせ。結果は smelt() が決める */
 const MIX: Record<string, Stock[]> = {
-  charcoal: [{ log: 1 }, { log_short: 2 }, { dry_branch: 6 }], ash: [{ log_short: 2 }, { dry_branch: 4 }], coke: [{ coal: 4 }], brick: [{ clay: 4 }], glass: [{ sand: 4, ash: 1 }], quicklime: [{ limestone: 2 }],
+  charcoal: [{ log: 1 }, { log_short: 2 }, { dry_branch: 6 }], ash: [{ log_short: 2 }, { dry_branch: 4 }], coke: [{ coal: 4 }], brick: [{ clay: 4 }], ware: [{ raw_ware: 4 }, { raw_ware: 2 }], jar: [{ raw_jar: 2 }, { raw_jar: 1 }], glass: [{ sand: 4, ash: 1 }], quicklime: [{ limestone: 2 }],
   copper_bar: [{ copper_ore: 4 }, { roasted_copper: 4 }], roasted_copper: [{ copper_sulfide: 4 }], tin_bar: [{ tin_ore: 2 }, { placer_ore: 4 }], bronze_bar: [{ copper_bar: 6, tin_bar: 1 }], lead_bar: [{ lead_ore: 6 }], silver_bar: [{ silver_ore: 4 }], gold_bar: [{ gold_ore: 4 }, { placer_ore: 4 }], brass_bar: [{ copper_bar: 4, zinc_ore: 3, charcoal: 1 }],
   iron_bloom: [{ iron_ore: 6, charcoal: 2 }, { bog_iron: 6, charcoal: 2 }, { iron_sand: 6, charcoal: 2 }], steel_bar: [{ iron_bar: 4, charcoal: 2 }], cast_iron: [{ iron_ore: 4, charcoal: 4 }, { bog_iron: 4, charcoal: 4 }]
 };
@@ -40,7 +42,7 @@ const PLANT = new Set(PLANT_CATALOG.flatMap(p => p.parts.map(q => q.item as stri
 /** 元の材料の取り方 */
 export function rawOf(i: string): Raw | null { return i === 'log' ? 'wood' : i === 'water_bark' ? 'draw' : i === 'raw_fish' ? 'fish' : MATTER[i]?.kind === 'ore' && !DUG.has(i) || DUG.has(i) ? 'mine' : i === 'stone' || i === 'flint' || PLANT.has(i) ? 'gather' : BEAST.has(i) ? 'hunt' : null; }
 export const recipesFor = (i: string): Recipe[] => TOOLS_TO_MAKE.filter(r => r.out === i);
-/** 仲間に頼んで作れる物か */ export const makeable = (i: string) => !!MIX[i] || BEATS.some(b => b.to === i) || recipesFor(i).length > 0 || isInvented(i) || !!readBuild(i);
+/** 仲間に頼んで作れる物か */ export const makeable = (i: string) => !!MIX[i] || BEATS.some(b => b.to === i) || GOODS.some(g => g.out === i) || recipesFor(i).length > 0 || isInvented(i) || !!readBuild(i);
 const short = (i: string) => ITEMS[i].name.replace(/（.*）/, '');
 const has = (s: Stock, need: Stock) => Object.entries(need).every(([i, n]) => (s[i] ?? 0) >= n);
 
@@ -53,8 +55,9 @@ function waysOf(item: string, have: Stock, p: Place): Way[] {
     for (const b of BEATS) if (b.to === item) { const k = Math.min(8, Math.max(b.key === 'wrought' ? 2 : 1, b.key === 'quench' ? 1 : have[b.from] ?? 0)), need = { ...b.need, [b.from]: k }, out = (h: Stock) => beaten(b, k, hammerIn(h)?.skill ?? 0.35); l.push({ need, tools: ['stone_anvil', 'hammer'], n: out(have), job: h => ({ do: 'beat', item, need, out: { [b.to]: out(h), ...b.back }, hot: true, sec: 9, name: b.name, key: b.key }) }); }
     for (const b of burnsFor(item, p)) l.push({ need: b.need, tools: b.gear, n: b.out[item], job: () => ({ do: 'smelt', item, need: b.need, out: b.out, hot: true, sec: 14, name: `${short(item)}を焼く`, key: b.key }) });
   }
+  for (const g of GOODS) if (g.out === item && p.st?.includes(g.st)) l.push({ need: g.need, tools: g.tools ?? [], n: g.n, job: () => ({ do: 'make', item, need: { ...g.need }, out: { ...g.back, [g.out]: g.n }, hot: false, sec: Math.min(14, 5 + g.minutes / 6), name: `${short(item)}を作る`, st: g.st, saw: !!g.tools?.includes(SAW) }) });
   const inv = isInvented(item) ? recipeOf(read(item)!, have) : null; if (inv?.hot && !p.furnace) return l;
-  for (const r of inv ? [inv.recipe] : readBuild(item) ? [buildRecipe(readBuild(item)!)] : recipesFor(item)) l.push({ need: r.need as Stock, tools: r.tools ?? [], n: r.n, job: h => ({ do: 'make', item, need: { ...r.need } as Stock, out: { [r.out]: r.n }, hot: !!inv?.hot, sec: Math.min(12, 4 + (suited(h, r).minutes ?? 10) / 10), name: `${recipeName(r)}を作る` }) }); return l;
+  for (const r of inv ? [inv.recipe] : readBuild(item) ? [buildRecipe(readBuild(item)!)] : recipesFor(item)) l.push({ need: r.need as Stock, tools: r.tools ?? [], n: r.n, job: h => ({ do: 'make', item, need: { ...r.need } as Stock, out: { [r.out]: r.n }, hot: !!inv?.hot, sec: Math.min(12, 4 + (suited(h, r).minutes ?? 10) / 10), name: `${recipeName(r)}を作る`, saw: !!r.tools?.includes(SAW as never) }) }); return l;
 }
 const owned = (t: string, have: Stock) => have[t] > 0 || !!TOOL_ROLES[t]?.(have), HARDSHIP: Record<Raw, number> = { gather: 1, wood: 2, draw: 2, mine: 3, hunt: 4, fish: 3 };
 /** その物をそろえる手間。作れなければ Infinity */
@@ -72,6 +75,7 @@ export function nextFor(item: string, n: number, have: Stock, p: Place, seen: Re
   const cost = (w: Way) => { const memo = new Map<string, number>([...deep].map(i => [i, Infinity])); return effort(w, have, p, memo, 0, Math.ceil(n / w.n)); }, l = waysOf(item, have, p).map(w => ({ w, c: cost(w) })).filter(x => x.c < Infinity).sort((a, b) => a.c - b.c)[0];
   if (raw && (!l || HARDSHIP[raw] * n <= l.c)) return { do: raw, item, n }; if (l) { const t = l.w.tools.find(x => !owned(x, have)); if (t) return nextFor(t, 1, have, p, deep); for (const [i, k] of Object.entries(l.w.need)) { const m = k - (have[i] ?? 0); if (m > 0) return nextFor(i, m, have, p, deep); } const j = l.w.job(have); return j.do === 'run' ? { ...j, n } : j; }
   if (!p.furnace && (hot || (isInvented(item) && recipeOf(read(item)!, have).hot))) return lack('炉がありません。村に炉を建てると、精錬できます', 'furnace'); if (MIX[item] && !burnsFor(item, p).length) return lack(`${short(item)}には、もっと熱い火がいります。れんがの炉か、水車の送風機を用意してください`, 'heat');
+  const desk = GOODS.find(g => g.out === item); if (desk && !p.st?.includes(desk.st)) return lack(`${short(item)}を作るには、「${HOUSES[desk.st].name}」がいります。工房に置いてください`, `st:${desk.st}`);
   const mach = (Object.keys(MAKES) as Mach[]).find(m => MAKES[m] === item); if (mach && !waysOf(item, have, p).length) return lack(`${short(item)}を作るには、水車で動く「${MACHINES[mach].name}」がいります`);
   // 材料のどれかが行き止まり。そのわけを返す
   for (const w of waysOf(item, have, p)) for (const i of [...w.tools.filter(t => !owned(t, have)), ...Object.keys(w.need).filter(k => w.need[k] > (have[k] ?? 0))]) if (!deep.has(i)) { const s = nextFor(i, 1, have, p, deep); if (s.do === 'lack') return s; } return lack(`${short(item)}は、仲間には用意できません。物置に入れてください`);
