@@ -97,3 +97,4 @@ label.rename input { width: 100%; }
 li.tall { align-items: start !important; } li.tall .ways { margin-top: 10px; } #sheet .ways + .go.wide { margin-top: 14px; }
 .ways.many { margin-top: 12px; } .ways.many button { flex: 1 1 calc(50% - 8px); padding: 0 8px; } .grid.who { margin: 10px 0 6px; } .grid.who dd { font-size: 15px; } .grid.pull { grid-template-columns: repeat(4, 1fr); } .grid.pull div { padding: 8px 6px; text-align: center; } .grid.pull dt { font-size: 12px; white-space: nowrap; } .notes li.good::before { content: '😊 '; } .notes li.bad::before { content: '🤔 '; }
 #sheet .grid + .btn.wide, #sheet .btn.wide + .btn.wide { margin-top: 12px; }
+#sheet .go.wide + .btn.wide { margin-top: 12px; }

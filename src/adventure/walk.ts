@@ -39,7 +39,7 @@ import { Guests, isGuest, type Town } from './guests';
 import { GuestDesk } from './guest-ui';
 import { SEE_WORK, WorkView, type Craft as Toil, type Worker } from './work-view';
 import { findsAt } from '../world/minerals';
-import { MAX_RESIDENTS, VillageWork, WORKS, lootText, type Loot, type Spring, type Work } from './village';
+import { FREE_ROOM, MAX_RESIDENTS, VillageWork, WORKS, lootText, type Loot, type Spring, type Work } from './village';
 import { skillOf } from '@et/game/people';
 import { once, retry } from './hero';
 import { noteOf, useText } from './uses';
@@ -441,7 +441,7 @@ export class Walk {
   /** 旅人から見た、集落のようす */
   private townNow(): Town {
     const V = this.hamlet, l = this.people.residents, H = V.houses(), n = (...k: HouseKind[]) => H.filter(h => k.includes(h.kind)).length, c = this.center() ?? this.dir, fire = V.fire(), done = H.filter(h => (h.kind === 'cabin' && h.stage === 25) || h.kind === 'hall' || h.kind === 'shelter').length;
-    return { pop: 1 + l.length + this.people.mates.length, food: V.days(l.length), beds: this.freeBeds().length, jobs: { gather: true, hunt: true, farm: n('farm') > 0, herd: H.some(h => h.kind === 'fence' && !!h.pen) || n('pen') > 0, cook: !!fire || n('stove') > 0, build: n('workbench', 'hall', 'mill') > 0 }, shops: n('farm', 'pen', 'furnace', 'workbench', 'mill', 'hall', 'anvil', 'potter', 'loom', 'stove', 'mason') + H.filter(h => h.kind === 'fence' && !!h.pen).length, safe: (fire?.lit ? 0.35 : 0.1) + Math.min(0.4, done * 0.14) + Math.min(0.2, n('fence') * 0.02) + (l.some(f => f.p.arm) ? 0.15 : 0), tech: this.host.store.craft.known.length + (n('waterwheel') ? 1 : 0) + (n('mill') ? 1 : 0), tempC: this.earth.f.tempC[this.cellOf(c)] - 0.0065 * Math.max(0, this.T.sample(c).height), room: l.length < MAX_RESIDENTS };
+    return { pop: 1 + l.length + this.people.mates.length, food: V.days(l.length), beds: this.freeBeds().length, jobs: { gather: true, hunt: true, farm: n('farm') > 0, herd: H.some(h => h.kind === 'fence' && !!h.pen) || n('pen') > 0, cook: !!fire || n('stove') > 0, build: n('workbench', 'hall', 'mill') > 0 }, shops: n('farm', 'pen', 'furnace', 'workbench', 'mill', 'hall', 'anvil', 'potter', 'loom', 'stove', 'mason') + H.filter(h => h.kind === 'fence' && !!h.pen).length, safe: (fire?.lit ? 0.35 : 0.1) + Math.min(0.4, done * 0.14) + Math.min(0.2, n('fence') * 0.02) + (l.some(f => f.p.arm) ? 0.15 : 0), tech: this.host.store.craft.known.length + (n('waterwheel') ? 1 : 0) + (n('mill') ? 1 : 0), tempC: this.earth.f.tempC[this.cellOf(c)] - 0.0065 * Math.max(0, this.T.sample(c).height), room: l.length < MAX_RESIDENTS, big: l.length >= FREE_ROOM };
   }
   /** 近くで動いている機械（音に使う） */
   private engines(me: Vec3) { const n = this.net; return n ? this.camp.houses.flatMap(h => { const r = h.kind === 'mill' ? n.run.get(h.id) : null, at = r && r.pace > 0 ? comb([toDir(h) as Vec3, this.radius]) : null; return at && Math.hypot(...comb([at, 1], [me, -1])) < SEE_WORK ? [{ id: h.id, at, kind: String(h.mach ?? ''), k: Math.min(1, r!.pace) }] : []; }) : []; }
@@ -462,7 +462,7 @@ export class Walk {
   /** 村に住んでもらう。村が無ければ、名前を付けてつくる */
   private askLive(f: Folk) {
     const v = this.camp.village, c = this.center(), near = this.near3('storage', VILLAGE_R), l = this.people.residents, here = c && this.apart(c, this.dir) < VILLAGE_R + 15; const back = (m: string) => this.openTalk(m, false, f);
-    if (v && l.length && !here) return back(`${v.name}に戻ってから、頼んでね`); if (f.p.role !== 'resident' && l.length >= MAX_RESIDENTS) return back(`村に住めるのは${MAX_RESIDENTS}人までだね`);
+    if (v && l.length && !here) return back(`${v.name}に戻ってから、頼んでね`); if (f.p.role !== 'resident' && l.length >= MAX_RESIDENTS) return back(`村に住めるのは${MAX_RESIDENTS}人までだね`); if (f.p.role !== 'resident' && l.length >= FREE_ROOM && this.freeBeds().length < 1) return back('空いている寝床が無いね。寝床か小屋を増やしてから、また誘ってね');
     if (!here && !near) return back('物置のある所なら、住めるよ。取った物をしまえるからね'); if (here && v) return this.pickWork(f);
     const box = sheet('村をつくる', `<p>この物置のまわりを、村にします。${v ? `今の「${esc(v.name)}」は、ここに移ります。` : ''}</p><form class="rename"><label>村の名前<input maxlength="16" value="${esc(v?.name ?? DEFAULT_VILLAGE_NAME)}" enterkeyhint="done"></label><button class="go">決める</button></form>`);
     $<HTMLFormElement>('form', box).onsubmit = e => { e.preventDefault(); const name = $<HTMLInputElement>('input', box).value; void this.camp.found(name, { lat: near!.lat, lon: near!.lon }).then(ok => { if (this.closed) return; if (!ok) return toast('名前を入れてください'); toast(`${this.camp.village!.name}ができました`); this.beds = ''; this.pickWork(f); }).catch(this.oops); };
