@@ -1,7 +1,7 @@
 // 人の記録の形と確かめ（最初の画面でも読むので、地形や3Dは読み込まない）
 import type { Person } from '@et/game/people';
 import { validLife, type Life } from './guest-save';
-export const MAX_SAVED = 40;
+export const MAX_SAVED = 80;
 /** 保存する形。位置は緯度・経度 */
 /** arm：渡した武器と、その傷み */
 /** water：水分 0〜3 L、hp：体力 0〜100、loose：1個にならない土など [L]、wear：持っている道具の傷み、back：作業が終わったら、またついて来る */

@@ -21,7 +21,8 @@ export const WORKS: { id: Work; icon: string; name: string; note: string }[] = [
   { id: 'cook', icon: '🍖', name: '料理', note: '物置の食材を、村の焚き火で料理する' },
   { id: 'build', icon: '🔨', name: '建築', note: '寝る所が足りなければ、物置の材料で建てる。作りかけの丸太の家も積む' },
 ];
-export const MAX_RESIDENTS = 12;
+/** 計算と保存のための上限。ふだんは、寝床と食べ物の量で決まる。FREE_ROOM 人をこえると、寝床と蓄えが無いと増やせない */
+export const MAX_RESIDENTS = 40, FREE_ROOM = 12;
 const foodOk = (id: string) => foodKcal(id) > 0 && !ITEMS[id].food?.rawRisk;
 export type Loot = [string, number][];
 export interface Spring { id: string; k: Kind; at: Vec3 }

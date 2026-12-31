@@ -14,7 +14,7 @@ import { DAY_MS } from './nature';
 import type { Folk, People } from './people';
 
 /** 今の集落のようす */
-export interface Town { pop: number; /** 食べ物は何日分か */ food: number; /** 空いている寝る所 */ beds: number; /** その仕事をする所があるか */ jobs: Partial<Record<Skill, boolean>>; /** 工房や畑などの数 */ shops: number; /** 火・柵・建物で守られているか 0〜1 */ safe: number; /** 分かっている技術の数 */ tech: number; tempC: number; /** 住める人数に、まだ空きがあるか */ room: boolean }
+export interface Town { pop: number; /** 食べ物は何日分か */ food: number; /** 空いている寝る所 */ beds: number; /** その仕事をする所があるか */ jobs: Partial<Record<Skill, boolean>>; /** 工房や畑などの数 */ shops: number; /** 火・柵・建物で守られているか 0〜1 */ safe: number; /** 分かっている技術の数 */ tech: number; tempC: number; /** 住める人数に、まだ空きがあるか */ room: boolean; /** もう大きな集落か。食べ物の蓄えが無いと、増やせない */ big?: boolean }
 export interface GuestHost {
   R: number; store: WorldStore; people: People; peoples: Peoples; center(): Vec3 | null; me(): Vec3; now(): number; day(): number; town(): Town; /** 空いている寝床 */ beds(): { id: number; at: Vec3 }[]; /** 集落の中で、立って待つ所 */ spot(i: number): Vec3; /** そこに立てるか */ stand(d: Vec3): boolean; tell(text: string): void; oops(e: unknown): void;
 }
@@ -53,7 +53,7 @@ export function willOf(p: Fellow, t: Town, fame: number, kinHere: boolean): Will
   add(t.safe >= 0.6 ? 8 : t.safe < 0.3 ? -7 : 0, '安心して眠れる', '夜が少し心配'); const far = Math.abs(t.tempC - l.tempC); add(far > 13 ? -11 : far < 5 ? 4 : 0, 'ふるさとと気候が似ている', t.tempC > l.tempC ? 'ふるさとより、ずっと暑い' : 'ふるさとより、ずっと寒い');
   if (p.traits.social > 0.6) add(t.pop >= 4 ? 7 : -6, 'にぎやかで楽しい', '人が少なくてさびしい'); else if (p.traits.social < 0.3) add(t.pop >= 8 ? -6 : 4, '静かでよい', '人が多くて落ち着かない');
   if (p.traits.curious > 0.55) add(t.tech >= 4 ? 7 : 0, '知らない技術がある', ''); if (kinHere) add(16, '家族や友だちがいる', ''); if (p.traits.curious < 0.35) add(-7, '', 'ふるさとが恋しい'); s += (fame - 15) * 0.15; if (p.mood < -0.3) add(-6, '', '疲れている');
-  const stop = !t.room ? 'これ以上は、住める人数をこえてしまう' : t.beds < 1 ? '空いている寝床がない' : ''; return { score: Math.round(s), yes: !stop && s >= 45, maybe: s >= 32, good, bad, stop };
+  const stop = !t.room ? 'これ以上は、住める人数をこえてしまう' : t.beds < 1 ? '空いている寝床がない' : t.big && t.food < 2 ? '人が多いので、食べ物の蓄えが2日分はいる' : ''; return { score: Math.round(s), yes: !stop && s >= 45, maybe: s >= 32, good, bad, stop };
 }
 
 // ---------- 品物のねうち ----------
