@@ -96,3 +96,4 @@ label.rename input { width: 100%; }
 .plan canvas { max-width: 440px; max-height: 46dvh; width: auto; max-width: 100%; } .stack { display: grid; gap: 6px; } input.name { flex: 1; min-width: 0; min-height: 48px; font-size: 16px; background: #0b1640; border: 1px solid #ffffff44; border-radius: 14px; padding: 0 12px; }
 li.tall { align-items: start !important; } li.tall .ways { margin-top: 10px; } #sheet .ways + .go.wide { margin-top: 14px; }
 .ways.many { margin-top: 12px; } .ways.many button { flex: 1 1 calc(50% - 8px); padding: 0 8px; } .grid.who { margin: 10px 0 6px; } .grid.who dd { font-size: 15px; } .grid.pull { grid-template-columns: repeat(4, 1fr); } .grid.pull div { padding: 8px 6px; text-align: center; } .grid.pull dt { font-size: 12px; white-space: nowrap; } .notes li.good::before { content: '😊 '; } .notes li.bad::before { content: '🤔 '; }
+#sheet .grid + .btn.wide, #sheet .btn.wide + .btn.wide { margin-top: 12px; }
