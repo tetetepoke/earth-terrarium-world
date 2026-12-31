@@ -11,7 +11,7 @@ import { Camp, type House } from '../src/adventure/camp';
 import { measure, siteFor } from '../src/adventure/mill-site';
 import { Sites } from '../src/adventure/scout';
 import { millMesh, postMesh, turn, wheelMesh } from '../src/adventure/mill-view';
-import { GRIST, LINK, MACHINES, blownBy, gristFor, network, powerOf, pumpedAt, ready, runAll, runOf, type Mach } from '../src/adventure/machines';
+import { broken, GRIST, LINK, MACHINES, blownBy, gristFor, network, powerOf, pumpedAt, ready, runAll, runOf, type Mach } from '../src/adventure/machines';
 import { fire } from '../src/adventure/smelt';
 import { terrainOf } from '../src/terrain/world';
 import { comb, unit, cross } from '../src/terrain/vec';
@@ -56,6 +56,11 @@ describe('機械の仕事', () => {
     const s = new WorldStore(); await s.open(); const c = new Camp(s, () => 0.5), all = { board: 20, nail: 30, axle: 4, fitting: 9, log_short: 4, hammer: 1, stone: 20, iron_bar: 9, gear: 4, metal_gear: 2, log: 9, acorn: 70 }; await s.change(h => { Object.assign(h.items, all); return []; }); expect(await c.raise('waterwheel', at(0), 0, { watts: 900, rpm: 9, head: 1.2, flow: 0.8 })).toBe(true); expect(await c.raise('mill', at(5), 0)).toBe(true); const bag = { ...s.bag }, id = c.houses[1].id;
     expect(await c.setMachine(id, 'grind')).toBe(true); expect(await c.setMachine(id, 'blow')).toBe(false); expect(await c.setCogs(id, 'gear', 1)).toBe(true); expect(await c.setCogs(id, 'metal_gear', 1)).toBe(true); expect(await c.setCogs(id, 'gear', 1)).toBe(true); expect(await c.setCogs(id, 'gear', 1)).toBe(false); expect(await c.hopper(id, 'acorn', 99)).toBe(60); expect(await c.hopper(id, 'stone', 1)).toBe(0); expect(validBag(s.bagRecord)).toBe(true);
     const t = new WorldStore(); await t.open(); expect(t.camp.houses[1]).toMatchObject({ mach: 'grind', cogs: 2, fine: 1, items: { acorn: 60 } }); expect(await c.hopper(id, 'acorn', -99)).toBe(60); expect(await c.setMachine(id, 'saw')).toBe(true); expect(await c.tearDown(id)).toBe(true); expect(s.bag).toEqual({ ...bag, board: bag.board + 3, nail: bag.nail + 4, log_short: bag.log_short + 1 });
+  });
+});
+describe('機械のいたみ', () => {
+  it('動いた分だけいたみ、いたみきると止まる。止まっている間は、いたまない', () => {
+    const l = [{ ...H(1, 'waterwheel', 0), watts: 3000, rpm: 12 }, { ...H(2, 'mill', 3), mach: 'saw', cogs: 2, items: { log: 9999 }, tick: 0 }] as House[]; runAll(l, 1440 * 1000, R); const w = l[1].worn!; expect(w).toBeGreaterThan(0.01); expect(w).toBeLessThan(0.1); runAll(l, 60 * 1440 * 1000, R); for (let d = 60; d < 200 && !broken(l[1]); d += 20) runAll(l, d * 1440 * 1000, R); expect(broken(l[1])).toBe(true); const n = l[1].items!.board; runAll(l, 400 * 1440 * 1000, R); expect(l[1].items!.board).toBe(n); expect(network(l, R).run.get(2)!.why).toContain('故障'); const idle = [{ ...H(1, 'waterwheel', 0), watts: 3000, rpm: 12 }, { ...H(2, 'mill', 3), mach: 'saw', cogs: 2, items: {}, tick: 0 }] as House[]; runAll(idle, 1440 * 1000, R); expect(idle[1].worn ?? 0).toBe(0);
   });
 });
 describe('本物の川に建てる', () => {

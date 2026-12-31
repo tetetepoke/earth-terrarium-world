@@ -62,6 +62,7 @@ export function runOf(m: Machine, watts: number, rpm: number): Run {
 }
 /** 軸のつながり：水車から、中継の軸や機械を通って、7 m までずつ伸びる */
 export interface Net { /** つながった元 */ from: Map<number, number>; wheel: Map<number, House>; run: Map<number, Run> }
+/** 休まず動いて、故障するまで [分]（遊びの14日）。いたみは worn 0〜1 */ export const LIFE = 14 * 1440; export const broken = (h: Pick<House, 'worn'>) => (h.worn ?? 0) >= 1;
 const isPart = (h: House) => h.kind === 'waterwheel' || h.kind === 'shaft' || h.kind === 'mill';
 export function network(all: House[], R: number): Net {
   const l = all.filter(isPart), at = new Map(l.map(h => [h.id, toDir(h) as Vec3])), gap = (a: House, b: House) => { const p = at.get(a.id)!, q = at.get(b.id)!; return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) * R; }, from = new Map<number, number>(), wheel = new Map<number, House>(), keep = new Map<number, number>(), run = new Map<number, Run>();
@@ -70,8 +71,8 @@ export function network(all: House[], R: number): Net {
   for (;;) { let best: [House, House] | null = null, m = LINK; for (const b of l) if (!wheel.has(b.id)) for (const a of l) if (wheel.has(a.id)) { const g = gap(a, b); if (g < m) { m = g; best = [a, b]; } } if (!best) break; const [a, b] = best; from.set(b.id, a.id); wheel.set(b.id, wheel.get(a.id)!); keep.set(b.id, keep.get(a.id)! * SHAFT); }
   // 水車の動力を、動いている機械で分ける。使いきれない分は、ほかの機械へ回る
   for (const w of l) if (w.kind === 'waterwheel') {
-    const on = l.filter(h => h.kind === 'mill' && wheel.get(h.id) === w && isMach(h.mach)), busy = on.filter(h => ready(h)), n = new Map<number, number>(); let left = w.watts ?? 0, wait = [...busy]; const hope = (h: House) => h.kara ? Math.max(1, solved(h.kara, 1e6, w.rpm ?? 0).used) / keep.get(h.id)! : MACHINES[h.mach as Mach].watts / (keep.get(h.id)! * TEETH.gear ** (h.cogs ?? 0) * TEETH.metal_gear ** (h.fine ?? 0)); /* 伝える間に失う分も、もらう */ while (wait.length && left > 1) { const each = left / wait.length, sat = wait.filter(h => hope(h) <= each); if (!sat.length) { for (const h of wait) n.set(h.id, each); break; } for (const h of sat) { const need = hope(h); n.set(h.id, need); left -= need; } wait = wait.filter(h => !sat.includes(h)); }
-    for (const h of on) { const m = MACHINES[h.mach as Mach], good = keep.get(h.id)! * TEETH.gear ** (h.cogs ?? 0) * TEETH.metal_gear ** (h.fine ?? 0), got = (n.get(h.id) ?? (w.watts ?? 0) / (busy.length + 1)) * good, K = h.kara && solved(h.kara, got, w.rpm ?? 0), r = K ? K.run && K.run.pace ? K.run : { watts: K.run?.watts ?? 0, rpm: K.run?.rpm ?? 0, pace: 0, why: K.why } : runOf(m, got, (w.rpm ?? 0) * ratioOf(h)); run.set(h.id, busy.includes(h) ? r : { ...r, pace: 0, why: r.pace ? '入れた物が無くなり、止まっています' : r.why }); }
+    const on = l.filter(h => h.kind === 'mill' && wheel.get(h.id) === w && isMach(h.mach)), busy = on.filter(h => ready(h) && !broken(h)), n = new Map<number, number>(); let left = w.watts ?? 0, wait = [...busy]; const hope = (h: House) => h.kara ? Math.max(1, solved(h.kara, 1e6, w.rpm ?? 0).used) / keep.get(h.id)! : MACHINES[h.mach as Mach].watts / (keep.get(h.id)! * TEETH.gear ** (h.cogs ?? 0) * TEETH.metal_gear ** (h.fine ?? 0)); /* 伝える間に失う分も、もらう */ while (wait.length && left > 1) { const each = left / wait.length, sat = wait.filter(h => hope(h) <= each); if (!sat.length) { for (const h of wait) n.set(h.id, each); break; } for (const h of sat) { const need = hope(h); n.set(h.id, need); left -= need; } wait = wait.filter(h => !sat.includes(h)); }
+    for (const h of on) { const m = MACHINES[h.mach as Mach], good = keep.get(h.id)! * TEETH.gear ** (h.cogs ?? 0) * TEETH.metal_gear ** (h.fine ?? 0), got = (n.get(h.id) ?? (w.watts ?? 0) / (busy.length + 1)) * good, K = h.kara && solved(h.kara, got, w.rpm ?? 0), r = K ? K.run && K.run.pace ? K.run : { watts: K.run?.watts ?? 0, rpm: K.run?.rpm ?? 0, pace: 0, why: K.why } : runOf(m, got, (w.rpm ?? 0) * ratioOf(h)); run.set(h.id, broken(h) ? { ...r, pace: 0, why: '故障しています。直すと、また動きます' } : busy.includes(h) ? r : { ...r, pace: 0, why: r.pace ? '入れた物が無くなり、止まっています' : r.why }); }
   }
   return { from, wheel, run };
 }
@@ -84,7 +85,7 @@ function once(m: Mach, i: Record<string, number>): Record<string, number> | null
 }
 /** 1つの機械を min 分進める。part は、1回分のとちゅう。できた数を返す */
 export function work(h: House, r: Run | undefined, min: number): Record<string, number> {
-  const made: Record<string, number> = {}; if (!isMach(h.mach) || !r?.pace || min <= 0) return made; const m = MACHINES[h.mach]; if (!m.rate) return made; let p = (h.part ?? 0) + min / 60 * m.rate * r.pace, items = { ...h.items };
+  const made: Record<string, number> = {}; if (!isMach(h.mach) || !r?.pace || min <= 0) return made; const m = MACHINES[h.mach]; if (broken(h)) return made; if (m.rate === 0 || ready(h)) h.worn = Math.min(1, Math.round(((h.worn ?? 0) + min * r.pace / LIFE) * 1e6) / 1e6); if (!m.rate) return made; let p = (h.part ?? 0) + min / 60 * m.rate * r.pace, items = { ...h.items };
   while (p >= 1) { const d = once(h.mach, items); if (!d) { p = 0; break; } p -= 1; for (const [i, n] of Object.entries(d)) { items[i] = (items[i] ?? 0) + n; if (!items[i]) delete items[i]; if (n > 0) made[i] = (made[i] ?? 0) + n; } } if (Object.keys(made).length) h.items = items; h.part = Math.round(p * 1000) / 1000; return made;
 }
 /** できる物。送風機は風だけ */ export const MAKES: Record<Mach, string | null> = { grind: 'flour', saw: 'board', pump: 'water_bark', blow: null, forge: 'iron_bar' };

@@ -13,7 +13,7 @@ import { SAW, buildRecipe, readBuild } from './parts';
 import { AIRS, BEATS, BOOK, beaten, smelt, type Air, type Setup, type Vent } from './smelt';
 
 type Stock = Record<string, number>;
-export interface Place { furnace: boolean; brick: boolean; /** 水車の風 */ wind: boolean; /** 水車で動く機械。due：もう入っている材料と、できた物の合計 */ mills?: { id: number; mach: Mach; due: number }[]; /** 近くにある、工房の設備 */ st?: string[] }
+export interface Place { furnace: boolean; brick: boolean; /** 水車の風 */ wind: boolean; /** 水車で動く機械。due：もう入っている材料と、できた物の合計 */ mills?: { id: number; mach: Mach; due: number }[]; /** 近くにある、工房の設備 */ st?: string[]; /** 故障して止まっている機械 */ broken?: Mach[] }
 /** 作業場での1回の仕事。need を使い、out ができる。道具は減らない */
 export interface Job { do: 'smelt' | 'beat' | 'make' | 'run'; item: string; need: Stock; out: Stock; /** 炉のそばで行う */ hot: boolean; sec: number; name: string; /** 分かったことの番号 */ key?: string; /** 使う工房の設備 */ st?: Station; /** のこぎりを使う */ saw?: boolean; /** 使う機械と、これから入れる分でほしい数。0 なら、できた物を取るだけ */ mill?: number; n?: number }
 export type Raw = 'wood' | 'mine' | 'gather' | 'hunt' | 'draw' | 'fish';
@@ -76,9 +76,16 @@ export function nextFor(item: string, n: number, have: Stock, p: Place, seen: Re
   if (raw && (!l || HARDSHIP[raw] * n <= l.c)) return { do: raw, item, n }; if (l) { const t = l.w.tools.find(x => !owned(x, have)); if (t) return nextFor(t, 1, have, p, deep); for (const [i, k] of Object.entries(l.w.need)) { const m = k - (have[i] ?? 0); if (m > 0) return nextFor(i, m, have, p, deep); } const j = l.w.job(have); return j.do === 'run' ? { ...j, n } : j; }
   if (!p.furnace && (hot || (isInvented(item) && recipeOf(read(item)!, have).hot))) return lack('炉がありません。村に炉を建てると、精錬できます', 'furnace'); if (MIX[item] && !burnsFor(item, p).length) return lack(`${short(item)}には、もっと熱い火がいります。れんがの炉か、水車の送風機を用意してください`, 'heat');
   const desk = GOODS.find(g => g.out === item); if (desk && !p.st?.includes(desk.st)) return lack(`${short(item)}を作るには、「${HOUSES[desk.st].name}」がいります。工房に置いてください`, `st:${desk.st}`);
-  const mach = (Object.keys(MAKES) as Mach[]).find(m => MAKES[m] === item); if (mach && !waysOf(item, have, p).length) return lack(`${short(item)}を作るには、水車で動く「${MACHINES[mach].name}」がいります`);
+  const mach = (Object.keys(MAKES) as Mach[]).find(m => MAKES[m] === item); if (mach && p.broken?.includes(mach) && !waysOf(item, have, p).length) return lack(`${MACHINES[mach].name}が故障しています。直すと、また動きます`, 'mend');
+  if (mach && !waysOf(item, have, p).length) return lack(`${short(item)}を作るには、水車で動く「${MACHINES[mach].name}」がいります`);
   // 材料のどれかが行き止まり。そのわけを返す
   for (const w of waysOf(item, have, p)) for (const i of [...w.tools.filter(t => !owned(t, have)), ...Object.keys(w.need).filter(k => w.need[k] > (have[k] ?? 0))]) if (!deep.has(i)) { const s = nextFor(i, 1, have, p, deep); if (s.do === 'lack') return s; } return lack(`${short(item)}は、仲間には用意できません。物置に入れてください`);
+}
+/** 元の材料から、その物ができるまでの道すじ。いちばん手間のかからない作り方で、主な材料だけをたどる */
+export interface Hop { item: string; how: Raw | Job['do']; mach?: Mach; st?: string }
+export function pathOf(item: string, p: Place, seen: ReadonlySet<string> = new Set()): Hop[] {
+  const raw = rawOf(item), memo = () => new Map<string, number>([...seen, item].map(i => [i, Infinity])), l = seen.size > 7 ? undefined : waysOf(item, {}, p).map(w => ({ w, c: effort(w, {}, p, memo(), 0) })).filter(x => x.c < Infinity).sort((a, b) => a.c - b.c)[0]; if (raw && (!l || HARDSHIP[raw] <= l.c / l.w.n)) return [{ item, how: raw }]; if (!l) return [];
+  const j = l.w.job({}), deep = new Set([...seen, item]), SIDE = ['dry_branch', 'charcoal', 'water_bark'], main = Object.entries(l.w.need).filter(([i]) => !deep.has(i) && !SIDE.includes(i)).sort((a, b) => (ITEMS[b[0]]?.massKg ?? 0) * b[1] - (ITEMS[a[0]]?.massKg ?? 0) * a[1])[0] ?? Object.entries(l.w.need).find(([i]) => !deep.has(i)), mill = p.mills?.find(m => m.id === j.mill)?.mach; return [...(main ? pathOf(main[0], p, deep) : []), { item, how: j.do, ...(mill && { mach: mill }), ...(j.st && { st: j.st }) }];
 }
 /** その場の材料で、本当にできるか（保存の瞬間に確かめる） */
 export const doable = (j: Job, have: Stock) => has(have, j.need); export const knows = (key?: string) => !!key && key in BOOK; export { missing };
