@@ -23,6 +23,8 @@ import { haulOf, isCart } from './parts';
 import { CABIN_LOGS, CABIN_STAGES, HOUSES, MAX_HOUSES, ROOF, type HouseKind } from './camp';
 import { USES, shell, stepsOf } from './hall';
 import { HOPPER, MACHINES, MAKES, ableTo, dueOf, isMach, type Mach } from './machines';
+import { STATIONS } from './goods';
+import { craftOf } from './work-view';
 import { nextFor, type Job, type Place, type Step } from './planner';
 import { MATTER } from '../world/matter';
 import { frameOf } from './yard';
@@ -157,12 +159,12 @@ export class Foreman {
   private wear(p: Fellow, i: string, n = 1): boolean { const max = ITEMS[i]?.durability; if (!max || !p.bag.some(b => b[0] === i)) return false; const w = (p.wear?.[i] ?? 0) + n; if (w < max) { p.wear = { ...p.wear, [i]: w }; return false; } bagRemove(p, i as never, 1); p.wear = { ...p.wear }; delete p.wear[i]; return true; }
   /** 歩いて行き、sec 秒の動きのあとで end をする */
   private go(f: Folk, at: Vec3, stop: number, anim: string, sec: number, tool: string | null, text: string, end: () => Promise<unknown>): Task {
-    const site = /て(いる)/.test(text) && !/運|積|飲|食/.test(text) && this.gap(f.d, at) > stop + 0.5; this.doing.set(f.key, site ? '持ち場へ向かっている' : text); return { quick: { sec: sec / Math.max(0.3, vigor(f.p)), end, text }, at: () => at, stop, speed: 1.9, until: this.h.clock() + 180, reach: () => {
+    if (!text.endsWith('仕事をしている')) f.craft = /を建てている$/.test(text) ? 'knock' : undefined; const site = /て(いる)/.test(text) && !/運|積|飲|食/.test(text) && this.gap(f.d, at) > stop + 0.5; this.doing.set(f.key, site ? '持ち場へ向かっている' : text); return { quick: { sec: sec / Math.max(0.3, vigor(f.p)), end, text }, at: () => at, stop, speed: 1.9, until: this.h.clock() + 180, reach: () => {
       this.doing.set(f.key, text); if (tool) f.tool = tool; const t = this.h.clock(), s = sec / Math.max(0.3, vigor(f.p)); f.anim = anim; f.animUntil = t + s; const to = comb([at, 1], [f.d, -1]); if (Math.hypot(...to) * this.h.R > 0.3) f.face = at;
       f.task = { at: () => f.d, stop: 99, speed: 0, until: t + s + 60, reach: () => { f.task = null; f.throwAt = this.h.clock() + 0.2; if (this.busy.has(f.key)) return; void end().catch(e => { this.drop(f); f.throwAt = this.h.clock() + 10; this.h.oops(e); }); } };
     } };
   }
-  private wait(f: Folk, text: string, sec = 2): null { this.doing.set(f.key, text); f.tool = undefined; f.throwAt = this.h.clock() + sec; return null; }
+  private wait(f: Folk, text: string, sec = 2): null { f.craft = undefined; this.doing.set(f.key, text); f.tool = undefined; f.throwAt = this.h.clock() + sec; return null; }
 
   /** のどが渇いた・おなかがすいた・疲れたとき。指示が無い住民も使う */
   needs(f: Folk): Task | null { const t = this.need(f); if (t?.quick) t.quick.eat = true; return t; }
@@ -289,10 +291,11 @@ export class Foreman {
   }
   // ---------- 精錬と加工 ----------
   /** 作業場：炉。無ければ作業台、それも無ければ物置のそば */
+  private desk(o: Pick<Order, 'lat' | 'lon'>, st: string): House | null { const at = toDir(o) as Vec3; return this.h.houses().filter(b => b.kind === st && this.gap(toDir(b) as Vec3, at) < 150).sort((a, b) => this.gap(toDir(a) as Vec3, at) - this.gap(toDir(b) as Vec3, at))[0] ?? null; }
   private bench(o: Order, hot: boolean): House | null { const at = this.site(o), l = this.h.houses().filter(b => (b.kind === 'furnace' || (!hot && b.kind === 'workbench')) && this.gap(toDir(b) as Vec3, at) < 150).sort((a, b) => (hot ? 0 : +(b.kind === 'workbench') - +(a.kind === 'workbench')) || (b.stage ?? 0) - (a.stage ?? 0) || this.gap(toDir(a) as Vec3, at) - this.gap(toDir(b) as Vec3, at)); return l[0] ?? null; }
   /** まわりの物置と、その人の荷物を合わせた数 */
   private stores(o: Pick<Order, 'lat' | 'lon'>, p?: Fellow) { const s: Record<string, number> = p ? Object.fromEntries(p.bag) : {}; for (const b of this.near(toDir(o) as Vec3)) for (const [i, n] of Object.entries(b.items ?? {})) s[i] = (s[i] ?? 0) + n; return s; }
-  placeOf(o: Pick<Order, 'lat' | 'lon'>): Place { const f = this.bench(o as Order, true); return { ...(f ? this.h.place?.(f) ?? { furnace: true, brick: !!f.stage, wind: false } : { furnace: false, brick: false, wind: false }), mills: this.mills(o) }; }
+  placeOf(o: Pick<Order, 'lat' | 'lon'>): Place { const f = this.bench(o as Order, true); return { ...(f ? this.h.place?.(f) ?? { furnace: true, brick: !!f.stage, wind: false } : { furnace: false, brick: false, wind: false }), mills: this.mills(o), st: ['workbench', ...STATIONS].filter(k => this.desk(o, k)) }; }
   /** 近くの、動力の来ている機械 */
   mills(o: Pick<Order, 'lat' | 'lon'>): NonNullable<Place['mills']> { const at = toDir(o) as Vec3, l = this.h.houses(); return l.filter(h => h.kind === 'mill' && isMach(h.mach) && MAKES[h.mach] && this.gap(toDir(h) as Vec3, at) < 150 && ableTo(l, h, this.h.R) > 0.02).map(h => ({ id: h.id, mach: h.mach as Mach, due: dueOf(h) + (h.items?.[MAKES[h.mach as Mach]!] ?? 0) })); }
   /** 次にすること（画面でも使う） */ plans(item: string, n: number, at: Pick<Order, 'lat' | 'lon'>, p?: Fellow): Step { return nextFor(item, n, this.stores(at, p), this.placeOf(at)); }
@@ -302,7 +305,8 @@ export class Foreman {
     if (!job) { const over = (q: string) => !isTool(q) && !isFood(q); if (p.bag.some(([q]) => over(q))) return this.unload(f, o, over); const t = s!, name = ITEMS[t.item]?.name.replace(/（.*）/, '') ?? ''; if (o.auto) return this.finish(f, o, ''); this.why.set(o.id, 'text' in t ? t.text : `${name}があと${(t as { n: number }).n}個たりません。${({ wood: '木を切る', mine: '採鉱', gather: '採集', hunt: '狩り', draw: '水くみ', fish: '釣り' } as Record<string, string>)[t.do]}を頼むか、物置に入れてください`); return this.wait(f, '材料を待っている', 10); }
     if (job.do === 'run') return this.tend(f, o, job);
     const c = this.carry(f, o, job.need, job.name); if (c) return c;
-    const b = this.bench(o, job.hot), at = b ? toDir(b) as Vec3 : f.d; return this.go(f, at, b ? 1.5 : 9, job.do === 'beat' ? 'Swing' : 'PickUp', Math.max(2, job.sec / (0.5 + apt(p, 'make'))), null, `${job.name}仕事をしている`, () => this.done1(f, o, job));
+    const b = (job.st ? this.desk(o, job.st) : job.do === 'beat' ? this.desk(o, 'anvil') : null) ?? this.bench(o, job.hot), at = b ? toDir(b) as Vec3 : f.d, craft = craftOf(job, job.st, !!job.saw), swing = craft === 'clang' || craft === 'chisel' || craft === 'saw' || craft === 'knock'; f.craft = craft; f.desk = b?.id;
+    return this.go(f, at, b ? b.kind === 'furnace' ? 1.5 : 1.15 : 9, swing ? 'Swing' : 'PickUp', Math.max(2, job.sec / (0.5 + apt(p, 'make'))), craft === 'clang' || craft === 'chisel' ? 'hammer' : null, `${job.name}仕事をしている`, () => this.done1(f, o, job));
   }
   /** ほかの人が使う分と重ならないように、先に材料を取る。そろっていれば undefined */
   private carry(f: Folk, o: Order, need: Record<string, number>, name: string): Task | null | undefined {
