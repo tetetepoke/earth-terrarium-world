@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { ITEMS } from '@et/game/data';
 import { SHAPES, codeOf } from '../src/adventure/invent';
 import { validGoals, validOrder, freshGoals } from '../src/adventure/order-save';
-import { BEATABLE, SMELTABLE, burnsFor, makeable, nextFor, rawOf, type Place, type Step } from '../src/adventure/planner';
+import { HOUSES } from '../src/adventure/camp';
+import { MACHINES, gristFor, type Mach } from '../src/adventure/machines';
+import { BEATABLE, SMELTABLE, amountOf, burnsFor, makeable, nextFor, rawOf, type Place, type Step } from '../src/adventure/planner';
 import { PARTS, buildCode, emptyBuild } from '../src/adventure/parts';
 import { TOOL_ROLES } from '../src/adventure/craft';
 import { nextGoalNumber } from '../src/adventure/steward';
@@ -22,6 +24,12 @@ describe('作る順番の計画', () => {
   it('炉が無い・道具が無いときは、そのわけか、先に作る物を言う', () => { expect(nextFor('copper_bar', 1, { copper_ore: 9 }, NONE)).toMatchObject({ do: 'lack', item: 'furnace' }); expect(nextFor('rope', 1, {}, NONE).do).not.toBe('lack'); const s = nextFor('iron_bloom', 1, { iron_ore: 9, charcoal: 20 }, F); expect(['bellows', 'hide', 'branch', 'cord', 'foot_bellows', 'log_short', 'log', 'flake', 'fiber', 'stone']).toContain((s as { item: string }).item); expect(nextFor('nickel_bar' in ITEMS ? 'nickel_bar' : 'egg', 1, {}, F).do).toBeTruthy(); expect(nextFor('cast_iron', 1, {}, F)).toMatchObject({ do: 'lack' }); });
   it('水車の風やれんがの炉があると、ふいごがいらなくなる', () => { const g = (p: Place) => burnsFor('iron_bloom', p).some(b => !b.gear.length); expect(g(F)).toBe(false); expect(g({ furnace: true, brick: true, wind: true })).toBe(true); });
   it('頼める物は、どれも名前があり、行き止まりにならない', () => { for (const i of [...SMELTABLE, ...BEATABLE, ...PARTS, ...Object.keys(TOOL_ROLES)]) { expect(ITEMS[i], i).toBeTruthy(); expect(makeable(i), i).toBe(true); const r = reach(i, 1, {}, { furnace: true, brick: true, wind: false }); expect(r.lack, `${i} ${r.log.slice(-4)}`).toBe(''); } expect(Object.keys(SHAPES).length).toBe(13); });
+  it('水車・機械小屋と、中の機械の材料は、どれも何も無い所からそろう', () => { for (const need of [HOUSES.furnace.recipe.need, HOUSES.waterwheel.recipe.need, HOUSES.shaft.recipe.need, HOUSES.mill.recipe.need, ...Object.values(MACHINES).map(m => m.need), { gear: 2 }]) for (const [i, n] of Object.entries(need)) { const r = reach(i, n!, {}, i === 'clay' || i === 'stone' ? NONE : F); expect(r.lack, i).toBe(''); expect(r.s[i], i).toBeGreaterThanOrEqual(n!); } });
+  it('機械があれば機械で作り、入っている分は、入れ直さずに待つ', () => {
+    const P = (due: number, mach: Mach = 'saw'): Place => ({ ...F, mills: [{ id: 9, mach, due }] }); expect(nextFor('board', 10, { log: 4 }, P(0))).toMatchObject({ do: 'run', mill: 9, need: { log: 1 }, n: 10 }); expect(nextFor('board', 10, { log: 4 }, P(10))).toMatchObject({ do: 'run', n: 0, need: {} }); expect(nextFor('board', 10, { log: 4 }, P(5))).toMatchObject({ do: 'run', n: 5, need: { log: 1 } }); expect(nextFor('board', 5, {}, P(0))).toMatchObject({ do: 'wood' });
+    expect(nextFor('flour', 2, { acorn: 40 }, F)).toMatchObject({ do: 'lack' }); expect((nextFor('flour', 2, {}, F) as { text: string }).text).toContain('製粉機'); expect(nextFor('flour', 2, { chestnut: 40 }, P(0, 'grind'))).toMatchObject({ do: 'run', need: { chestnut: gristFor('chestnut') } }); expect(nextFor('iron_bar', 4, { iron_bloom: 6, charcoal: 2 }, P(0, 'forge'))).toMatchObject({ do: 'run', out: { iron_bar: 5 } }); expect(nextFor('water_bark', 2, { bark_container: 2 }, P(0, 'pump'))).toMatchObject({ do: 'run' });
+    const cart = buildCode({ ...emptyBuild(), board: 3, wheel: 2, axle: 1, nail: 6 }); expect(amountOf(cart, 2, 'board', F)).toBeGreaterThanOrEqual(6); expect(amountOf('charcoal', 9, 'board', F)).toBe(0);
+  });
 });
 describe('目標と指示の保存', () => {
   it('正しい形だけを受け入れる', () => { expect(validGoals(freshGoals())).toBe(true); expect(validGoals({ on: true, food: 3, want: [['log', 20]] })).toBe(true); for (const b of [{ on: 1 }, { on: true, food: 99, want: [] }, { on: true, food: 1, want: [['LOG', 1]] }, { on: true, food: 1, want: [['log', 1.5]] }]) expect(validGoals(b)).toBe(false); const o = { id: 1, kind: 'smelt', lat: 0, lon: 0, rot: 0, w: 1, h: 1, who: [], box: 1, total: 1, done: 0, state: 'on', made: 0, pile: {}, loose: {}, item: 'iron_bar', auto: true }; expect(validOrder(o)).toBe(true); expect(validOrder({ ...o, item: '<b>' })).toBe(false); expect(validOrder({ ...o, kind: 'fly' })).toBe(false); });

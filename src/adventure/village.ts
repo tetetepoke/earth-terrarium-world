@@ -36,6 +36,7 @@ export class VillageWork {
   gap(a: GeoPos, b: Vec3) { const d = toDir(a); return Math.hypot(d[0] - b[0], d[1] - b[1], d[2] - b[2]) * this.R; }
   inside(p: GeoPos, r = VILLAGE_R) { return !!this.v && this.gap(p, toDir(this.v) as Vec3) <= r; }
   houses(kind?: House['kind']) { return this.camp.houses.filter(h => (!kind || h.kind === kind) && this.inside(h)); }
+  /** 村の中心から r [m] までの建物。水辺の水車など、村の少し外の物も入る */ near(kind: House['kind'], r: number) { return this.camp.houses.filter(h => h.kind === kind && this.inside(h, r)); }
   fire(): Fire | null { return this.camp.fires.filter(f => this.inside(f)).sort((a, b) => +b.lit - +a.lit)[0] ?? null; }
   /** いちばん近い物置 */
   box(from?: Vec3): House | null { return this.houses('storage').sort((a, b) => from ? this.gap(a, from) - this.gap(b, from) : a.id - b.id)[0] ?? null; }

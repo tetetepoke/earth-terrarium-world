@@ -86,6 +86,13 @@ export function work(h: House, r: Run | undefined, min: number): Record<string, 
   const made: Record<string, number> = {}; if (!isMach(h.mach) || !r?.pace || min <= 0) return made; const m = MACHINES[h.mach]; if (!m.rate) return made; let p = (h.part ?? 0) + min / 60 * m.rate * r.pace, items = { ...h.items };
   while (p >= 1) { const d = once(h.mach, items); if (!d) { p = 0; break; } p -= 1; for (const [i, n] of Object.entries(d)) { items[i] = (items[i] ?? 0) + n; if (!items[i]) delete items[i]; if (n > 0) made[i] = (made[i] ?? 0) + n; } } if (Object.keys(made).length) h.items = items; h.part = Math.round(p * 1000) / 1000; return made;
 }
+/** できる物。送風機は風だけ */ export const MAKES: Record<Mach, string | null> = { grind: 'flour', saw: 'board', pump: 'water_bark', blow: null, forge: 'iron_bar' };
+/** 入っている材料から、これからできる数（できた物はふくまない） */
+export function dueOf(h: House): number { const i = h.items ?? {}, m = h.mach; if (m === 'grind') return GRIST.reduce((a, g) => a + Math.floor((i[g] ?? 0) / gristFor(g)), 0); if (m === 'saw') return (i.log ?? 0) * 5; if (m === 'pump') return i.bark_container ?? 0; if (m !== 'forge') return 0; let n = i.iron_bloom ?? 0, c = i.charcoal ?? 0, a = 0; while (n > 1 && c > 0) { const k = Math.min(8, n); a += Math.max(1, Math.floor(k * 0.95)); n -= k; c--; } return a; }
+/** 材料を入れたら、動く速さ 0〜1。水が止まっていれば 0 */
+export function ableTo(all: House[], h: House, R: number): number { if (!isMach(h.mach)) return 0; const x = { ...h, items: { ...h.items, acorn: 60, log: 1, iron_bloom: 8, charcoal: 1 } }; return network(all.map(q => q.id === h.id ? x : q), R).run.get(h.id)?.pace ?? 0; }
+/** その動力で、いちばん速く動く木の歯車の数。動かせなければ pace が 0 */
+export function bestCogs(m: Mach, watts: number, rpm: number): { cogs: number; pace: number } { let best = { cogs: 0, pace: 0 }; for (let c = 0; c <= MAX_COGS; c++) { const r = runOf(MACHINES[m], watts * SHAFT * TEETH.gear ** c, rpm * COG ** c); if (r.pace > best.pace + 0.005) best = { cogs: c, pace: r.pace }; } return best; }
 /** いちばん長く、さかのぼって進める時間 [分]（30日） */ const MAX_MIN = 30 * 1440;
 /** 全部の機械を、今の時刻 [ms] まで進める。できた物があれば true */
 export function runAll(all: House[], now: number, R: number): boolean {
