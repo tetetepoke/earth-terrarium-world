@@ -12,7 +12,7 @@ import { digBonus, digger, missing, use } from './craft';
 import { bladeIn } from './invent';
 import { FEED, HOPPER, MACHINES, MAX_COGS, cogsOf, isMach, type Mach } from './machines';
 import { bill, solve, validKara, type Kara } from './karakuri';
-import { FIXES, cellAt, done, flaw, gear, isUse, shell, stepsOf, validPlan, type Fix, type Plan, type Use } from './hall';
+import { FIXES, cellAt, done, flaw, gear, isUse, rigOf, shell, stepsOf, validPlan, type Fix, type Plan, type Rig, type Use } from './hall';
 import { frameOf } from './yard';
 import { comb, unit } from '../terrain/vec';
 import { toGeo } from '../world/geo';
@@ -160,7 +160,9 @@ export class Camp {
   erect(id: number) { return this.op(() => { const o = this.one(id, 'hall'); return !!o?.plan && (o.stage ?? 0) < this.upTo(o); }, (_, __, l) => this.rise(l, id)); }
   /** 建物の1段。仲間が建てるときも、ここを通る */
   rise(l: House[], id: number) { const o = l.find(x => x.id === id); if (!o?.plan) return; o.stage = (o.stage ?? 0) + 1; if (!done(o)) return; o.items = {}; for (const f of o.plan.set) this.fit(l, o, f); }
-  private fit(l: House[], o: House, f: Fix) { const F = frameOf(o), [x, z] = cellAt(o.plan!, f[1], f[2], FIXES[f[0]].size), g = toGeo(unit(comb([F.d, 1], [F.x, x / this.R], [F.z, z / this.R]))), id = Math.max(0, ...l.map(h => h.id)) + 1, kind = f[0]; l.push({ id, kind, lat: g.lat, lon: g.lon, rot: ((o.rot - f[3] * 90) % 360 + 360) % 360, hall: o.id, ...((kind === 'storage' || kind === 'mill') && { items: {} }), ...(kind === 'furnace' && { stage: 0 }), ...(kind === 'mill' && { tick: this.now() }) }); }
+  private fit(l: House[], o: House, f: Fix) { const F = frameOf(o), [x, z] = cellAt(o.plan!, f[1], f[2], FIXES[f[0]].size), g = toGeo(unit(comb([F.d, 1], [F.x, x / this.R], [F.z, z / this.R]))), id = Math.max(0, ...l.map(h => h.id)) + 1, kind = f[0]; l.push({ id, kind, lat: g.lat, lon: g.lon, rot: ((o.rot - f[3] * 90) % 360 + 360) % 360, hall: o.id, ...((kind === 'storage' || kind === 'mill') && { items: {} }), ...(kind === 'furnace' && { stage: 0 }), ...(kind === 'mill' && { tick: this.now() }), ...(({ mach, kara, cogs, fine }) => ({ ...(mach && { mach }), ...(kara && { kara: structuredClone(kara) }), ...(cogs && { cogs }), ...(fine && { fine }) }))(rigOf(o.plan!, f) ?? { x: 0, z: 0 } as Rig) }); }
+  /** 建っている建物を、機械の中身ごと、設計にする */
+  blueprint(o: House): Plan { const p = structuredClone(o.plan!), kids = this.children(o.id), run = p.set.filter(f => f[0] === 'mill').map(f => { const h = kids.find(k => this.keeps(o, f, k)); return { x: f[1], z: f[2], ...(h?.mach && { mach: h.mach }), ...(h?.kara && { kara: structuredClone(h.kara) }), ...(h?.cogs && { cogs: h.cogs }), ...(h?.fine && { fine: h.fine }) }; }).filter(r => r.mach || (r as Rig).kara); if (run.length) p.run = run; else delete p.run; return p; }
   /** 地球の半径 [m]。遊びの画面が決める */ R = 6371000;
   setUse(id: number, use: Use, name?: string) { return this.edit(id, () => !!this.one(id, 'hall') && isUse(use), o => { o.use = use; if (name !== undefined) { const n = [...name.replace(/[\u0000-\u001f<>&"'`]/g, '').trim()].slice(0, 16).join(''); if (n) o.name = n; else delete o.name; } }); }
   /** 設備1つが、そのまま残るか */ private keeps(o: House, f: Fix, h: House) { const F = frameOf(o), d = frameOf(h).d, [x, z] = cellAt(o.plan!, f[1], f[2], FIXES[f[0]].size), q = comb([d, 1], [F.d, -1]); return h.kind === f[0] && Math.hypot((q[0] * F.x[0] + q[1] * F.x[1] + q[2] * F.x[2]) * this.R - x, (q[0] * F.z[0] + q[1] * F.z[1] + q[2] * F.z[2]) * this.R - z) < 0.3; }

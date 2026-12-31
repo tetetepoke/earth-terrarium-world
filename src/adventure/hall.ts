@@ -1,12 +1,15 @@
 // 自由に設計する建物（画面を使わない）。1 m のますの上に、床・壁・窓・扉・柱・屋根と、中に置く設備をならべる。
 // 設備（炉・作業台・物置・機械の台など）は、建物の子になる、ふつうの建物。今までの仕事・当たり・動力の計算が、そのまま使える
 import type { House, HouseKind } from './camp';
+import { bill, validKara, type Kara } from './karakuri';
+import { MACHINES, isMach } from './machines';
 
 /** 壁の線：. なし、m 土壁、w 板壁、o 板の窓、s 石壁、t 石の窓、b れんが壁、c れんがの窓、d 扉 */ export const EDGES = '.mwostbcd';
 export const FLOORS = '.ebs', ROOFS = '.tbr';
 export type FixKind = Extract<HouseKind, 'furnace' | 'workbench' | 'storage' | 'bed' | 'mill' | 'shaft' | 'anvil' | 'potter' | 'loom' | 'stove' | 'mason'>;
 /** 中の設備：種類、ますの位置、向き（0 手前、1 右、2 奥、3 左） */ export type Fix = [FixKind, number, number, 0 | 1 | 2 | 3];
-export interface Plan { w: number; d: number; floor: string; roof: string; /** 横の線：奥から手前へ (d+1) 本 × w */ h: string; /** たての線：奥から手前へ d 本 × (w+1) */ v: string; /** 柱：(d+1) × (w+1) の角 */ post: string; set: Fix[] }
+/** 機械の台に置く機械。x・z はますの位置 */ export interface Rig { x: number; z: number; mach?: string; kara?: Kara; cogs?: number; fine?: number }
+export interface Plan { /** 機械の台の中身 */ run?: Rig[]; w: number; d: number; floor: string; roof: string; /** 横の線：奥から手前へ (d+1) 本 × w */ h: string; /** たての線：奥から手前へ d 本 × (w+1) */ v: string; /** 柱：(d+1) × (w+1) の角 */ post: string; set: Fix[] }
 export const MIN = 3, MAX = 10, MAX_SET = 14, /** 1段の高さ [m] */ TALL = 2.3;
 type Cost = Record<string, number>;
 export const WALL: Record<string, { name: string; icon: string; cost: Cost; min: number; open?: true; window?: true }> = {
@@ -20,7 +23,7 @@ export const FIX_KINDS = Object.keys(FIXES) as FixKind[];
 
 export const at = (s: string, i: number) => s[i] ?? '.', put = (s: string, i: number, c: string) => i < 0 || i >= s.length ? s : s.slice(0, i) + c + s.slice(i + 1);
 export const blank = (w: number, d: number): Plan => ({ w, d, floor: '.'.repeat(w * d), roof: '.'.repeat(w * d), h: '.'.repeat(w * (d + 1)), v: '.'.repeat((w + 1) * d), post: '.'.repeat((w + 1) * (d + 1)), set: [] });
-export function validPlan(p: unknown): p is Plan { const v = p as Plan, int = (n: unknown, a: number, b: number) => Number.isInteger(n) && (n as number) >= a && (n as number) <= b, str = (s: unknown, n: number, of: string) => typeof s === 'string' && s.length === n && [...s].every(c => of.includes(c)); return !!v && int(v.w, MIN, MAX) && int(v.d, MIN, MAX) && str(v.floor, v.w * v.d, FLOORS) && str(v.roof, v.w * v.d, ROOFS) && str(v.h, v.w * (v.d + 1), EDGES) && str(v.v, (v.w + 1) * v.d, EDGES) && str(v.post, (v.w + 1) * (v.d + 1), '.p') && Array.isArray(v.set) && v.set.length <= MAX_SET && v.set.every(s => Array.isArray(s) && s.length === 4 && FIX_KINDS.includes(s[0]) && int(s[1], 0, v.w - 1) && int(s[2], 0, v.d - 1) && int(s[3], 0, 3)); }
+export function validPlan(p: unknown): p is Plan { const v = p as Plan, int = (n: unknown, a: number, b: number) => Number.isInteger(n) && (n as number) >= a && (n as number) <= b, str = (s: unknown, n: number, of: string) => typeof s === 'string' && s.length === n && [...s].every(c => of.includes(c)); return !!v && int(v.w, MIN, MAX) && int(v.d, MIN, MAX) && str(v.floor, v.w * v.d, FLOORS) && str(v.roof, v.w * v.d, ROOFS) && str(v.h, v.w * (v.d + 1), EDGES) && str(v.v, (v.w + 1) * v.d, EDGES) && str(v.post, (v.w + 1) * (v.d + 1), '.p') && Array.isArray(v.set) && v.set.length <= MAX_SET && (v.run === undefined || (Array.isArray(v.run) && v.run.length <= MAX_SET && v.run.every(r => !!r && int(r.x, 0, v.w - 1) && int(r.z, 0, v.d - 1) && (r.mach === undefined || isMach(r.mach)) && (r.kara === undefined || validKara(r.kara)) && [r.cogs, r.fine].every(n => n === undefined || int(n, 0, 3))))) && v.set.every(s => Array.isArray(s) && s.length === 4 && FIX_KINDS.includes(s[0]) && int(s[1], 0, v.w - 1) && int(s[2], 0, v.d - 1) && int(s[3], 0, 3)); }
 /** ますの中心の、建物の中での位置 [m]。z は正面が正 */
 export const cellAt = (p: Plan, i: number, j: number, size = 1): [number, number] => [i + size / 2 - p.w / 2, j + size / 2 - p.d / 2];
 export const cellsOf = (f: Fix): [number, number][] => { const n = FIXES[f[0]].size, o: [number, number][] = []; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) o.push([f[1] + i, f[2] + j]); return o; };
@@ -45,8 +48,10 @@ const sum = (o: Cost, c: Cost, n = 1) => { for (const [i, k] of Object.entries(c
 const tally = (s: string) => { const c: Record<string, number> = {}; for (const x of s) if (x !== '.') c[x] = (c[x] ?? 0) + 1; return c; };
 /** 建物そのものの材料と、建てる手間 [分]。設備は入らない */
 export function shell(p: Plan): { need: Cost; min: number } { const need: Cost = {}; let min = 20; const all = (s: string, T: Record<string, { cost: Cost; min: number }>) => { for (const [c, n] of Object.entries(tally(s))) if (T[c]) { sum(need, T[c].cost, n); min += T[c].min * n; } }; all(p.h, WALL); all(p.v, WALL); all(p.floor, FLOOR); all(p.roof, ROOF); const n = tally(p.post).p ?? 0; if (n) sum(need, POST.cost, n); min += POST.min * n; return { need, min }; }
+/** その機械の台に置く機械 */ export const rigOf = (p: Plan, f: Fix) => f[0] === 'mill' ? p.run?.find(r => r.x === f[1] && r.z === f[2]) : undefined;
+/** 機械と歯車の材料 */ export function rigBill(r: Rig | undefined): Cost { const o: Cost = {}; if (!r) return o; sum(o, r.kara ? bill(r.kara) : isMach(r.mach) ? MACHINES[r.mach].need : {}); if (r.cogs) sum(o, { gear: r.cogs * 2 }); if (r.fine) sum(o, { metal_gear: r.fine * 2 }); return o; }
 /** 設備ぜんぶの材料 */
-export function gear(p: Plan, cost: (k: FixKind) => Cost): Cost { const o: Cost = {}; for (const f of p.set) sum(o, cost(f[0])); return o; }
+export function gear(p: Plan, cost: (k: FixKind) => Cost): Cost { const o: Cost = {}; for (const f of p.set) { sum(o, cost(f[0])); sum(o, rigBill(rigOf(p, f))); } return o; }
 /** 建てる段の数。1段ごとに、少しずつ形ができる */
 export const stepsOf = (p: Plan) => Math.max(4, Math.min(20, Math.round(shell(p).min / 25)));
 
