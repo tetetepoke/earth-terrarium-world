@@ -748,6 +748,24 @@
    "status": "provisional"
   },
   {
+   "id": "T00024",
+   "name": "クランク",
+   "basis": "部品（図鑑側の確認待ち）",
+   "status": "provisional"
+  },
+  {
+   "id": "T00025",
+   "name": "ピストン",
+   "basis": "部品（図鑑側の確認待ち）",
+   "status": "provisional"
+  },
+  {
+   "id": "T00026",
+   "name": "ベルト",
+   "basis": "部品（図鑑側の確認待ち）",
+   "status": "provisional"
+  },
+  {
    "id": "W00001",
    "name": "毛皮のずきん",
    "from": "G1-A001"

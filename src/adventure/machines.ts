@@ -5,6 +5,7 @@ import { DISHES, INGREDIENTS, cookNutrition, methodById } from '@et/game/cooking
 import type { Vec3 } from '@et/sim/cubesphere';
 import { toDir } from '../world/geo';
 import type { House } from './camp';
+import { solved } from './karakuri';
 
 const G = 9.81, RHO = 1000;
 /** 水車の直径と幅 [m] */ export const WHEEL_D = 2.4, WHEEL_W = 1;
@@ -69,8 +70,8 @@ export function network(all: House[], R: number): Net {
   for (;;) { let best: [House, House] | null = null, m = LINK; for (const b of l) if (!wheel.has(b.id)) for (const a of l) if (wheel.has(a.id)) { const g = gap(a, b); if (g < m) { m = g; best = [a, b]; } } if (!best) break; const [a, b] = best; from.set(b.id, a.id); wheel.set(b.id, wheel.get(a.id)!); keep.set(b.id, keep.get(a.id)! * SHAFT); }
   // 水車の動力を、動いている機械で分ける。使いきれない分は、ほかの機械へ回る
   for (const w of l) if (w.kind === 'waterwheel') {
-    const on = l.filter(h => h.kind === 'mill' && wheel.get(h.id) === w && isMach(h.mach)), busy = on.filter(h => ready(h)), n = new Map<number, number>(); let left = w.watts ?? 0, wait = [...busy]; const hope = (h: House) => MACHINES[h.mach as Mach].watts / (keep.get(h.id)! * TEETH.gear ** (h.cogs ?? 0) * TEETH.metal_gear ** (h.fine ?? 0)); /* 伝える間に失う分も、もらう */ while (wait.length && left > 1) { const each = left / wait.length, sat = wait.filter(h => hope(h) <= each); if (!sat.length) { for (const h of wait) n.set(h.id, each); break; } for (const h of sat) { const need = hope(h); n.set(h.id, need); left -= need; } wait = wait.filter(h => !sat.includes(h)); }
-    for (const h of on) { const m = MACHINES[h.mach as Mach], good = keep.get(h.id)! * TEETH.gear ** (h.cogs ?? 0) * TEETH.metal_gear ** (h.fine ?? 0), r = runOf(m, (n.get(h.id) ?? (w.watts ?? 0) / (busy.length + 1)) * good, (w.rpm ?? 0) * ratioOf(h)); run.set(h.id, busy.includes(h) ? r : { ...r, pace: 0, why: r.pace ? '入れた物が無くなり、止まっています' : r.why }); }
+    const on = l.filter(h => h.kind === 'mill' && wheel.get(h.id) === w && isMach(h.mach)), busy = on.filter(h => ready(h)), n = new Map<number, number>(); let left = w.watts ?? 0, wait = [...busy]; const hope = (h: House) => h.kara ? Math.max(1, solved(h.kara, 1e6, w.rpm ?? 0).used) / keep.get(h.id)! : MACHINES[h.mach as Mach].watts / (keep.get(h.id)! * TEETH.gear ** (h.cogs ?? 0) * TEETH.metal_gear ** (h.fine ?? 0)); /* 伝える間に失う分も、もらう */ while (wait.length && left > 1) { const each = left / wait.length, sat = wait.filter(h => hope(h) <= each); if (!sat.length) { for (const h of wait) n.set(h.id, each); break; } for (const h of sat) { const need = hope(h); n.set(h.id, need); left -= need; } wait = wait.filter(h => !sat.includes(h)); }
+    for (const h of on) { const m = MACHINES[h.mach as Mach], good = keep.get(h.id)! * TEETH.gear ** (h.cogs ?? 0) * TEETH.metal_gear ** (h.fine ?? 0), got = (n.get(h.id) ?? (w.watts ?? 0) / (busy.length + 1)) * good, K = h.kara && solved(h.kara, got, w.rpm ?? 0), r = K ? K.run && K.run.pace ? K.run : { watts: K.run?.watts ?? 0, rpm: K.run?.rpm ?? 0, pace: 0, why: K.why } : runOf(m, got, (w.rpm ?? 0) * ratioOf(h)); run.set(h.id, busy.includes(h) ? r : { ...r, pace: 0, why: r.pace ? '入れた物が無くなり、止まっています' : r.why }); }
   }
   return { from, wheel, run };
 }

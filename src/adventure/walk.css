@@ -88,3 +88,8 @@ label.rename input { width: 100%; }
 .two.four { grid-template-columns: repeat(4, 1fr); } .two.four button { padding: 0 2px; font-size: 14px; white-space: nowrap; }
 .items .goal .pm { display: flex; align-items: center; gap: 8px; } .items .goal .pm small { flex: 1; } .items .goal .pm button { min-width: 48px; padding: 0; font-size: 20px; }
 .two + .ways { margin-top: 10px; }
+
+.kara { background: #14215a; padding-bottom: 2px; } .kara canvas { display: block; width: 100%; max-width: 520px; margin: 0 auto; border-radius: 16px; touch-action: none; } .kara p { margin: 8px 0; }
+.kara-facts { flex-wrap: wrap; gap: 4px 14px; margin: 6px 0; } .kara-facts dt { font-size: 12px; } .kara-facts dd { font-size: 15px; } .needs i { display: inline-block; font-style: normal; margin: 0 6px 6px 0; padding: 4px 10px; border-radius: 12px; background: #ffffff1c; font-size: 14px; } .needs .lack { color: #ffb4a0; }
+@media (orientation: portrait) { #sheet:has(.kara) section { max-height: calc(100% - var(--t) - var(--b) - 24px); } .kara { position: sticky; top: -20px; z-index: 2; padding-top: 4px; } }
+@media (orientation: landscape) and (max-height: 620px) { .kara canvas { width: auto; max-width: 100%; height: calc(100dvh - 190px); aspect-ratio: 4 / 3; object-fit: contain; } #sheet:has(.kara) section { width: min(760px, calc(100vw - 24px)); } #sheet:has(.kara) .body { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); column-gap: 16px; align-content: start; grid-auto-rows: max-content; } #sheet:has(.kara) .body > :not(.kara) { grid-column: 2; min-width: 0; } #sheet .body > .kara { grid-column: 1; grid-row: 1 / span 40; position: sticky; top: 0; align-self: start; } }
