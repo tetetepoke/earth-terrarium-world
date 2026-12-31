@@ -6,6 +6,7 @@ import type { Hands } from '../world/store';
 import type { Camp } from './camp';
 import { pooled } from './craft';
 import { hammerIn, anvilIn } from './forge-tools';
+import './goods';
 
 /** 炉に入れられる数 */ export const ROOM = 8;
 /** 燃料だけで（風を送らずに）とどく熱さの目安 [℃]。木は炎が長く、熱くなりにくい */
@@ -29,6 +30,7 @@ export const BOOK: Record<string, { icon: string; text: string; how: string }> =
   ash: { icon: '🌫️', text: '木だけ＋空気をたっぷり → 灰', how: '炭素が燃えて二酸化炭素になり、燃えない物が残る' },
   coke: { icon: '🩶', text: '石炭だけ＋空気をしぼる → コークス（だいだい色の火から）', how: '石炭から、油と硫黄の一部が抜ける' },
   brick: { icon: '🧱', text: '粘土だけ → れんが（赤い火から）', how: '粘土の粒どうしが、焼きついて固まる' },
+  ware: { icon: '🍽️', text: '器かつぼの生地だけ → 食器・つぼ（赤い火から）', how: '粘土の粒どうしが焼きつき、水にとけない器になる' },
   glass: { icon: '🔷', text: '砂か石英＋灰 → ガラス（黄色い火から）', how: '灰のカリウムが、砂のとける温度を1700℃から1200℃くらいまで下げる' },
   lime: { icon: '◻️', text: '石灰石だけ → 生石灰（だいだい色の火から）', how: 'CaCO₃ → CaO ＋ CO₂' },
   cold: { icon: '🔨', text: '自然銅を金床でたたく → 銅', how: '自然銅は、はじめから金属。たたくと延び、結晶がゆがんでかたくなる' },
@@ -58,6 +60,7 @@ export function smelt(mix: Record<string, number>, s: Setup): Result {
   if (k.every(i => TREE[i])) { if (heat < 450) return cold(450); const v = k.reduce((a, i) => a + TREE[i] * m[i], 0); if (!shut) return done('ash', { ash: Math.max(1, half(v / 2)) }, '木は燃えつきて、灰になりました'); return v >= 1 ? done('charcoal', { charcoal: half(v) }, '木がむし焼きになり、炭ができました') : stay('木が少なすぎます。もう少し入れましょう'); }
   if (only('coal')) return !shut ? stay('石炭が燃えだしそうなので、取り出しました。空気をしぼると、変わるかもしれません') : heat < 900 ? cold(900) : n('coal') < 2 ? stay('石炭が少なすぎます') : done('coke', { coke: half(n('coal') * 0.75) }, '石炭がむし焼きになり、軽くてかたいコークスになりました');
   if (only('clay')) return heat < 800 ? cold(800) : done('brick', { brick: n('clay') * 2 }, '粘土が焼きかたまり、れんがになりました');
+  if (only('raw_ware', 'raw_jar')) return heat < 780 ? cold(780) : done('ware', { ware: n('raw_ware'), jar: n('raw_jar') }, '生地が焼きかたまり、水のもれない器になりました');
   if (only('sand', 'quartz')) return stay('砂や石英だけでは、1700℃くらいまでとけません。とけやすくする物を、混ぜてみましょう');
   if (only('sand', 'quartz', 'ash', 'limestone', 'quicklime') && n('ash') && any('sand', 'quartz')) { const g = n('sand') + n('quartz'); return n('ash') * 4 < g ? stay('一部だけがとけました。灰が足りないようです') : g < 2 ? stay('砂が少なすぎます') : heat < 1180 ? cold(1180) : done('glass', { glass: half(g / 2), sand: n('sand') % 2 && g % 2 ? 1 : 0 }, '砂と灰がとけ合い、ガラスになりました'); }
   if (only('limestone')) return heat < 900 ? cold(900) : done('lime', { quicklime: n('limestone') }, '石灰石から二酸化炭素が抜け、生石灰になりました');
@@ -103,7 +106,7 @@ export function smelt(mix: Record<string, number>, s: Setup): Result {
   return stay(k.length === 1 ? '熱くなっただけで、変わりませんでした' : 'いろいろ混ざって、うまくとけ合いませんでした。入れる物をしぼってみましょう');
 }
 /** 炉に入れて試せる物 */
-export const TRY = ['log', 'log_short', 'branch', 'dry_branch', 'clay', 'sand', 'native_copper', 'copper_ore', 'copper_sulfide', 'roasted_copper', 'tin_ore', 'placer_ore', 'zinc_ore', 'lead_ore', 'silver_ore', 'gold_ore', 'iron_ore', 'bog_iron', 'iron_sand', 'copper_bar', 'tin_bar', 'lead_bar', 'iron_bar', 'cast_iron', 'iron_bloom', 'charcoal', 'coke', 'coal', 'ash', 'quartz', 'limestone', 'nickel_ore', 'chrome_ore', 'bauxite', 'lithium_ore', 'sulfur', 'bitumen', 'stone', 'flint', 'bone', 'rock_salt', 'soil'];
+export const TRY = ['raw_ware', 'raw_jar', 'log', 'log_short', 'branch', 'dry_branch', 'clay', 'sand', 'native_copper', 'copper_ore', 'copper_sulfide', 'roasted_copper', 'tin_ore', 'placer_ore', 'zinc_ore', 'lead_ore', 'silver_ore', 'gold_ore', 'iron_ore', 'bog_iron', 'iron_sand', 'copper_bar', 'tin_bar', 'lead_bar', 'iron_bar', 'cast_iron', 'iron_bloom', 'charcoal', 'coke', 'coal', 'ash', 'quartz', 'limestone', 'nickel_ore', 'chrome_ore', 'bauxite', 'lithium_ore', 'sulfur', 'bitumen', 'stone', 'flint', 'bone', 'rock_salt', 'soil'];
 
 /** 手もと → 近くの物置の順に取る。足りなければ null */
 export function draw(items: Record<string, number>, boxes: Map<number, Record<string, number>>, need: Record<string, number>): boolean { const all = pooled(items, [...boxes].map(([id, x]) => ({ id, items: x }))); if (Object.entries(need).some(([i, n]) => (all[i] ?? 0) < n)) return false; for (const [i, k] of Object.entries(need)) { let n = k; for (const b of [items, ...boxes.values()]) { const t = Math.min(n, b[i] ?? 0); if (t > 0) { b[i] -= t; if (!b[i]) delete b[i]; n -= t; } } } return true; }
@@ -129,7 +132,7 @@ export const BEATS: Beat[] = [
 export const beaten = (b: Beat, n: number, skill: number) => b.key === 'wrought' ? Math.max(1, Math.floor(n * (0.3 + 0.7 * skill))) : n;
 export async function beat(camp: Camp, b: Beat, n: number, boxes: number[]): Promise<Result | null> {
   let r: Result | null = null, rest = new Map<number, Record<string, number>>(); if (n < 1 || n > ROOM) return null; const known = b.key;
-  const ok = await camp.op(h0 => { const h = h0 as unknown as Hands; rest = boxed(camp, boxes); const pool = pooled(h.items, [...rest].map(([id, items]) => ({ id, items }))), t = hammerIn(pool); if (!t || !anvilIn(pool)) return false; const need = { ...b.need, [b.from]: n }; if (!draw(h.items, rest, need)) return false; const got = beaten(b, n, t.skill); h.items[b.to] = (h.items[b.to] ?? 0) + got; for (const [i, k] of Object.entries(b.back ?? {})) h.items[i] = (h.items[i] ?? 0) + k; learn(h, known); r = { out: { [b.to]: got }, key: b.key, text: { cold: '自然銅がのびて、銅の板になりました', wrought: 'かすが飛び散り、ひとつの鉄にまとまりました', quench: 'じゅっと音がして、とてもかたい鋼になりました' }[b.key], how: BOOK[b.key].how }; return true; }, (_, __, p) => putBack(p, rest));
+  const ok = await camp.op(h0 => { const h = h0 as unknown as Hands; rest = boxed(camp, boxes); const pool = pooled(h.items, [...rest].map(([id, items]) => ({ id, items }))), t = hammerIn(pool); if (!t || !(anvilIn(pool) || camp.houses.some(o => o.kind === 'anvil' && boxes.includes(o.id)))) return false; const need = { ...b.need, [b.from]: n }; if (!draw(h.items, rest, need)) return false; const got = beaten(b, n, t.skill); h.items[b.to] = (h.items[b.to] ?? 0) + got; for (const [i, k] of Object.entries(b.back ?? {})) h.items[i] = (h.items[i] ?? 0) + k; learn(h, known); r = { out: { [b.to]: got }, key: b.key, text: { cold: '自然銅がのびて、銅の板になりました', wrought: 'かすが飛び散り、ひとつの鉄にまとまりました', quench: 'じゅっと音がして、とてもかたい鋼になりました' }[b.key], how: BOOK[b.key].how }; return true; }, (_, __, p) => putBack(p, rest));
   return ok ? r : null;
 }
 const learn = (h: Hands, key: string) => { const c = h.craft ?? { names: {}, known: [] }; if (!c.known.includes(key)) h.craft = { ...c, known: [...c.known, key].slice(-60) }; };

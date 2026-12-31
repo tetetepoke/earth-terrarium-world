@@ -57,7 +57,7 @@ export function use(h: Hands, id: string, times = 1): boolean {
 type Bag = Pick<WorldStore, 'change' | 'discover'>;
 /** 1回作る。足りなければ何もしない */
 function make(h: Pick<Hands, 'items' | 'gear' | 'held'>, r0: Recipe): boolean {
-  const r = suited(h.items, r0), out = r.out as ItemId, v = inv(h.items); if (!v.craft(r)) return false; for (const k of Object.keys(h.items)) delete h.items[k]; Object.assign(h.items, Object.fromEntries(v.items));
+  const r = suited(h.items, r0), out = r.out as ItemId, v = inv(h.items); if (!v.craft(r)) return false; for (const k of Object.keys(h.items)) delete h.items[k]; Object.assign(h.items, Object.fromEntries(v.items)); for (const [i, n] of Object.entries((r0 as { back?: Record<string, number> }).back ?? {})) h.items[i] = (h.items[i] ?? 0) + n;
   const slot = wearSlot(out); if (slot && !h.gear[slot]) h.gear[slot] = out; if (holdable(out) && (!h.held || out !== 'flake')) h.held = out; return true; // 作った道具は手に持つ。石の刃は、持っているだけで使える
 }
 /** 作業台で材料を出せる広さ [m]、作業台のそば [m]、まとめて作る回数 */

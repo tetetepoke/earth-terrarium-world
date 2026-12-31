@@ -135,7 +135,7 @@ export class Ground {
     const count = this.trees.map(() => 0), m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...up)), p = new THREE.Vector3(), s = new THREE.Vector3(), turn = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), color = new THREE.Color();
     for (const id of have) { const { center: c, list: t } = this.groves.get(id)!; for (let i = 0; i < t.length; i += STRIDE) {
       const kind = t[i + 4], k = t[i + 3], num = t[i + 6]; if (count[kind] >= MANY) continue; let look: Look | null = null;
-      p.set(c[0] - foot[0] + t[i], c[1] - foot[1] + t[i + 1], c[2] - foot[2] + t[i + 2]); color.setHex(t[i + 5]);
+      p.set(c[0] - foot[0] + t[i], c[1] - foot[1] + t[i + 1], c[2] - foot[2] + t[i + 2]); if (this.bare?.([p.x + foot[0], p.y + foot[1], p.z + foot[2]])) continue; color.setHex(t[i + 5]);
       if (num >= 0) { const node = `n${NATURE_VERSION}:${id.slice(1)}:${num}`; look = this.dress(node, id, c, kind, t[i + 7]); if (!look) continue; if (look.can) this.things.push({ id: node, grove: id, center: c, shape: kind, r: t[i + 7], x: p.x, y: p.y, z: p.z, size: k }); if (kind > GRASS && look.leaf) color.set(look.leaf); }
       turn.setFromAxisAngle(Y, k * 40).premultiply(q); m.compose(p, turn, s.setScalar(k)); if (look?.stump) { if (count[STUMP] < MANY) { this.trees[STUMP].setMatrixAt(count[STUMP], m); this.trees[STUMP].setColorAt(count[STUMP]++, color.set('#ffffff')); } continue; }
       this.trees[kind].setMatrixAt(count[kind], m); this.trees[kind].setColorAt(count[kind]++, color);
@@ -147,6 +147,7 @@ export class Ground {
   }
   /** 倒れる木を見せるための、同じ形の1本 */
   copy(t: Thing) { const m = new THREE.Mesh(this.trees[t.shape].geometry, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })); m.scale.setScalar(t.size); return m; }
+  /** 草木を出さない所（建物の床） */ bare: ((p: Vec3) => boolean) | null = null;
   private sowing = 0;
   /** 採ったあと、見た目を作り直す */
   redress() { this.treeKey = ''; }
