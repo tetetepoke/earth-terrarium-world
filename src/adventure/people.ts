@@ -12,7 +12,7 @@ import { comb, cross, dot, flat, unit } from '../terrain/vec';
 import { toDir, toGeo } from '../world/geo';
 import type { WorldStore } from '../world/store';
 
-export interface Folk { key: string; p: Fellow; d: Vec3; h: Vec3; home: Vec3; goal: Vec3 | null; /** 着いたらすること */ arrive: (() => void) | null; speed: number; anim: string; animUntil: number; throwAt: number; helpAt: number; /** 村や指示での今の仕事 */ task: Task | null; /** 今、手に持っている道具 */ tool?: string; /** 今の仕事の手つき。動きの音と粒を決める */ craft?: import('./work-view').Craft; /** 働いている設備 */ desk?: number; /** 旅の途中の、歩く速さ */ pace?: number; /** 向く先 */ face?: Vec3; /** 遠くにいて、away.ts が進めている */ away?: boolean }
+export interface Folk { key: string; p: Fellow; d: Vec3; h: Vec3; home: Vec3; goal: Vec3 | null; /** 着いたらすること */ arrive: (() => void) | null; speed: number; anim: string; animUntil: number; throwAt: number; helpAt: number; /** 村や指示での今の仕事 */ task: Task | null; /** 今、手に持っている道具 */ tool?: string; /** まだ動かしていない時間（画面の秒と、遊びの分） */ owe?: number; oweMin?: number; /** 今の仕事の手つき。動きの音と粒を決める */ craft?: import('./work-view').Craft; /** 働いている設備 */ desk?: number; /** 旅の途中の、歩く速さ */ pace?: number; /** 向く先 */ face?: Vec3; /** 遠くにいて、away.ts が進めている */ away?: boolean }
 /** 行って、着いたら reach。at が null になったらやめる */
 export interface Task { at: () => Vec3 | null; stop: number; speed: number; until: number; reach: () => void; /** 遠くの人のための近道：どこで、何秒かけて、何をするか */ quick?: { sec: number; end: () => Promise<unknown>; text: string; eat?: boolean } }
 /** 人が暮らす区画の細かさ（約1.2 km 四方）と、動かす距離、いっしょに来られる人数 */
@@ -84,10 +84,13 @@ export class People {
     const n = unit(comb([f.d, 1], [flat(comb([to, 1], [f.d, -1]), f.d), Math.min(g - stop * 0.8, f.speed * dt) / this.T.R])), r = groundRadius(this.T, n); f.d = unit(push(comb([n, r.r]))); f.h = flat(f.h, f.d); return false;
   }
   /** dt 秒（遊びの min 分）進める */
-  step(dt: number, min: number, now: number, s: Scene, help: Help, push: (p: Vec3) => Vec3) {
-    this.since += dt; this.now = now; let i = 0;
+  step(each: number, eachMin: number, now: number, s: Scene, help: Help, push: (p: Vec3) => Vec3) {
+    this.since += each; this.now = now; let i = 0;
     for (const f of this.all) {
-      if (f.away) continue; const p = f.p, far = this.gap(f.d, s.me), mate = p.role === 'follow', duty = !!help.duty?.(f), live = duty || p.role === 'resident'; stepNeeds(p, min, s.hour);
+      if (f.away) continue; const p = f.p, far = this.gap(f.d, s.me), mate = p.role === 'follow';
+      // 遠い人は、何回かぶんをまとめて動かす
+      f.owe = (f.owe ?? 0) + each; f.oweMin = (f.oweMin ?? 0) + eachMin; if (!mate && far > 24 && f.owe < (far > ACTIVE ? 0.5 : far > 50 ? 0.16 : 0.07)) continue; const dt = f.owe, min = f.oweMin; f.owe = f.oweMin = 0;
+      const duty = !!help.duty?.(f), live = duty || p.role === 'resident'; stepNeeds(p, min, s.hour);
       if (live && help.needs && far <= ACTIVE) body(p, min, !!f.task);
       if (p.kcal < 900 && !(live && help.needs) && eatFromBag(p)) { f.anim = 'Eat'; f.animUntil = now + 2; }
       // 仲間以外は、自分で食べ物を見つけて暮らしている（細かい動きは省く）

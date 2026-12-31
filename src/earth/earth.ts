@@ -192,7 +192,9 @@ export class EarthScreen {
   padPick() { if (!this.view || !this.earth) return; const d = this.view.focusDir(); this.view.showMarker(d.clone()); this.picked(d); }
   zoom(k: number) { const c = this.view?.cam; if (!c) return; const d = THREE.MathUtils.clamp(c.distance * k, 0.2, c.maxDistance); c.flyTo(c.up(), d, c.maxTilt(d) * 0.9); }
   /** ほかの画面にいる間は描かない（電池とメモリの節約） */
-  setActive(on: boolean) { this.active = on; if (this.earth) this.view!.setPaused(!on); }
+  setActive(on: boolean) { this.active = on; if (on && this.small) { this.small = false; (this.view as unknown as { resize(): void } | null)?.resize(); } if (this.earth) this.view!.setPaused(!on); }
+  /** 地面に降りている間は見えないので、地球の画面が使うメモリ（画素）を返す。戻ると、元の大きさに直す */ private small = false;
+  shrink() { if (this.view && !this.active) { this.small = true; this.view.renderer.setSize(2, 2, false); } }
 
   /** 6秒間地球を回して、画面の速さを測る */
   async measure() {

@@ -83,7 +83,7 @@ async function startWalk(s: Spot | null, fresh = false) {
   box.innerHTML = '<div class="cover" role="status">降りています…</div>';
   const stop = (m: string) => { box.innerHTML = `<div class="empty"><p>${m}</p><button class="go">もどる</button></div>`; $('button', box).onclick = () => { endWalk(); void open('earth'); }; };
   try {
-    const m = await import('../adventure/walk'); m.warmUp(); await ready; if (my !== walks) return; earth.setActive(false);
+    const m = await import('../adventure/walk'); m.warmUp(); await ready; if (my !== walks) return; earth.setActive(false); earth.shrink();
     if (!s) return stop('降りる場所が決まっていません。地球で場所を選んでください');
     if (!earth.earth || !earth.geo) return stop('地球のデータを読み込めませんでした。通信を確かめてください');
     if (fresh) void mark(s);

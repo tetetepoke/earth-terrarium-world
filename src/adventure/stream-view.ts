@@ -7,13 +7,16 @@ import type { Piece, Pond } from '../terrain/streams';
 import { comb, cross, dot, unit } from '../terrain/vec';
 
 /** 水面を出す広さ、石や葦を出す広さ、作り直すまでに歩く距離 [m] */
-const FAR = 620, DECO = 150, MOVE = 60, ROCKS = 700, REEDS = 800, LOGS = 40, DROPS = 120;
+const MOVE = 60, ROCKS = 700, REEDS = 800, LOGS = 40, DROPS = 120;
 const rnd = (a: number, b: number) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
 const hashOf = (s: string) => { let h = 7; for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0; return Math.abs(h % 100000); };
 const COLS = [-1, -0.62, 0, 0.62, 1];
 
 export class StreamView {
-  readonly group = new THREE.Group(); private at: Vec3 = [0, 0, 0]; private done = ''; private mesh: THREE.Mesh | null = null; private time = { value: 0 }; private light = { value: 1 };
+  readonly group = new THREE.Group(); private at: Vec3 = [0, 0, 0]; private done = ''; /** 水面を出す広さ、石や葦を出す広さ [m]、しぶきの量 0〜1 */ private far = { stream: 620, bank: 150, bits: 1 };
+  setFar(f: { stream: number; bank: number; bits: number }) { const o = this.far; if (o.stream === f.stream && o.bank === f.bank && o.bits === f.bits) return; this.far = { stream: f.stream, bank: f.bank, bits: f.bits }; this.done = this.done && ' '; this.stale = true; }
+  private stale = false;
+  private mesh: THREE.Mesh | null = null; private time = { value: 0 }; private light = { value: 1 };
   private mat: THREE.MeshLambertMaterial; private rocks: THREE.InstancedMesh; private reeds: THREE.InstancedMesh; private logs: THREE.InstancedMesh; private foam: THREE.InstancedMesh; private drops: THREE.Points; private falls: { top: Vec3; low: Vec3; side: Vec3; w: number }[] = []; private want: Vec3 | null = null; private deco = false;
   /** 近くの流れ（釣りと地図も使う） */ near: { pieces: Piece[]; ponds: Pond[] } = { pieces: [], ponds: [] };
   constructor(private T: WorldTerrain) {
@@ -38,12 +41,12 @@ float fallen = smoothstep(0.93, 1., vFlow.w), streak = n2(vec2(t * 0.9, vFlow.y 
   /** foot：主人公の位置（地球の中心から）。seen：地上を見ているか */
   update(foot: Vec3, dt: number, seen: boolean) {
     const S = this.T.streams; if (!S) return; this.time.value = (this.time.value + dt) % 4096; const me = unit(foot), gap = (a: Vec3, b: Vec3) => Math.hypot(...comb([a, 1], [b, -1])) * this.T.R;
-    if (!this.done || gap(me, this.at) > MOVE) { if (!this.want || gap(me, this.want) > MOVE / 2) this.want = me; if (S.warm(this.want, FAR, this.done ? 4 : 60)) { this.build(this.want); this.want = null; this.deco = true; } }
+    if (!this.done || this.stale || gap(me, this.at) > MOVE) { if (!this.want || gap(me, this.want) > MOVE / 2) this.want = me; if (S.warm(this.want, this.far.stream, this.done ? 4 : 60)) { this.stale = false; this.build(this.want); this.want = null; this.deco = true; } }
     else if (this.deco) { this.deco = false; this.dress(); }
     if (this.done) { const g = comb([this.at, this.T.R], [foot, -1]); this.group.position.set(...g); } this.group.visible = seen; this.spray(dt, me);
   }
   private build(c: Vec3) {
-    const S = this.T.streams!, R = this.T.R, N = this.near = S.within(c, FAR), pos: number[] = [], nor: number[] = [], flow: number[] = [], wide: number[] = [], ix: number[] = []; this.at = c; this.done = c.join();
+    const S = this.T.streams!, R = this.T.R, N = this.near = S.within(c, this.far.stream), pos: number[] = [], nor: number[] = [], flow: number[] = [], wide: number[] = [], ix: number[] = []; this.at = c; this.done = c.join();
     const put = (d: Vec3, h: number, x: number, y: number, z: number, w: number, u: number) => { const p = comb([d, R + h], [c, -R]); pos.push(...p); nor.push(...d); flow.push(x, y, z, w); wide.push(u); return pos.length / 3 - 1; };
     const chains = new Map<string, Piece[]>(); for (const p of N.pieces) { const l = chains.get(p.of); if (l) l.push(p); else chains.set(p.of, [p]); }
     this.falls = [];
@@ -68,19 +71,19 @@ float fallen = smoothstep(0.93, 1., vFlow.w), streak = n2(vec2(t * 0.9, vFlow.y 
     const set = (o: THREE.InstancedMesh, k: number, d: Vec3, h: number, turn: number, s: [number, number, number], color: string | null) => { up.setFromUnitVectors(Y, new THREE.Vector3(...d)); q.setFromAxisAngle(Y, turn).premultiply(up); m.compose(new THREE.Vector3(...comb([d, R + h], [c, -R])), q, new THREE.Vector3(...s)); o.setMatrixAt(k, m); if (color) o.setColorAt(k, col.set(color)); }, floor = (d: Vec3) => groundRadius(this.T, d);
     const greys = ['#8f9299', '#a39a8c', '#7d828c', '#b3a78f'], greens = ['#6f9a44', '#87ab4e', '#5c8a45', '#a8a858'];
     for (const p of this.near.pieces) {
-      const M = unit(comb([p.a, 1], [p.b, 1])), far = Math.hypot(...comb([M, 1], [c, -1])) * R; if (far > DECO || p.fall) continue; const id = hashOf(p.of) + Math.round(p.s), ab = comb([p.b, 1], [p.a, -1]), sd = unit(cross(ab, M)), fast = p.speed > 1, spot = (k: number, r: number) => unit(comb([p.a, 1], [ab, rnd(id, k)], [sd, r / R]));
+      const M = unit(comb([p.a, 1], [p.b, 1])), far = Math.hypot(...comb([M, 1], [c, -1])) * R; if (far > this.far.bank || p.fall) continue; const id = hashOf(p.of) + Math.round(p.s), ab = comb([p.b, 1], [p.a, -1]), sd = unit(cross(ab, M)), fast = p.speed > 1, spot = (k: number, r: number) => unit(comb([p.a, 1], [ab, rnd(id, k)], [sd, r / R]));
       for (let k = 0; k < (fast ? 7 : 5) && n.rock < ROCKS; k++) { const r = (rnd(id, k + 20) * 2 - 1) * (p.ha + 1.6), d = spot(k, r), g = floor(d), big = fast && k < 2 && Math.abs(r) < p.ha * 0.8, s = big ? 0.35 + 0.45 * rnd(id, k + 40) : 0.08 + 0.2 * rnd(id, k + 40) ** 2; set(this.rocks, n.rock++, d, g.r - R + s * 0.15, rnd(id, k + 60) * 6, [s, s * 0.62, s * (0.8 + 0.4 * rnd(id, k))], greys[Math.floor(rnd(id, k + 80) * 4)]); if (big && g.water !== null && n.foam < 160 && g.water - g.r < s) set(this.foam, n.foam++, d, g.water - R + 0.03, 0, [s * 1.25, 1, s * 1.25], null); }
       if (!fast) for (const e of [-1, 1]) if (rnd(id, e + 90) < 0.42) for (let k = 0; k < 6 && n.reed < REEDS; k++) { const r = e * (p.ha - 0.5 + 1.5 * rnd(id, k + 100 + e * 7)), d = spot(k + 100, r), g = floor(d), s = 0.7 + 0.7 * rnd(id, k + 130); if (g.water !== null && g.water - g.r > 0.55) continue; set(this.reeds, n.reed++, d, g.r - R - 0.05, k * 1.7, [s, s * (0.9 + 0.5 * rnd(id, k + 160)), s], greens[Math.floor(rnd(id, k + 170) * 4)]); }
       if (rnd(id, 200) < 0.05 && n.log < LOGS) { const e = rnd(id, 201) < 0.5 ? -1 : 1, d = spot(202, e * (p.ha + 0.4)), g = floor(d), s = 0.7 + 0.6 * rnd(id, 203); set(this.logs, n.log++, d, g.r - R + 0.1, rnd(id, 204) * 6, [s, s, s], '#ffffff'); }
     }
-    for (const w of this.near.ponds) { if (Math.hypot(...comb([w.d, 1], [c, -1])) * R > DECO + w.r) continue; const id = hashOf(w.key), N = flat1(w.d), E = cross(N, w.d); for (let k = 0; k < (w.marsh ? 260 : 110) && n.reed < REEDS; k++) { const a = rnd(id, k) * 6.283, r = w.r * (w.marsh ? 0.35 + 0.75 * rnd(id, k + 300) : 0.9 + 0.2 * rnd(id, k + 300)), d = unit(comb([w.d, 1], [N, Math.cos(a) * r / R], [E, Math.sin(a) * r / R])), g = floor(d); if (g.water !== null && g.water - g.r > 0.6) continue; if (g.water === null && this.T.sample(d).bank > 3) continue; const s = 0.8 + 0.7 * rnd(id, k + 600); set(this.reeds, n.reed++, d, g.r - R - 0.05, k, [s, s * 1.2, s], greens[k % 4]); } }
+    for (const w of this.near.ponds) { if (Math.hypot(...comb([w.d, 1], [c, -1])) * R > this.far.bank + w.r) continue; const id = hashOf(w.key), N = flat1(w.d), E = cross(N, w.d); for (let k = 0; k < (w.marsh ? 260 : 110) && n.reed < REEDS; k++) { const a = rnd(id, k) * 6.283, r = w.r * (w.marsh ? 0.35 + 0.75 * rnd(id, k + 300) : 0.9 + 0.2 * rnd(id, k + 300)), d = unit(comb([w.d, 1], [N, Math.cos(a) * r / R], [E, Math.sin(a) * r / R])), g = floor(d); if (g.water !== null && g.water - g.r > 0.6) continue; if (g.water === null && this.T.sample(d).bank > 3) continue; const s = 0.8 + 0.7 * rnd(id, k + 600); set(this.reeds, n.reed++, d, g.r - R - 0.05, k, [s, s * 1.2, s], greens[k % 4]); } }
     for (const [o, k] of [[this.rocks, n.rock], [this.reeds, n.reed], [this.logs, n.log], [this.foam, n.foam]] as const) { o.count = k; o.visible = k > 0; o.instanceMatrix.needsUpdate = true; if (o.instanceColor) o.instanceColor.needsUpdate = true; }
   }
   /** 滝つぼのしぶき */
   private life = Float32Array.from({ length: DROPS }, () => Math.random());
   private spray(dt: number, me: Vec3) {
-    const R = this.T.R, l = this.falls.map(f => ({ f, m: Math.hypot(...comb([f.low, 1], [me, -1])) * R })).filter(x => x.m < 70).sort((a, b) => a.m - b.m).slice(0, 4); this.drops.visible = l.length > 0; if (!l.length) return; const a = this.drops.geometry.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < DROPS; i++) { const f = l[i % l.length].f, t = this.life[i] = (this.life[i] + dt * (0.9 + (i % 7) * 0.09)) % 1, w = (rnd(i, 1) * 2 - 1) * f.w * 0.9, h = Math.sin(t * Math.PI) * (0.5 + rnd(i, 2) * 0.9), out = 3 + t * (0.8 + rnd(i, 3)), go = unit(comb([f.low, 1], [f.top, -1])), g = this.low.get(f) ?? this.level(f), p = comb([f.low, R + g + h], [f.side, w], [go, out], [this.at, -R]); a.setXYZ(i, ...p); } a.needsUpdate = true;
+    const R = this.T.R, l = this.falls.map(f => ({ f, m: Math.hypot(...comb([f.low, 1], [me, -1])) * R })).filter(x => x.m < 70).sort((a, b) => a.m - b.m).slice(0, 4); this.drops.visible = l.length > 0; if (!l.length) return; const a = this.drops.geometry.attributes.position as THREE.BufferAttribute, many = Math.round(DROPS * this.far.bits); this.drops.geometry.setDrawRange(0, many);
+    for (let i = 0; i < many; i++) { const f = l[i % l.length].f, t = this.life[i] = (this.life[i] + dt * (0.9 + (i % 7) * 0.09)) % 1, w = (rnd(i, 1) * 2 - 1) * f.w * 0.9, h = Math.sin(t * Math.PI) * (0.5 + rnd(i, 2) * 0.9), out = 3 + t * (0.8 + rnd(i, 3)), go = unit(comb([f.low, 1], [f.top, -1])), g = this.low.get(f) ?? this.level(f), p = comb([f.low, R + g + h], [f.side, w], [go, out], [this.at, -R]); a.setXYZ(i, ...p); } a.needsUpdate = true;
   }
   private low = new WeakMap<object, number>(); private level(f: { low: Vec3 }) { const g = groundRadius(this.T, f.low), v = (g.water ?? g.r) - this.T.R; this.low.set(f, v); return v; }
   /** 変えた家などに合わせて作り直す */ reset() { this.done = ''; }
