@@ -6,6 +6,7 @@ import type { Hands } from '../world/store';
 import type { Camp } from './camp';
 import { pooled } from './craft';
 import { hammerIn, anvilIn } from './forge-tools';
+import './goods';
 
 /** 炉に入れられる数 */ export const ROOM = 8;
 /** 燃料だけで（風を送らずに）とどく熱さの目安 [℃]。木は炎が長く、熱くなりにくい */
