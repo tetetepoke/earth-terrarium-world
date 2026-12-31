@@ -14,7 +14,8 @@ import { fighter, makeBeast, stepBeast, type Beast, type BeastEvent, type Person
 const LEVEL = 19, FAR = 70;
 export interface One { key: string; b: Beast | null; a: GroundAnimal; home: Vec3; e: Vec3; n: Vec3; roam: number; speed: number; phase: number; tall: number; long: number; obj: THREE.Group | null; dead: boolean; at: Vec3; high: number; /** まだ動かしていない時間。遠い動物は、まとめて動かす */ owe: number; /** 前に置いた所と、そのときの足元の高さ */ seen?: { d: Vec3; g: ReturnType<typeof groundRadius> } }
 const hash = (x: number, y: number, z: number, k: number) => { const v = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + k * 19.19) * 43758.5453; return v - Math.floor(v); };
-const SHADE = new THREE.CircleGeometry(0.42, 14).rotateX(-Math.PI / 2), SHADE_MAT = new THREE.MeshBasicMaterial({ color: '#0a1230', transparent: true, opacity: 0.25, depthWrite: false });
+const SHADE = new THREE.CircleGeometry(0.42, 14).rotateX(-Math.PI / 2);
+export const SHADE_MAT = new THREE.MeshBasicMaterial({ color: '#0a1230', transparent: true, opacity: 0.25, depthWrite: false });
 
 export class Animals {
   readonly group = new THREE.Group();

@@ -1,4 +1,5 @@
 // 近くは細かく、遠くは粗く、地面をつなげて並べる（四分木）。形はすべて WorldTerrain から
+import { share } from '../adventure/fuse';
 import * as THREE from 'three';
 import { dirToFace, faceToDir, type Vec3 } from '@et/sim/cubesphere';
 import type { TerrainSource, WorldTerrain } from './terrain';
@@ -43,7 +44,7 @@ export class Ground {
       s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform vec3 uUp; varying float vEdge;\nvoid main() {').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nif (vEdge > 0.001) normal = normalize((viewMatrix * vec4(uUp, 0.)).xyz);'); };
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     mat.onBeforeCompile = s => { s.uniforms.uCut = this.cut; s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float uCut;\nvoid main() {\nif (vViewPosition.z < uCut && mod(floor(gl_FragCoord.x) + 2. * floor(gl_FragCoord.y), 4.) > 0.5) discard;'); };
-    this.trees = treeShapes().map(g => { const m = new THREE.InstancedMesh(g, mat, MANY); m.count = 0; m.frustumCulled = false; m.setColorAt(0, new THREE.Color()); this.group.add(m); return m; });
+    this.trees = treeShapes().map(g => share(g, true)).map(g => { const m = new THREE.InstancedMesh(g, mat, MANY); m.count = 0; m.frustumCulled = false; m.setColorAt(0, new THREE.Color()); this.group.add(m); return m; });
     this.hands = Array.from({ length: HANDS }, () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })); for (const w of this.hands) { w.onerror = e => this.onError(e.message || '地面を作れませんでした');
     w.onmessage = (e: MessageEvent<{ id: string; seq?: number; node?: NodeMesh; grove?: Grove; error?: string }>) => {
       const m = e.data; this.rev++; this.flight.delete(m.id); if ((m.seq ?? 0) < (this.need.get(m.id) ?? 0)) return; // 地面を変える前に頼んだ物は使わない

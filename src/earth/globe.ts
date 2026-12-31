@@ -49,7 +49,7 @@ export function useGlobeWorkers(view: PlanetView) {
 }
 /** カメラ・印・押した所の高さも同じ地形にする。setPlanet と updateTerrain のあとに呼ぶ */
 export function useGlobeTerrain(view: PlanetView, src: RenderSource, display: DisplaySettings, T: WorldTerrain) {
-  const v = view as unknown as Inside, s = v.sampler = new GlobeSampler(src, display, T); view.cam.surfaceRadius = d => s.surfaceRadiusAt(d);
+  const v = view as unknown as Inside, s = v.sampler = new GlobeSampler(src, display, T); view.cam.surfaceRadius = d => s.surfaceRadiusAt(d, 8); // カメラの高さは、川や小さな起伏を省いて調べる（回すたびに川の流れまで計算していた）
   let lo = 0, hi = 0; for (let c = 0; c < T.grid.cellCount; c++) { const h = T.elev0(c); lo = Math.min(lo, h); hi = Math.max(hi, h); }
   v.lod.minRadius = Math.min(v.lod.minRadius, s.radiusOf(T.src.seaLevel + lo - 2500)); v.lod.maxRadius = Math.max(v.lod.maxRadius, s.radiusOf(T.src.seaLevel + hi + 2500));
   v.terrainMat.fragmentShader = lakeShader(v.terrainMat.fragmentShader); v.terrainMat.needsUpdate = true;

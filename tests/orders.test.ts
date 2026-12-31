@@ -62,6 +62,9 @@ async function world(n: number, box: Record<string, number> = {}, o: { trees?: n
 const spread = (x: number, z: number, w: number) => { const h: number[] = []; for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) h.push(groundRadius(T, away(x + a / 4 * w, z + b / 4 * w)).r); return Math.max(...h) - Math.min(...h); };
 
 describe('仲間への指示', () => {
+  it('姿を描いていない（画面の外の）仲間は、まとめて動かしても、同じ仕事を終える', async () => {
+    const { F, P, w, run, dirt, held } = await world(3, { stone_shovel: 3 }); for (const f of P.all) f.drawn = false; await F.add({ kind: 'level', ...at(0, 0), w: 5, h: 5, who: P.all.map(f => f.key), box: 1 }); await run(1800, () => !F.list.some(x => x.state === 'on')); expect(F.list.length).toBe(0); expect(spread(0, 0, 5)).toBeLessThan(0.006); expect(Math.abs(dirt() - held())).toBeLessThan(1); expect(w.max).toBeLessThan(1.2);
+  }, 60000);
   it('3人で整地する。歩いて行き、終わると平らになり、余った土は物置に入る。土の量は合う', async () => {
     const { F, P, w, run, dirt, held, items } = await world(3, { stone_shovel: 3 }), o = (await F.add({ kind: 'level', ...at(0, 0), w: 5, h: 5, who: P.all.map(f => f.key), box: 1 }))!; expect(o.total).toBeGreaterThan(2); const busy = new Set<string>(); let worst = 0;
     await run(1800, () => { for (const f of P.all) if (/掘って|盛って/.test(F.doing.get(f.key) ?? '')) busy.add(f.key); worst = Math.max(worst, ...P.all.map(f => loadOf(f.p))); return !F.list.some(x => x.state === 'on'); });

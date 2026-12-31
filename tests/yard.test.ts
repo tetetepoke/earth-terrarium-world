@@ -6,6 +6,7 @@ import { CROPS } from '@et/game/village';
 import { CABIN_LOGS, CABIN_STAGES, Camp, HOUSES, ROOF, type House } from '../src/adventure/camp';
 import { CABIN_HALF, FENCE_HALF, Yard, frameOf, tooClose } from '../src/adventure/yard';
 import { DAY_MS } from '../src/adventure/nature';
+import { toGeo } from '../src/world/geo';
 import { comb, unit } from '../src/terrain/vec';
 import { WorldStore } from '../src/world/store';
 import { makeBackup, parseBackup } from '../src/world/backup';
@@ -60,5 +61,9 @@ describe('記録', () => {
     const { s, c, id } = await farmer(); await c.plant(id, 'berry', 1); await give(s, { log: 1, ...HOUSES.storage.recipe.need as Record<string, number>, stone: 2 }); await c.raise('cabin', { lat: 12.1, lon: 34 }, 5); await c.raise('storage', { lat: 12.2, lon: 34 }, 5); await c.stow(3, 'stone', 2); const b = makeBackup([], [], null, new Date(), s.bagRecord, []), text = JSON.stringify(b);
     (globalThis as { indexedDB: IDBFactory }).indexedDB = new IDBFactory(); const n = await open(); expect(await n.mergeBag(parseBackup(text).bag, [])).toBe(true); expect(new Camp(n).houses).toEqual(c.houses);
     for (const bad of [{ stage: 99 }, { items: { stone: -1 } }, { crop: { kind: 'berry', growth: 5, moist: 0, at: 0 } }, { kind: 'castle' }]) { const x = JSON.parse(text); Object.assign(x.bag.houses[0], bad); expect(() => parseBackup(JSON.stringify(x))).toThrow(); }
+  });
+  it('建物が何百あっても、近くの建物にぶつかる結果は、1つずつ調べたときと同じ', () => {
+    let k = 5; const rnd = () => (k = k * 16807 % 2147483647) / 2147483647, base = house('fence'), kinds = ['fence', 'storage', 'cabin', 'furnace'] as const, l = Array.from({ length: 300 }, (_, i) => { const d = at(base, (rnd() - 0.5) * 120, (rnd() - 0.5) * 120), g = toGeo(d); return house(kinds[i % 4], { id: i + 1, lat: g.lat, lon: g.lon, rot: rnd() * 360, stage: CABIN_STAGES }); }), all = new Yard(() => l, R);
+    for (let i = 0; i < 400; i++) { const d = at(base, (rnd() - 0.5) * 120, (rnd() - 0.5) * 120); let e = d, hit = false; for (const h of l) { const y = new Yard(() => [h], R); e = y.push(e); hit ||= y.blocked(d); } expect(gap(all.push(d), e)).toBeLessThan(0.001); expect(all.blocked(d)).toBe(hit); }
   });
 });

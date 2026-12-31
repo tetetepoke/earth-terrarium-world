@@ -12,7 +12,7 @@ import { comb, cross, dot, flat, unit } from '../terrain/vec';
 import { toDir, toGeo } from '../world/geo';
 import type { WorldStore } from '../world/store';
 
-export interface Folk { key: string; p: Fellow; d: Vec3; h: Vec3; home: Vec3; goal: Vec3 | null; /** 着いたらすること */ arrive: (() => void) | null; speed: number; anim: string; animUntil: number; throwAt: number; helpAt: number; /** 村や指示での今の仕事 */ task: Task | null; /** 今、手に持っている道具 */ tool?: string; /** まだ動かしていない時間（画面の秒と、遊びの分） */ owe?: number; oweMin?: number; /** 今の仕事の手つき。動きの音と粒を決める */ craft?: import('./work-view').Craft; /** 働いている設備 */ desk?: number; /** 旅の途中の、歩く速さ */ pace?: number; /** 向く先 */ face?: Vec3; /** 遠くにいて、away.ts が進めている */ away?: boolean }
+export interface Folk { key: string; p: Fellow; d: Vec3; h: Vec3; home: Vec3; goal: Vec3 | null; /** 着いたらすること */ arrive: (() => void) | null; speed: number; anim: string; animUntil: number; throwAt: number; helpAt: number; /** 村や指示での今の仕事 */ task: Task | null; /** 今、手に持っている道具 */ tool?: string; /** 今、姿を描いているか（folk-view が入れる）。描いていない人は、まとめて動かす */ drawn?: boolean; /** まだ動かしていない時間（画面の秒と、遊びの分） */ owe?: number; oweMin?: number; /** 今の仕事の手つき。動きの音と粒を決める */ craft?: import('./work-view').Craft; /** 働いている設備 */ desk?: number; /** 旅の途中の、歩く速さ */ pace?: number; /** 向く先 */ face?: Vec3; /** 遠くにいて、away.ts が進めている */ away?: boolean }
 /** 行って、着いたら reach。at が null になったらやめる */
 export interface Task { at: () => Vec3 | null; stop: number; speed: number; until: number; reach: () => void; /** 遠くの人のための近道：どこで、何秒かけて、何をするか */ quick?: { sec: number; end: () => Promise<unknown>; text: string; eat?: boolean } }
 /** 人が暮らす区画の細かさ（約1.2 km 四方）と、動かす距離、いっしょに来られる人数 */
@@ -72,10 +72,12 @@ export class People {
   /** 建物をよける道（walk.ts が入れる） */
   route: ((from: Vec3, to: Vec3, stop: number) => Vec3[]) | null = null; private now = 0;
   private trips = new WeakMap<Folk, { to: Vec3; way: Vec3[]; again: number; /** 進めているかを見る */ from: Vec3; check: number; stuck: number; side: number; until: number }>();
-  private walk(f: Folk, end: Vec3, halt: number, speed: number, dt: number, push: (p: Vec3) => Vec3): boolean {
+  /** まとめて動かすときも、1歩が大きくなって壁を抜けないように、分けて歩く */
+  private walk(f: Folk, end: Vec3, halt: number, speed: number, dt: number, push: (p: Vec3) => Vec3): boolean { const n = Math.max(1, Math.min(6, Math.ceil(dt * Math.max(speed, f.speed) / 0.35))); for (let k = 0; k < n; k++) if (this.stride(f, end, halt, speed, dt / n, push)) return true; return false; }
+  private stride(f: Folk, end: Vec3, halt: number, speed: number, dt: number, push: (p: Vec3) => Vec3): boolean {
     if (this.gap(f.d, end) <= halt) { f.speed = 0; this.trips.delete(f); return true; }
     let t = this.trips.get(f), to = end, stop = halt; if (!t || this.gap(t.to, end) > 3) this.trips.set(f, t = { to: end, way: [], again: 0, from: f.d, check: this.now + 1, stuck: 0, side: 1, until: 0 });
-    if (this.now >= t.again || this.gap(t.to, end) > 0.6) { t.way = this.route?.(f.d, end, halt) ?? []; t.to = end; t.again = this.now + 0.7; }
+    if (this.now >= t.again || this.gap(t.to, end) > 0.6) { t.way = this.route?.(f.d, end, halt) ?? []; t.to = end; t.again = this.now + (f.drawn === false ? 2 : 0.7); }
     // 1秒歩いても進んでいなければ（木や岩）、少し横へよける。何度やってもだめなら、あきらめて次の用事にする
     if (this.now >= t.check) { if (this.gap(f.d, t.from) < 0.2) { if (++t.stuck > 8) { this.trips.delete(f); f.task = null; f.goal = null; f.arrive = null; f.speed = 0; return false; } t.side = t.stuck % 4 < 2 ? 1 : -1; t.until = this.now + 0.5 + t.stuck * 0.15; } else if (this.now > t.until) t.stuck = 0; t.from = f.d; t.check = this.now + 1; }
     while (t.way.length && this.gap(f.d, t.way[0]) < 0.12) t.way.shift(); if (t.way.length) { to = t.way[0]; stop = 0; }
@@ -85,11 +87,12 @@ export class People {
   }
   /** dt 秒（遊びの min 分）進める */
   step(each: number, eachMin: number, now: number, s: Scene, help: Help, push: (p: Vec3) => Vec3) {
-    this.since += each; this.now = now; let i = 0;
+    this.since += each; this.now = now; let i = 0; const slack = Math.min(0.5, 0.1 + this.all.length / 1250); // 姿を描いていない人は、人が多いほど、間をあけて動かす
+    let quota = Math.max(8, Math.ceil(this.all.length * each / slack * 1.25)); // 同じ回に全員が重ならないように、1回に動かす人数を決める
     for (const f of this.all) {
       if (f.away) continue; const p = f.p, far = this.gap(f.d, s.me), mate = p.role === 'follow';
       // 遠い人は、何回かぶんをまとめて動かす
-      f.owe = (f.owe ?? 0) + each; f.oweMin = (f.oweMin ?? 0) + eachMin; if (!mate && far > 24 && f.owe < (far > ACTIVE ? 0.5 : far > 50 ? 0.16 : 0.07)) continue; const dt = f.owe, min = f.oweMin; f.owe = f.oweMin = 0;
+      f.owe = (f.owe ?? 0) + each; f.oweMin = (f.oweMin ?? 0) + eachMin; const seen = f.drawn !== false; if (!mate && !(seen && far < 24) && far > 4 && f.owe < (far > ACTIVE ? 0.5 : seen ? far > 50 ? 0.16 : 0.07 : slack)) continue; if (!mate && !seen && far > 4 && f.owe < 1.5 && quota-- <= 0) continue; const dt = f.owe, min = f.oweMin; f.owe = f.oweMin = 0;
       const duty = !!help.duty?.(f), live = duty || p.role === 'resident'; stepNeeds(p, min, s.hour);
       if (live && help.needs && far <= ACTIVE) body(p, min, !!f.task);
       if (p.kcal < 900 && !(live && help.needs) && eatFromBag(p)) { f.anim = 'Eat'; f.animUntil = now + 2; }

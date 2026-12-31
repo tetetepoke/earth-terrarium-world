@@ -147,7 +147,7 @@ export class Guests {
     for (const f of l) { f.pace = 1.7; const goal = this.firm(along(f.d, to, Math.min(1, 45 / Math.max(1, this.gap(f.d, to))))); f.home = goal; if (!f.goal || this.gap(f.goal, f.d) < 2) f.goal = goal; }
   }
   /** 1日に1度：住民どうしが、性格の合う人と少しずつ仲よくなる */
-  private mingle() { const l = this.h.people.residents; for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { if (this.rnd() > 0.4) continue; const a = l[i].p, b = l[j].p, far = (['kind', 'brave', 'curious', 'diligent', 'social'] as const).reduce((s, k) => s + Math.abs(a.traits[k] - b.traits[k]), 0) / 5; befriend(a, b, Math.round((0.42 - far) * 14 + (a.traits.kind + b.traits.kind) * 2)); } }
+  private mingle() { const l = this.h.people.residents, p = Math.min(0.4, 16 / l.length); /* 41人からは、1人が会う相手の数をそろえる */ for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) { if (this.rnd() > p) continue; const a = l[i].p, b = l[j].p, far = (['kind', 'brave', 'curious', 'diligent', 'social'] as const).reduce((s, k) => s + Math.abs(a.traits[k] - b.traits[k]), 0) / 5; befriend(a, b, Math.round((0.42 - far) * 14 + (a.traits.kind + b.traits.kind) * 2)); } }
 
   // ---------- 旅人とすること ----------
   will(f: Folk, t = this.h.town()): Will { const kin = new Set(f.p.life?.kin.map(k => k.id)), r = this.h.people.residents; return willOf(f.p, t, this.fame, r.some(x => kin.has(x.p.id) || x.p.life?.from.id === f.p.life?.from.id)); }
