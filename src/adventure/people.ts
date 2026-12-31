@@ -12,12 +12,12 @@ import { comb, cross, dot, flat, unit } from '../terrain/vec';
 import { toDir, toGeo } from '../world/geo';
 import type { WorldStore } from '../world/store';
 
-export interface Folk { key: string; p: Fellow; d: Vec3; h: Vec3; home: Vec3; goal: Vec3 | null; /** 着いたらすること */ arrive: (() => void) | null; speed: number; anim: string; animUntil: number; throwAt: number; helpAt: number; /** 村や指示での今の仕事 */ task: Task | null; /** 今、手に持っている道具 */ tool?: string; /** 向く先 */ face?: Vec3; /** 遠くにいて、away.ts が進めている */ away?: boolean }
+export interface Folk { key: string; p: Fellow; d: Vec3; h: Vec3; home: Vec3; goal: Vec3 | null; /** 着いたらすること */ arrive: (() => void) | null; speed: number; anim: string; animUntil: number; throwAt: number; helpAt: number; /** 村や指示での今の仕事 */ task: Task | null; /** 今、手に持っている道具 */ tool?: string; /** 旅の途中の、歩く速さ */ pace?: number; /** 向く先 */ face?: Vec3; /** 遠くにいて、away.ts が進めている */ away?: boolean }
 /** 行って、着いたら reach。at が null になったらやめる */
 export interface Task { at: () => Vec3 | null; stop: number; speed: number; until: number; reach: () => void; /** 遠くの人のための近道：どこで、何秒かけて、何をするか */ quick?: { sec: number; end: () => Promise<unknown>; text: string; eat?: boolean } }
 /** 人が暮らす区画の細かさ（約1.2 km 四方）と、動かす距離、いっしょに来られる人数 */
 export const CELL_LEVEL = 13, ACTIVE = 500, MAX_FOLLOW = 4, TALK_NEAR = 3.2;
-const FIELDS: (keyof Fellow)[] = ['id', 'name', 'sex', 'age', 'look', 'traits', 'mood', 'kcal', 'energy', 'social', 'bag', 'trust', 'met', 'memories', 'role', 'job', 'skill', 'lastTalkDay', 'giftsDay', 'giftsToday', 'alive', 'arm', 'armWear', 'water', 'hp', 'loose', 'wear', 'back', 'seen'];
+const FIELDS: (keyof Fellow)[] = ['id', 'name', 'sex', 'age', 'look', 'traits', 'mood', 'kcal', 'energy', 'social', 'bag', 'trust', 'met', 'memories', 'role', 'job', 'skill', 'lastTalkDay', 'giftsDay', 'giftsToday', 'alive', 'arm', 'armWear', 'water', 'hp', 'loose', 'wear', 'back', 'seen', 'life', 'rel', 'auto'];
 const pick = (p: Fellow) => Object.fromEntries(FIELDS.filter(k => p[k] !== undefined).map(k => [k, p[k]])) as unknown as Fellow;
 /** 話したときの、ためになるひとこと */
 const TIPS = ['青い石は、川のそばでよく見つかるよ', 'シカには、しゃがんで後ろから近づくといい', '火のそばにいれば、けものは寄ってこない', '肉は焼いて食べないと、おなかをこわすよ', 'クマが立ち止まってこっちを見たら、ゆっくり離れるんだ', 'かみつかれる前に、一瞬だけ動きが止まる。そこで跳ぶといい', '毛皮の上着があると、夜がずっと楽になる', '枯れ枝は多めに持っておくと、火が長くもつ', '木の実は、しばらくするとまた実るよ', '山の上は寒い。服を用意してから登るといい', '投げた槍は、拾えばまた使える', '石斧があれば、木を倒して丸太が取れる'];
@@ -38,10 +38,14 @@ export class People {
   private ok(d: Vec3) { const s = this.T.sample(d); return s.kind === 'land' && s.height > 3 && s.bank > 12 && groundRadius(this.T, d).slope < 0.35 && this.tempAt(d) > -8; }
   get residents() { return this.all.filter(f => f.p.role === 'resident'); }
   get mates() { return this.all.filter(f => f.p.role === 'follow'); }
+  /** 遠くから来た人を、その場所に出す・遠くの計算に戻す */
+  add(key: string, p: Fellow, d: Vec3, home: Vec3): Folk { const f = this.make(key, { ...p, doing: 'idle', think: 3, x: 0, z: 0, homeX: 0, homeZ: 0, facing: 0 }, d, home); this.all.push(f); return f; }
+  drop(f: Folk): Fellow { this.all = this.all.filter(x => x !== f); return structuredClone(pick(f.p)); }
+  /** 1人と、いっしょに変わる物を、1回で保存する */ edit(f: Folk, act: (h: Hands) => boolean) { return this.op(f, (_, h) => act(h)); }
   /** 話せる人。ついて来る仲間はいつもそばにいるので、face（主人公の向き）の先にいるときだけ */
   near(me: Vec3, face: Vec3 | null = null, r = TALK_NEAR) { return this.all.filter(f => this.gap(f.d, me) < r && (!face || f.p.role !== 'follow' || dot(unit(flat(comb([f.d, 1], [me, -1], [face, 1e-12]), me)), face) > 0.6)).sort((a, b) => this.gap(a.d, me) - this.gap(b.d, me))[0] ?? null; }
   /** 野営地（まだ仲間になっていない人の、暮らしている所） */
-  camps() { const o = new Map<string, Vec3>(); for (const f of this.all) if (f.p.role === 'wild') o.set(f.key.replace(/#\d+$/, ''), f.home); return o; }
+  camps() { const o = new Map<string, Vec3>(); for (const f of this.all) if (f.p.role === 'wild' && !f.key.startsWith('guest')) o.set(f.key.replace(/#\d+$/, ''), f.home); return o; }
   /** まわりの区画に暮らす人を、決まった乱数で用意する。同じ区画なら、いつ来ても同じ人 */
   around(me: Vec3) {
     const M = 2 ** CELL_LEVEL, p = dirToFace(...me), x0 = (p.s + 1) / 2 * M, y0 = (p.t + 1) / 2 * M;
@@ -50,7 +54,7 @@ export class People {
       const at = (hx: number, hz: number): Vec3 => faceToDir(q.f, -1 + hx / PCELL * 2 / M, -1 + hz / PCELL * 2 / M);
       peopleForCell(118 + q.f * 7919, x, y, (q.f * M + x) * M + y, (hx, hz) => this.ok(at(hx, hz))).forEach((o, k) => { if (this.all.some(f => f.key === `${key}#${k}`)) return; const home = at(o.homeX, o.homeZ), side = flat([0.5, 0.1, 0.4], home); this.all.push(this.make(`${key}#${k}`, { ...o, id: o.id * 2 + k }, unit(comb([home, 1], [side, (1.8 + k * 1.5) / this.T.R])), home)); });
     }
-    this.all = this.all.filter(f => f.p.met || f.p.role !== 'wild' || f.key.startsWith('first') || this.gap(f.d, me) < 5000);
+    this.all = this.all.filter(f => f.p.met || f.p.role !== 'wild' || f.key.startsWith('first') || f.key.startsWith('guest') || this.gap(f.d, me) < 5000);
     if (this.cells.size > 400) this.cells.clear();
   }
   /** まだだれとも会っていないとき：降りた所の先に、最初の1人の野営地を置く */
@@ -115,7 +119,7 @@ export class People {
         if (!duty) f.tool = undefined; if ((p.job || duty || help.needs) && now > f.throwAt) { f.throwAt = now + (duty ? 0.3 : 5); f.task = (duty ? null : help.needs?.(f)) ?? (duty || p.job ? help.work?.(f) : null) ?? null; if ((p.doing as string) === 'sleep') continue; if (f.task) { f.goal = null; continue; } }
       }
       if (p.doing === 'sleep') { f.task = null; if (this.walk(f, f.home, 2, 1.4, dt, push)) f.speed = 0; continue; } if (far < 5) { f.speed = 0; f.h = flat(comb([f.h, 1], [flat(comb([s.me, 1], [f.d, -1], [f.h, 1e-12]), f.d), dt * 5]), f.d); continue; } // 近づくと、こちらを見る
-      if (f.goal) { if (this.walk(f, f.goal, 0.6, 1.3, dt, push)) { f.goal = null; p.think = 4 + this.rnd() * 9; } }
+      if (f.goal) { if (this.walk(f, f.goal, 0.6, f.pace ?? 1.3, dt, push)) { f.goal = null; p.think = 4 + this.rnd() * 9; } }
       else if ((p.think -= dt) <= 0) { const a = this.rnd() * 6.28, r = 2.5 + this.rnd() * 11, n = flat([1, 0.2, 0.3], f.home), g = unit(comb([f.home, 1], [n, Math.cos(a) * r / this.T.R], [cross(n, f.home), Math.sin(a) * r / this.T.R])); if (groundRadius(this.T, g).water === null) f.goal = g; p.think = 5; }
     }
   }
@@ -139,7 +143,7 @@ export class People {
   /** ついて来る・ここで待つ */
   async role(f: Folk, role: 'follow' | 'wait' | 'resident', job: Person['job'] = null, home: Vec3 | null = null) { if (role === 'follow' && this.mates.length >= MAX_FOLLOW) return false; const old = f.home; if (role === 'wait') f.home = f.d; else if (home) f.home = home; f.goal = null; f.task = null; try { return await this.op(f, () => { if (f.p.role === 'wild') return false; f.p.role = role; f.p.job = role === 'resident' ? job : null; f.p.doing = 'idle'; return true; }); } catch (e) { f.home = old; throw e; } }
   snap(): SavedFolk[] {
-    const keep = this.all.filter(f => f.p.met || f.key.startsWith('first')).sort((a, b) => +(b.p.role !== 'wild') - +(a.p.role !== 'wild') || b.p.trust - a.p.trust).slice(0, MAX_SAVED);
+    const keep = this.all.filter(f => f.p.met || f.key.startsWith('first') || f.key.startsWith('guest')).sort((a, b) => +b.key.startsWith('guest') - +a.key.startsWith('guest') || +(b.p.role !== 'wild') - +(a.p.role !== 'wild') || b.p.trust - a.p.trust).slice(0, MAX_SAVED);
     return keep.map(f => { const a = toGeo(f.d), h = toGeo(f.home); return { key: f.key, lat: a.lat, lon: a.lon, homeLat: h.lat, homeLon: h.lon, p: { ...structuredClone(pick(f.p)), memories: f.p.memories.slice(-24) } }; });
   }
   save(force = false) { if (!force && this.since < 20) return Promise.resolve(false); this.since = 0; const l = this.snap(); return l.length ? this.store.change(h => { h.people = this.snap(); return []; }) : Promise.resolve(false); }
