@@ -7,6 +7,7 @@ import { DEPOSIT_IDS, ROCK_IDS } from '../world/minerals';
 import type { EarthGeo } from '../earth/geo-data';
 import { ITEMS } from '@et/game/data';
 import { FURNACE_TOOLS } from '../adventure/metals';
+import { WARES } from '../adventure/goods';
 import { MORE_PARTS, PARTS, PART_USE } from '../adventure/parts';
 import { ELEMS, KIND_NAME, MATTER } from '../world/matter';
 import { SYSTEMS } from '../world/ores';
@@ -21,12 +22,12 @@ const ROCK_TEXT: [string, string][] = [['海の底と、溶岩の流れた所', 
 const ore = (id: string, habitat: string, features: string): Item => ({ id, atlasId: id, model: null, cat: 'mineral', name: issuedName(id)!, habitat, features, uses: '', how: '' });
 
 export function allItems(): Item[] {
-  const own = new Set(['', ...DEPOSIT_IDS, ...ROCK_IDS, ...Object.values(MATTER).map(m => m.atlas), ...[...FURNACE_TOOLS, ...PARTS, ...MORE_PARTS].map(i => ITEMS[i].atlasId)]), l: Item[] = zukanEntries().filter(e => !own.has(e.atlasId)).map(e => ({ ...e, id: canonical(e.atlasId), model: e.atlasId })), beasts = new Set(ENTRIES.filter(e => e.kind === 'animal').map(e => canonical(e.id)));
+  const own = new Set(['', ...DEPOSIT_IDS, ...ROCK_IDS, ...Object.values(MATTER).map(m => m.atlas), ...[...FURNACE_TOOLS, ...PARTS, ...MORE_PARTS, ...WARES].map(i => ITEMS[i].atlasId)]), l: Item[] = zukanEntries().filter(e => !own.has(e.atlasId)).map(e => ({ ...e, id: canonical(e.atlasId), model: e.atlasId })), beasts = new Set(ENTRIES.filter(e => e.kind === 'animal').map(e => canonical(e.id)));
   for (let i = l.length - 1; i >= 0; i--) if (l[i].cat !== 'animal' && beasts.has(l[i].id)) l.splice(i, 1); // えさのバッタなどは、動物の方で出す
   const have = new Set(l.map(e => e.id));
   for (const e of ENTRIES) { const id = canonical(e.id); if (!have.has(id)) { have.add(id); l.push({ id, atlasId: e.id, model: e.food ? null : e.id, cat: e.kind === 'animal' ? 'animal' : 'food', name: e.name, habitat: e.detail?.habitat ?? e.animal?.habitat.text ?? '', features: e.note ?? '', uses: '', how: '' }); } }
   const matter = Object.entries(MATTER).map(([k, m]): Item => ({ id: m.atlas, atlasId: m.atlas, model: null, cat: m.kind === 'ore' ? 'mineral' : m.kind === 'made' ? 'craft' : 'metal', name: m.name, icon: m.icon, line: `${KIND_NAME[m.kind]}・${m.formula}`, habitat: m.kind === 'ore' ? [...new Set(SYSTEMS.filter(s => [...s.cap, ...s.deep].some(x => x[0] === k)).map(s => `${s.name}（${s.why}）`))].join('。') || m.source : m.source, features: `${m.note}。ふくむ元素：${m.els.map(s => ELEMS.find(e => e.sym === s)?.name ?? s).join('・')}`, uses: m.use, how: '' }));
-  const tools = [...FURNACE_TOOLS, ...PARTS, ...MORE_PARTS].map((i): Item => ({ id: ITEMS[i].atlasId, atlasId: ITEMS[i].atlasId, model: null, cat: 'craft', name: ITEMS[i].name, icon: ITEMS[i].icon, habitat: ITEMS[i].source ?? '', features: ITEMS[i].note, uses: PART_USE[i] ?? '炉のそばの金属づくり', how: '' }));
+  const tools = [...FURNACE_TOOLS, ...PARTS, ...MORE_PARTS, ...WARES].map((i): Item => ({ id: ITEMS[i].atlasId, atlasId: ITEMS[i].atlasId, model: null, cat: 'craft', name: ITEMS[i].name, icon: ITEMS[i].icon, habitat: ITEMS[i].source ?? '', features: ITEMS[i].note, uses: PART_USE[i] ?? (WARES.includes(i) ? '工房で作る・使う' : '炉のそばの金属づくり'), how: '' }));
   const elements = ELEMS.map((e): Item => ({ id: e.id, atlasId: e.id, model: null, cat: 'element', name: e.name, icon: e.sym, line: `元素・${e.sym}・原子番号 ${e.z}`, habitat: Object.values(MATTER).filter(m => m.kind === 'ore' && m.els.includes(e.sym)).map(m => m.name).join('・'), features: `${e.note}。とける温度：${e.melt}`, uses: Object.values(MATTER).filter(m => (m.kind === 'metal' || m.kind === 'alloy') && m.els.includes(e.sym)).map(m => m.name).join('・'), how: '' }));
   const all = [...l, ...matter, ...tools, ...elements, ...DEPOSIT_IDS.slice().sort().map(id => ore(id, ...DEPOSIT_TEXT[id])), ...ROCK_IDS.map((id, i) => ore(id, ...ROCK_TEXT[i]))];
   return all.map(e => provisional(e.id) ? { ...e, line: [e.line, '番号は暫定（図鑑と照合中）'].filter(Boolean).join('・') } : e);

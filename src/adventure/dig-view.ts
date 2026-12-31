@@ -145,8 +145,8 @@ export class Earthworks {
     }).catch(e => { if (s) j.undo(s.moves); this.halt('保存できなかったので、作業を止めました。空き容量を確かめてください'); this.h.oops(e); });
   }
   /** 建てる前に、足もとを平らにする。土が足りないときや、まわりに物があるときは、そのまま（前と同じ建て方） */
-  async foundation(kind: HouseKind, at: Vec3, face: Vec3): Promise<boolean> {
-    if (kind === 'fence' || kind === 'trap' || kind === 'waterwheel' || kind === 'shaft') return false; const s = HOUSES[kind], F = frameAt(at, face), p = this.D.level(F, s.w / 2, s.d / 2); if (typeof p === 'string' || !p.moves.some(m => Math.abs(m.to - m.v.now) > 15) || this.near(p.moves)) return false;
+  async foundation(kind: HouseKind, at: Vec3, face: Vec3, size?: { w: number; d: number }): Promise<boolean> {
+    if (kind === 'fence' || kind === 'trap' || kind === 'waterwheel' || kind === 'shaft') return false; const s = size ?? HOUSES[kind], F = frameAt(at, face), p = this.D.level(F, s.w / 2, s.d / 2); if (typeof p === 'string' || !p.moves.some(m => Math.abs(m.to - m.v.now) > 15) || this.near(p.moves)) return false;
     return this.mine(() => p.moves, h => { const a: Pile = { items: { ...h.items }, loose: { ...h.loose } }; for (const [k, l] of Object.entries(p.litres) as [Layer, number][]) gain(a, YIELD[k], l); if (!spend(a, p.fill * 1000)) return false; h.items = a.items; h.loose = a.loose; return true; });
   }
   /** 目印と、完成予定の置き直し */
