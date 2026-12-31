@@ -32,6 +32,7 @@ const nearest = ([a, b, c, d]: Seg, x: number, z: number): [number, number] => {
 const CELL = 0.25, HALF = 40, SHUT = 0.4;
 /** 柵で囲まれた所。cells：中のます（中心からの位置 [m]）、walls：まわりの建物の番号 */
 export interface Fold { f: Frame; cells: [number, number][]; has: Uint8Array; walls: number[]; room: number }
+const NONE: House[] = [];
 export class Yard {
   private folds = new Map<string, Fold | null>(); private made = '';
   /** その場所が柵や壁で閉じているか。開いていれば null。0.8 m より狭いすき間は、動物が通れないので閉じているとみなす */
@@ -64,6 +65,15 @@ export class Yard {
     for (const p of this.list()) { const g = this.frame(p), c = into(g.d, f); if (Math.hypot(...c) > 20 || p.hall) continue; if (p.kind !== 'hall' || !p.plan) { if (off(...c, w, dd) < SIZE[p.kind] * 0.9 + 0.25) return true; continue; } if (spots(g, p.plan.w, p.plan.d).some(v => off(...into(v, f), w, dd) < 0.8) || spots(f, w, dd).some(v => off(...into(v, g), p.plan!.w, p.plan!.d) < 0.8)) return true; } return false; }
   private frames = new Map<number, { lat: number; lon: number; rot: number; f: Frame }>();
   constructor(private list: () => House[], private R: number) {}
+  /** 建物を、10 m のますに分けておく。人や動物の当たりは、いるますの建物だけを調べる */
+  private grid = new Map<number, House[]>(); private of: House[] | null = null; private n = -1; private till = 0;
+  private cell(x: number, y: number, z: number) { return (x * 73856093) ^ (y * 19349663) ^ (z * 83492791); }
+  private here(d: Vec3): House[] {
+    const l = this.list(), t = performance.now(), W = this.R / 10; if (l !== this.of || l.length !== this.n || t > this.till) {
+      this.of = l; this.n = l.length; this.till = t + 500; this.grid.clear(); for (const p of l) { const c = this.frame(p).d, r = (reachOf(p) + 1) / this.R, a = (i: number, s: number) => Math.floor((c[i] + s * r) * W); for (let x = a(0, -1); x <= a(0, 1); x++) for (let y = a(1, -1); y <= a(1, 1); y++) for (let z = a(2, -1); z <= a(2, 1); z++) { const k = this.cell(x, y, z), o = this.grid.get(k); if (!o) this.grid.set(k, [p]); else if (o[o.length - 1] !== p) o.push(p); } }
+    }
+    return this.grid.get(this.cell(Math.floor(d[0] * W), Math.floor(d[1] * W), Math.floor(d[2] * W))) ?? NONE;
+  }
   frame(p: House): Frame { let o = this.frames.get(p.id); if (!o || o.lat !== p.lat || o.lon !== p.lon || o.rot !== p.rot) this.frames.set(p.id, o = { lat: p.lat, lon: p.lon, rot: p.rot, f: frameOf(p) }); return o.f; }
   /** 建物から見た位置 [x, z]。reach より遠ければ null */
   local(p: House, d: Vec3, reach: number): [number, number] | null { const f = this.frame(p), a = (d[0] - f.d[0]) * this.R, b = (d[1] - f.d[1]) * this.R, c = (d[2] - f.d[2]) * this.R; if (a * a + b * b + c * c > reach * reach) return null; return [a * f.x[0] + b * f.x[1] + c * f.x[2], a * f.z[0] + b * f.z[1] + c * f.z[2]]; }
@@ -73,7 +83,7 @@ export class Yard {
   home(me: Vec3): House | null { return this.list().find(p => { if (p.kind === 'hall' && p.plan) { const l = (p.stage ?? 0) >= stepsOf(p.plan) ? this.local(p, me, 8) : null; return !!l && covered(p.plan, l[0], l[1]); } if (p.kind !== 'cabin' || (p.stage ?? 0) < CABIN_STAGES) return false; const l = this.local(p, me, 4); return !!l && Math.abs(l[0]) < C && Math.abs(l[1]) < C; }) ?? null; }
   /** 壁や柵にめり込まないよう、外へ押し出す。fences：柵も通れない */
   push(d: Vec3, body = 0.3, fences = true): Vec3 {
-    for (const p of this.list()) {
+    for (const p of this.here(d)) {
       if ((p.kind === 'fence' || p.kind === 'pen') && !fences) continue; const l = this.local(p, d, reachOf(p)); if (!l) continue; const S = segs(p); if (!S.length) continue; let [x, z] = l, hit = false;
       for (const s of S) { const [a, b] = nearest(s, x, z), g = Math.hypot(x - a, z - b), w = s[4] + body; if (g >= w) continue; const u = g > 1e-6 ? (x - a) / g : 0, v = g > 1e-6 ? (z - b) / g : 1; x = a + u * w; z = b + v * w; hit = true; }
       if (hit) { const f = this.frame(p); d = unit(comb([d, 1], [f.x, (x - l[0]) / this.R], [f.z, (z - l[1]) / this.R])); }
@@ -86,8 +96,9 @@ export class Yard {
    */
   route(from: Vec3, to: Vec3, stop = 0): Vec3[] {
     const f = frameOf({ ...toGeo(from), rot: 0 }), R = this.R, loc = (v: Vec3): [number, number] => { const q = comb([v, 1], [f.d, -1]); return [dotR(q, f.x, R), dotR(q, f.z, R)]; }, goal = loc(to), walls: Seg[] = [], pts: [number, number][] = [[0, 0], goal], L = Math.hypot(...goal);
+    const most = (Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) * R + 24) / R;
     for (const h of this.list()) {
-      if (h.kind === 'fence' || h.kind === 'pen') continue; const S = segs(h); if (!S.length) continue; const g = this.frame(h), c = loc(g.d); if (Math.min(Math.hypot(...c), Math.hypot(c[0] - goal[0], c[1] - goal[1]), Math.hypot(...nearest([0, 0, goal[0], goal[1] + 1e-9, 0], ...c).map((v, i) => v - c[i]))) > 8 + (h.kind === 'hall' ? reachOf(h) - 4.5 : 0)) continue;
+      if (h.kind === 'fence' || h.kind === 'pen') continue; const g = this.frame(h), D = g.d; if (Math.hypot(D[0] - from[0], D[1] - from[1], D[2] - from[2]) + Math.hypot(D[0] - to[0], D[1] - to[1], D[2] - to[2]) > most) continue; /* 道から遠い建物は、細かく調べない */ const S = segs(h); if (!S.length) continue; const c = loc(g.d); if (Math.min(Math.hypot(...c), Math.hypot(c[0] - goal[0], c[1] - goal[1]), Math.hypot(...nearest([0, 0, goal[0], goal[1] + 1e-9, 0], ...c).map((v, i) => v - c[i]))) > 8 + (h.kind === 'hall' ? reachOf(h) - 4.5 : 0)) continue;
       const at = (x: number, z: number) => loc(comb([g.d, 1], [g.x, x / R], [g.z, z / R])); for (const s of S) walls.push([...at(s[0], s[1]), ...at(s[2], s[3]), s[4]]);
       if (h.kind === 'hall') { for (const [x, z] of waysIn(h.plan!)) pts.push(at(x, z)); } else if (h.kind === 'cabin') { const k = C + 0.65; pts.push(at(0, C - 0.6), at(0, C + 0.7), at(k, k), at(-k, k), at(k, -k), at(-k, -k)); } else pts.push(at(0.85, 0.75), at(-0.85, 0.75), at(0.85, -0.75), at(-0.85, -0.75));
     }
@@ -98,7 +109,7 @@ export class Yard {
     const out: Vec3[] = []; for (let i = back[1]; i > 0; i = back[i]) out.unshift(unit(comb([f.d, 1], [f.x, pts[i][0] / R], [f.z, pts[i][1] / R]))); return out;
   }
   /** 動物が入れない所（柵・壁・家の中） */
-  blocked(d: Vec3, pad = 0.45): boolean { return this.list().some(p => { const S = segs(p); if (!S.length) return false; const l = this.local(p, d, reachOf(p)); if (!l) return false; if (p.kind === 'hall' && p.plan && inside(p.plan, l[0], l[1], 0.2)) return true; return (p.kind === 'cabin' && Math.abs(l[0]) < C && Math.abs(l[1]) < C) || (p.kind === 'pen' && Math.hypot(...l) < PR) || S.some(s => { const [a, b] = nearest(s, l[0], l[1]); return Math.hypot(l[0] - a, l[1] - b) < s[4] + pad; }); }); }
+  blocked(d: Vec3, pad = 0.45): boolean { return this.here(d).some(p => { const l = this.local(p, d, reachOf(p)); if (!l) return false; const S = segs(p); if (!S.length) return false; if (p.kind === 'hall' && p.plan && inside(p.plan, l[0], l[1], 0.2)) return true; return (p.kind === 'cabin' && Math.abs(l[0]) < C && Math.abs(l[1]) < C) || (p.kind === 'pen' && Math.hypot(...l) < PR) || S.some(s => { const [a, b] = nearest(s, l[0], l[1]); return Math.hypot(l[0] - a, l[1] - b) < s[4] + pad; }); }); }
   /** 柵の端を、近くの柵の端にぴったり合わせた中心。side：柵の伸びる向き */
   snap(at: Vec3, side: Vec3, reach = 1.4): Vec3 {
     let best = reach / this.R, out = at; for (const p of this.list()) { if (p.kind !== 'fence') continue; const f = this.frame(p); for (const i of [-1, 1]) { const e = comb([f.d, 1], [f.x, i * FENCE_HALF / this.R]); for (const j of [-1, 1]) { const q = comb([e, 1], [at, -1], [side, -j * FENCE_HALF / this.R]), g = Math.hypot(...q); if (g < best) { best = g; out = unit(comb([at, 1], [q, 1])); } } } } return out;

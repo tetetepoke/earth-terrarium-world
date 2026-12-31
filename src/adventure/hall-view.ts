@@ -1,4 +1,5 @@
 // 設計した建物と、工房の設備の形。壁や床は1つの形にまとめ、描く回数を増やさない（建物1つで、床・本体・屋根の3回）
+import { share } from './fuse';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { House } from './camp';
@@ -7,7 +8,7 @@ import { TALL, at, stepsOf, type Plan } from './hall';
 type G = THREE.BufferGeometry;
 const tint = (g: G, c: number | string): G => { const o = g.index ? g.toNonIndexed() : g, a = new Float32Array(o.attributes.position.count * 3), k = new THREE.Color(c); for (let i = 0; i < a.length; i += 3) k.toArray(a, i); o.setAttribute('color', new THREE.BufferAttribute(a, 3)); o.deleteAttribute('uv'); return o; };
 const box = (w: number, h: number, d: number, x: number, y: number, z: number, c: number | string) => tint(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c);
-const one = (l: G[], double = false) => new THREE.Mesh(mergeGeometries(l), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...(double && { side: THREE.DoubleSide }) }));
+const one = (l: G[], double = false) => new THREE.Mesh(share(mergeGeometries(l), true), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, ...(double && { side: THREE.DoubleSide }) }));
 const MUD = '#c99f6b', DAUB = '#b98d5a', PLANK = ['#b98a55', '#c79a63', '#a97b48'], ROCK = ['#a7a59d', '#b8b6ae', '#96948d'], BRICK = ['#b5563c', '#c4674a', '#a34a33'], BEAM = '#7a5232';
 /** 1 m の壁。along：x の向きか z の向きか。n は色を変える番号 */
 function wall(c: string, x: number, z: number, along: 'x' | 'z', n: number): G[] {

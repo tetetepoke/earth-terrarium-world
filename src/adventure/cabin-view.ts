@@ -1,4 +1,5 @@
 // 丸太の家の形。積んだ本数だけ見せる。1段は、奥・左・右・正面（戸口の両わき）の4本
+import { share } from './fuse';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CABIN_LOGS, CABIN_STAGES } from './camp';
@@ -15,7 +16,7 @@ export function cabinMesh(stage: number): THREE.Group {
     else if (c === last) l.push(log(0, y, C, L, 'x', i)); else { const w = L / 2 - D; l.push(log(-D - w / 2, y, C, w, 'x', i), log(D + w / 2, y, C, w, 'x', i + 1)); }
   }
   if (stage) { const b = [[0, -C, L, 0.36], [0, C, L, 0.36], [-C, 0, 0.36, L], [C, 0, 0.36, L]].map(([x, z, w, d]) => { const g = new THREE.BoxGeometry(w, 0.8, d).toNonIndexed().translate(x, -0.38, z), c = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < c.length; i += 3) new THREE.Color('#8f8a80').toArray(c, i); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; }); l.push(...b); } // 石の土台：坂の低い側のすき間をふさぐ
-  if (l.length) o.add(new THREE.Mesh(mergeGeometries(l), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+  if (l.length) o.add(new THREE.Mesh(share(mergeGeometries(l), true), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
   if (stage >= CABIN_STAGES) { // 草ぶきの切妻屋根と、切妻の壁
     const top = CABIN_LOGS / 4 * STEP + 0.1, rise = 1.15, out = C + 0.55, a = Math.atan2(rise, C), w = out / Math.cos(a) + 0.06, thatch = new THREE.MeshLambertMaterial({ color: '#c9a65a', flatShading: true }), under = new THREE.MeshLambertMaterial({ color: '#a9824a', flatShading: true, side: THREE.DoubleSide });
     for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, C * 2 + 1.1), thatch); m.position.set(s * out / 2, top + rise - Math.tan(a) * out / 2 + 0.06, 0); m.rotation.z = -s * a; o.add(m); }

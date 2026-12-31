@@ -44,6 +44,7 @@ export function mood(p: Folk['p']): string { const l = [(p.hp ?? 100) < 40 ? '�
 
 export class AwayLife {
   data: Saved; private minds = new Map<string, Mind>(); private real = 0; private ctx: { t: number; site: Site | null } | null = null; private job: Promise<void> | null = null; private prey = new Map<string, SpeciesDef[]>(); private sorted = new Map<string, Spring[]>(); private why = new Map<string, string>(); private heard = new Set<string>();
+  /** 計算のとちゅうか */ get working() { return !!this.job; }
   /** 閉じていた間の分を進めている間だけ */ catching: { from: number; to: number; env: number } | null = null;
   constructor(private h: AwayHost, private rnd: () => number = Math.random) { this.data = structuredClone(h.store.away ?? { sites: [] }); }
   /** 今、計算の中か。知らせは note に集める */ get busy() { return !!this.ctx; }

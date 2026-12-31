@@ -1,5 +1,8 @@
 // 「地球」の画面。既存の PlanetView（vendor/earth-terrarium）をそのまま使い、画面の部品だけを新しくする。
 // 地球は計算ずみのデータを表示するだけで、科学計算は動かない
+import { calmGlobe } from './calm';
+import { quality } from '../adventure/quality';
+import type { Live } from '../adventure/quality-ui';
 import { easyLand, terrainOf, terrainSource } from '../terrain/world';
 import { useGlobeTerrain, useGlobeWorkers } from './globe';
 import * as THREE from 'three';
@@ -58,7 +61,7 @@ export class EarthScreen {
     const load = $('#load', this.ui); load.hidden = false; load.textContent = '地球を読み込んでいます…';
     try {
       if (!this.view) {
-        try { this.view = new PlanetView(this.canvas); } catch (e) { console.error(e); throw new Error('この端末では立体の表示を始められませんでした。ほかのタブを閉じてから、もう一度試してください'); }
+        try { this.view = new PlanetView(this.canvas); calmGlobe(this.view); } catch (e) { console.error(e); throw new Error('この端末では立体の表示を始められませんでした。ほかのタブを閉じてから、もう一度試してください'); }
       }
       const more = fetch(new URL('./earth/earth-geo.bin', location.href)).then(async r => r.ok ? unzip(new Uint8Array(await r.arrayBuffer())) : Promise.reject(new Error(`HTTP ${r.status}`))).catch(e => { console.warn('地質のデータを読めませんでした', e); return null; });
       const veins = fetch(new URL('./earth/earth-ores.bin', location.href)).then(async r => r.ok ? unzip(new Uint8Array(await r.arrayBuffer())) : Promise.reject(new Error(`HTTP ${r.status}`))).catch(e => { console.warn('補完した鉱床のデータを読めませんでした', e); return null; });
@@ -191,6 +194,9 @@ export class EarthScreen {
   /** コントローラー：画面のまん中の場所を選ぶ */
   padPick() { if (!this.view || !this.earth) return; const d = this.view.focusDir(); this.view.showMarker(d.clone()); this.picked(d); }
   zoom(k: number) { const c = this.view?.cam; if (!c) return; const d = THREE.MathUtils.clamp(c.distance * k, 0.2, c.maxDistance); c.flyTo(c.up(), d, c.maxTilt(d) * 0.9); }
+  /** 今の重さ（「くわしく」に出す） */
+  live: Live = () => { const v = this.view, P = quality.globe; if (!v) return []; const I = v.renderer.info; return [['1秒に描いた回数', P.fps ? `${Math.round(P.fps)}（上限 ${P.cap}）` : '止まっている間は描きません'], ['描く命令', `${I.render.calls} 回`], ['三角形', I.render.triangles.toLocaleString()], ['画面の細かさ', `${v.renderer.getPixelRatio()} 倍`], ['自動調整', P.step ? `${P.step} 段下げています` : '下げていません'], ['形・絵の数', `${I.memory.geometries}・${I.memory.textures}`]]; };
+  /** 計測用：今の画質での細かさ */ ratio() { return quality.globeLook.ratio; }
   /** ほかの画面にいる間は描かない（電池とメモリの節約） */
   setActive(on: boolean) { this.active = on; if (on && this.small) { this.small = false; (this.view as unknown as { resize(): void } | null)?.resize(); } if (this.earth) this.view!.setPaused(!on); }
   /** 地面に降りている間は見えないので、地球の画面が使うメモリ（画素）を返す。戻ると、元の大きさに直す */ private small = false;

@@ -1,4 +1,5 @@
 // 「図鑑」の画面。観察図鑑は登録済みの物をすべて見られる（動物・食べ物は既存の AtlasApp）。冒険図鑑は自分が見つけた物の記録
+import { LOOKS, Pace, quality } from '../adventure/quality';
 import { AtlasApp } from '@et/atlas/atlas-app';
 import { entryById } from '@et/atlas/entries';
 import { spread } from '@et/atlas/habitat';
@@ -89,8 +90,8 @@ export class AtlasScreen {
     if (!e.model) return;
     const m = $('.model', box), id = e.model; m.prepend(s.canvas); s.canvas.style.cssText += ';width:100%;height:100%;display:block';
     void s.show(id).then(() => { if (my === this.token) $('small', m).hidden = !!s.entry(id)?.model; });
-    let last = performance.now(), size = '';
-    const loop = (t: number) => { if (my !== this.token) return; this.raf = requestAnimationFrame(loop); const z = `${m.clientWidth}x${m.clientHeight}`; if (z !== size) { size = z; s.resize(m.clientWidth, m.clientHeight); } s.frame(Math.min(0.1, (t - last) / 1000)); last = t; };
+    let last = performance.now(), size = ''; const P = new Pace(Math.min(30, LOOKS[quality.mode].fps));
+    const loop = (t: number) => { if (my !== this.token) return; this.raf = requestAnimationFrame(loop); if (document.hidden || !P.due1(t)) return; const z = `${m.clientWidth}x${m.clientHeight}`; if (z !== size) { size = z; s.resize(m.clientWidth, m.clientHeight); } s.frame(Math.min(0.1, (t - last) / 1000)); last = t; };
     this.raf = requestAnimationFrame(loop);
   }
   names(cell: number, n: number) { return [...new Set(this.app.fauna.at(cell).map(a => entryById(a.id)?.name).filter((x): x is string => !!x))].slice(0, n); }

@@ -25,7 +25,7 @@ export function toward(boxes: Box[], from: Box, way: Way): number[] {
   return boxes.map((r, i) => { const [a, b] = mid(r), along = (a - x) * v[0] + (b - y) * v[1], side = up ? Math.max(0, r.left - from.left - from.width, from.left - r.left - r.width) : Math.max(0, r.top - from.top - from.height, from.top - r.top - r.height), off = up ? Math.abs(a - x) : Math.abs(b - y); return { i, along, s: along + side * (up ? 0.8 : 4) + off * 0.1 }; }).filter(o => o.along > 6).sort((a, b) => a.s - b.s).map(o => o.i);
 }
 /** 歩く画面が毎こま読む、スティックとボタンの状態 */
-export const padState = { on: false, x: 0, y: 0, rx: 0, ry: 0, run: false };
+export const padState = { /** 最後にさわった時刻 [ms] */ at: 0, on: false, x: 0, y: 0, rx: 0, ry: 0, run: false };
 
 export interface PadWalk { readonly started: boolean; attack(): void; jump(): void; sneak(): void; info(): void; openBag(tab?: 'have' | 'make'): void; openTown(): void; behind(): void; peek(): void; zoomBy(k: number): void; swap(d: number): void; setHigh(h: boolean): void; first(): string[]; stats: { high: boolean; asleep: boolean } }
 interface Hooks { tab(): Tab; open(t: Tab): void; walk(): PadWalk | null; leave(): void; earth: { padMove(lx: number, ly: number, rx: number, ry: number, dt: number): void; padPick(): void } }
@@ -50,7 +50,7 @@ export class PadControl {
     const g = l[this.index]; if (now) return now; if (!live(g)) { this.index = -1; return null; } return readPad(g);
   }
   poll(dt: number) {
-    const p = this.pad(); if (!p) return; const down = (i: number) => p.b[i] && !this.prev[i]; if (p.b.some(x => x) || p.ax.some(x => x)) this.show(true); if (!padState.on) { this.prev = p.b; return; }
+    const p = this.pad(); if (!p) return; const down = (i: number) => p.b[i] && !this.prev[i]; if (p.b.some(x => x) || p.ax.some(x => x)) { this.show(true); padState.at = performance.now(); } if (!padState.on) { this.prev = p.b; return; }
     padState.x = padState.y = padState.rx = padState.ry = 0; padState.run = false;
     const w = this.h.walk(), box = $('#sheet'), kana = document.getElementById('kana'), walkBox = $('#walk');
     if (kana) this.pick(p, dt, kana, down, () => kana.remove());
