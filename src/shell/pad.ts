@@ -33,13 +33,14 @@ const PRESS = 'button,a[href],summary,select,input:not([type=hidden]):not([type=
 const HELP = [['左スティック', '歩く'], ['右スティック', '見回す'], ['A', '話す・採る・使う'], ['R・十字キー 上下', 'Aですることを選ぶ（掘る・盛る・整地も）'], ['B（押したまま）', '走る'], ['X', 'ジャンプ（釣りの間は、しかけを上げる）'], ['Y・ZR', 'なぐる・投げる'], ['L・左スティック押し', 'しゃがむ・立つ'], ['ZL', 'カメラを後ろへ'], ['右スティック押し', '目の前の動物を調べる'], ['十字キー 左右', '武器を持ちかえる'], ['ZL＋右スティック上下', '近づく・離れる'], ['＋', 'メニュー'], ['−', '地図']];
 
 export class PadControl {
+  /** つないでいない間は、たまに確かめるだけ */ private idle = 0;
   private prev: boolean[] = []; private index = -1; private focus: HTMLElement | null = null; private key = ''; private at: Box | null = null; private layer: HTMLElement | null = null; private held = 0; private way: Way | '' = ''; private last = 0; private act = ''; private lost = 9;
   constructor(private h: Hooks) {
     addEventListener('gamepadconnected', e => { this.show(true); toast(`🎮 ${/pro controller|057e/i.test((e as GamepadEvent).gamepad.id) ? 'プロコン' : 'コントローラー'}をつなぎました。＋でメニューが開きます`); });
     addEventListener('gamepaddisconnected', () => { this.index = -1; this.show(false); });
     // 指やマウスで押したら、ボタンの名前と枠を消す
     addEventListener('pointerdown', e => { if (e.isTrusted) this.show(false); }, true);
-    const loop = (t: number) => { requestAnimationFrame(loop); const dt = Math.min(0.1, (t - this.last) / 1000); this.last = t; if (!document.hidden) this.poll(dt); }; requestAnimationFrame(loop);
+    const loop = (t: number) => { requestAnimationFrame(loop); const dt = Math.min(0.1, (t - this.last) / 1000); this.last = t; if (!document.hidden && (this.index >= 0 || padState.on || this.idle++ % 6 === 0)) this.poll(dt); }; requestAnimationFrame(loop);
   }
   private show(on: boolean) { if (padState.on === on) return; padState.on = on; document.body.classList.toggle('pad', on); if (!on) { this.aim(null); padState.x = padState.y = padState.rx = padState.ry = 0; padState.run = false; document.querySelectorAll('.padAct,.padNext').forEach(b => b.classList.remove('padAct', 'padNext')); } }
   /** つながっている物のうち、最後に動かした物を使う */

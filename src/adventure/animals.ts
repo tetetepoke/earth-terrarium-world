@@ -11,8 +11,8 @@ import { dot, cross, unit, comb, flat } from '../terrain/vec';
 import type { SpeciesDef } from '@et/game/catalog';
 import { fighter, makeBeast, stepBeast, type Beast, type BeastEvent, type Person } from './beasts';
 
-const LEVEL = 19, FAR = 70, MAX = 14;
-export interface One { key: string; b: Beast | null; a: GroundAnimal; home: Vec3; e: Vec3; n: Vec3; roam: number; speed: number; phase: number; tall: number; long: number; obj: THREE.Group | null; dead: boolean; at: Vec3; high: number }
+const LEVEL = 19, FAR = 70;
+export interface One { key: string; b: Beast | null; a: GroundAnimal; home: Vec3; e: Vec3; n: Vec3; roam: number; speed: number; phase: number; tall: number; long: number; obj: THREE.Group | null; dead: boolean; at: Vec3; high: number; /** まだ動かしていない時間。遠い動物は、まとめて動かす */ owe: number; /** 前に置いた所と、そのときの足元の高さ */ seen?: { d: Vec3; g: ReturnType<typeof groundRadius> } }
 const hash = (x: number, y: number, z: number, k: number) => { const v = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + k * 19.19) * 43758.5453; return v - Math.floor(v); };
 const SHADE = new THREE.CircleGeometry(0.42, 14).rotateX(-Math.PI / 2), SHADE_MAT = new THREE.MeshBasicMaterial({ color: '#0a1230', transparent: true, opacity: 0.25, depthWrite: false });
 
@@ -21,11 +21,12 @@ export class Animals {
   private all = new Map<string, One>(); private first: string | null; private tick = 0; private placed = false;
   /** しとめた動物の場所。遊びの1日（24分）は、同じ所に出さない */ private gone = new Map<string, number>(); private clock = 0;
   constructor(private T: WorldTerrain, private source: FaunaSource) { this.first = source.first(); }
+  /** 一度に出す数 */ max = 14;
   get count() { return [...this.all.values()].filter(o => o.obj).length; }
   /** 動物を dt 秒動かす。起きたことを返す */
   live(dt: number, now: number, who: Person, blocked: (d: Vec3) => boolean = () => false, water: (d: Vec3) => Vec3 | null = () => null): { o: One; e: BeastEvent }[] {
     this.clock = now; const out: { o: One; e: BeastEvent }[] = [], wet = (d: Vec3) => { if (blocked(d)) return true; const g = groundRadius(this.T, d); return g.water !== null && g.water - g.r > 0.5; };
-    for (const o of this.all.values()) if (o.b && o.obj) { if (!o.b.drink && (o.b.mood === 'graze' || o.b.mood === 'wander') && now > (o.b.thirstAt ??= now + Math.random() * 60)) { o.b.thirstAt = now + 90 + Math.random() * 150; o.b.drink = water(o.b.d); } for (const e of stepBeast(o.b, dt, now, who, this.T.R, wet, Math.random)) out.push({ o, e }); }
+    for (const o of this.all.values()) if (o.b && o.obj) { const b0 = o.b, m = Math.hypot(b0.d[0] - who.dir[0], b0.d[1] - who.dir[1], b0.d[2] - who.dir[2]) * this.T.R; o.owe += dt; if (m > 22 && b0.mood !== 'charge' && (m > 45 || b0.speed < 2.5) && o.owe < (m > 45 ? 0.24 : 0.12)) continue; const dt1 = o.owe; o.owe = 0; if (!o.b.drink && (o.b.mood === 'graze' || o.b.mood === 'wander') && now > (o.b.thirstAt ??= now + Math.random() * 60)) { o.b.thirstAt = now + 90 + Math.random() * 150; o.b.drink = water(o.b.d); } for (const e of stepBeast(o.b, dt1, now, who, this.T.R, wet, Math.random)) out.push({ o, e }); }
     return out;
   }
   /** 音を鳴らすための、近くの動物 */
@@ -48,12 +49,12 @@ export class Animals {
   /** 主人公が倒れたあと：近くの戦える動物を片づける */
   calm() { for (const o of [...this.all.values()]) if (o.b?.sp.attack) this.remove(o); }
   update(foot: Vec3, look: Vec3, now: number) {
-    if (this.tick++ % 40 === 0) this.gather(foot, look);
+    if (this.tick++ % 40 === 0) { this.gather(foot, look); for (const o of this.all.values()) o.seen = undefined; }
     const p = new THREE.Vector3(), x = new THREE.Vector3(), y = new THREE.Vector3(), z = new THREE.Vector3(), m = new THREE.Matrix4();
     for (const o of this.all.values()) {
       if (!o.obj) continue;
       if (o.b) { // 陸の動物：いる所と向きは beasts.ts から
-        const b = o.b, g = groundRadius(this.T, b.d), dead = b.mood === 'dead', hit = Math.max(0, 1 - (now - b.hitAt) / 0.35), bite = b.sip ? 0.75 + 0.15 * Math.sin(now * 5) : b.bite ? Math.max(0, 1 - Math.abs(b.bite - now - 0.12) / 0.3) : 0, hop = dead ? 0 : b.speed > 0.3 ? Math.abs(Math.sin(now * Math.min(9, 3 + b.speed) + o.phase)) * Math.min(0.12, 0.05 + b.speed * 0.01) * o.high : 0;
+        const b = o.b, g = o.seen?.d === b.d ? o.seen.g : (o.seen = { d: b.d, g: groundRadius(this.T, b.d) }).g, dead = b.mood === 'dead', hit = Math.max(0, 1 - (now - b.hitAt) / 0.35), bite = b.sip ? 0.75 + 0.15 * Math.sin(now * 5) : b.bite ? Math.max(0, 1 - Math.abs(b.bite - now - 0.12) / 0.3) : 0, hop = dead ? 0 : b.speed > 0.3 ? Math.abs(Math.sin(now * Math.min(9, 3 + b.speed) + o.phase)) * Math.min(0.12, 0.05 + b.speed * 0.01) * o.high : 0;
         if (dead && now - b.deadAt > 2880) { this.remove(o); continue; } // 2日で土にかえる
         o.at = comb([b.d, g.r]); y.set(...b.d); z.set(...b.h); x.crossVectors(y, z).normalize(); o.obj.quaternion.setFromRotationMatrix(m.makeBasis(x, y, z)); const fall = dead ? Math.min(1, (now - b.deadAt) * 3) : 0;
         if (fall) o.obj.quaternion.multiply(this.roll.setFromAxisAngle(this.fwd, fall * 1.45)); else if (bite) o.obj.quaternion.multiply(this.roll.setFromAxisAngle(this.side, -bite * 0.35));
@@ -82,14 +83,14 @@ export class Animals {
     for (const [k, o] of this.all) if (Math.hypot(...comb([o.b?.d ?? o.home, T.R], [up, -T.R])) > FAR * 1.25) { o.dead = true; if (o.obj) this.group.remove(o.obj); this.all.delete(k); }
     const start = !this.placed; this.placed = true;
     for (const w of want) {
-      if (this.all.size >= MAX) break;
+      if (this.all.size >= this.max) break;
       const cut = this.gone.get(w.key); if (cut !== undefined && this.clock - cut < 1440) continue;
       if (this.all.has(w.key) || (!start && w.key !== 'first' && w.far < FAR * 0.6)) continue;
       const g = groundRadius(T, w.d), deep = g.water === null ? 0 : g.water - g.r, c = T.riverDir(w.d);
       const a = w.key === 'first' ? this.source.at(T.grid.cellAt(...c)).find(x => x.id === this.first) : this.kindAt(w.q, w.d, deep); if (w.key === 'first') this.first = null; if (!a) continue;
       const e = unit(cross(Math.abs(w.d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], w.d)), h = entryById(a.id)?.heightM ?? 0.5;
       const sp = a.sea || a.fly ? null : fighter(a.id); if (start && w.key !== 'first' && w.far < 30 && sp?.attack && sp.temperament !== 'shy') continue; // 降りた目の前に、襲ってくる動物を置かない
-      const o: One = { key: w.key, b: null, a, home: w.d, e, n: cross(w.d, e), roam: w.key === 'first' ? 1.5 : a.fly ? 9 : 2.5 + 5 * hash(...w.q, 5), speed: (hash(...w.q, 6) > 0.5 ? 1 : -1) * (a.fly ? 2.4 : 0.35 + 0.35 * hash(...w.q, 7)), phase: hash(...w.q, 8) * 6.28, tall: 0.4, long: 1, obj: null, dead: false, at: comb([w.d, g.r]), high: h };
+      const o: One = { key: w.key, b: null, a, home: w.d, e, n: cross(w.d, e), roam: w.key === 'first' ? 1.5 : a.fly ? 9 : 2.5 + 5 * hash(...w.q, 5), speed: (hash(...w.q, 6) > 0.5 ? 1 : -1) * (a.fly ? 2.4 : 0.35 + 0.35 * hash(...w.q, 7)), phase: hash(...w.q, 8) * 6.28, tall: 0.4, long: 1, obj: null, dead: false, at: comb([w.d, g.r]), high: h, owe: 0 };
       this.all.set(w.key, o);
       void this.source.model(a.id).then(m => {
         if (o.dead) return; const y = new THREE.Box3().setFromObject(m).max.y; o.tall = Number.isFinite(y) && y > 0.05 ? y : 0.4;

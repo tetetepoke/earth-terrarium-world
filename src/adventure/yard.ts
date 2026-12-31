@@ -62,9 +62,9 @@ export class Yard {
   /** 新しい建物の四角が、ほかの建物と重なるか */
   rect(d: Vec3, rot: number, w: number, dd: number): boolean { const f = frameOf({ ...toGeo(d), rot }), into = (v: Vec3, g: Frame): [number, number] => { const q = comb([v, 1], [g.d, -1]); return [dotR(q, g.x, this.R), dotR(q, g.z, this.R)]; }, off = (x: number, z: number, a: number, b: number) => Math.hypot(Math.max(0, Math.abs(x) - a / 2), Math.max(0, Math.abs(z) - b / 2)), spots = (g: Frame, a: number, b: number) => Array.from({ length: 25 }, (_, i) => unit(comb([g.d, 1], [g.x, ((i % 5) / 4 - 0.5) * a / this.R], [g.z, (((i / 5) | 0) / 4 - 0.5) * b / this.R])));
     for (const p of this.list()) { const g = this.frame(p), c = into(g.d, f); if (Math.hypot(...c) > 20 || p.hall) continue; if (p.kind !== 'hall' || !p.plan) { if (off(...c, w, dd) < SIZE[p.kind] * 0.9 + 0.25) return true; continue; } if (spots(g, p.plan.w, p.plan.d).some(v => off(...into(v, f), w, dd) < 0.8) || spots(f, w, dd).some(v => off(...into(v, g), p.plan!.w, p.plan!.d) < 0.8)) return true; } return false; }
-  private frames = new Map<number, { key: string; f: Frame }>();
+  private frames = new Map<number, { lat: number; lon: number; rot: number; f: Frame }>();
   constructor(private list: () => House[], private R: number) {}
-  frame(p: House): Frame { const key = `${p.lat},${p.lon},${p.rot}`; let o = this.frames.get(p.id); if (o?.key !== key) this.frames.set(p.id, o = { key, f: frameOf(p) }); return o!.f; }
+  frame(p: House): Frame { let o = this.frames.get(p.id); if (!o || o.lat !== p.lat || o.lon !== p.lon || o.rot !== p.rot) this.frames.set(p.id, o = { lat: p.lat, lon: p.lon, rot: p.rot, f: frameOf(p) }); return o.f; }
   /** 建物から見た位置 [x, z]。reach より遠ければ null */
   local(p: House, d: Vec3, reach: number): [number, number] | null { const f = this.frame(p), a = (d[0] - f.d[0]) * this.R, b = (d[1] - f.d[1]) * this.R, c = (d[2] - f.d[2]) * this.R; if (a * a + b * b + c * c > reach * reach) return null; return [a * f.x[0] + b * f.x[1] + c * f.x[2], a * f.z[0] + b * f.z[1] + c * f.z[2]]; }
   /** いちばん近い建物 */
@@ -74,7 +74,7 @@ export class Yard {
   /** 壁や柵にめり込まないよう、外へ押し出す。fences：柵も通れない */
   push(d: Vec3, body = 0.3, fences = true): Vec3 {
     for (const p of this.list()) {
-      if ((p.kind === 'fence' || p.kind === 'pen') && !fences) continue; const S = segs(p); if (!S.length) continue; const l = this.local(p, d, reachOf(p)); if (!l) continue; let [x, z] = l, hit = false;
+      if ((p.kind === 'fence' || p.kind === 'pen') && !fences) continue; const l = this.local(p, d, reachOf(p)); if (!l) continue; const S = segs(p); if (!S.length) continue; let [x, z] = l, hit = false;
       for (const s of S) { const [a, b] = nearest(s, x, z), g = Math.hypot(x - a, z - b), w = s[4] + body; if (g >= w) continue; const u = g > 1e-6 ? (x - a) / g : 0, v = g > 1e-6 ? (z - b) / g : 1; x = a + u * w; z = b + v * w; hit = true; }
       if (hit) { const f = this.frame(p); d = unit(comb([d, 1], [f.x, (x - l[0]) / this.R], [f.z, (z - l[1]) / this.R])); }
     }

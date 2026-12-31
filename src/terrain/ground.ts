@@ -6,7 +6,7 @@ import { BUSH, GRASS, NATURE_VERSION, SMALL_LEVEL, STRIDE, GRASS_LEVEL, MAX_LEVE
 import { FINE, GRID, type Patch } from './edit';
 import { comb, cross, unit } from './vec';
 
-const MIN = 6, SPLIT = 1.6, KEEP = 700, HANDS = Math.max(1, Math.min(3, (globalThis.navigator?.hardwareConcurrency ?? 2) - 1)), FLIGHT = 4 + 3 * HANDS, TREE_FAR = 380, GRASS_FAR = 45, SMALL_FAR = 110, MANY = 2600;
+const MIN = 6, SPLIT = 1.6, HANDS = Math.max(1, Math.min(3, (globalThis.navigator?.hardwareConcurrency ?? 2) - 1)), FLIGHT = 4 + 3 * HANDS, MANY = 2600;
 /** 変えた所を細かく描く距離 [m] */ const FINE_FAR = 75;
 const STUMP = 15;
 /** 実の形の番号（木の形ごと） */
@@ -25,12 +25,13 @@ export class Ground {
   private up = { value: new THREE.Vector3(0, 1, 0) }; private edge: THREE.BufferAttribute;
   /** 細かさ。大きいほど遠くまで細かい */ split = SPLIT;
   private landMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-  private waterMat = new THREE.MeshLambertMaterial({ color: '#3f94d8', transparent: true, opacity: 0.82, side: THREE.DoubleSide });
+  private waterMat = new THREE.MeshLambertMaterial({ color: '#3f94d8', transparent: true, opacity: 0.82, side: THREE.DoubleSide, forceSinglePass: true });
   private trees: THREE.InstancedMesh[]; private treeAt: Vec3 = [0, 0, 0]; private treeKey = '';
   /** 主人公とカメラの間の木は、すかして見せる [m] */ private cut = { value: 0 };
   /** 幹や岩の場所（ぶつからないように）。[x, y, z, 太さ]、treeAt からの位置 */ private solid: number[] = []; private wood: boolean[] = []; /** 立っている木、全部 */ trunks: Thing[] = []; /** まわりの草木が、全部そろったか */ get grown() { return this.sowing === 0 && this.treeKey !== ''; }
   private shown: Tile[] = []; private tick = 0;
-  waiting = 0;
+  waiting = 0; /** 木・低木・草を出す距離 [m] と、残しておく地面の枚数 */ private far = { tree: 380, small: 110, grass: 45, keep: 700 };
+  setFar(f: { tree: number; small: number; grass: number; keep: number }) { const o = this.far; if (o.tree === f.tree && o.small === f.small && o.grass === f.grass && o.keep === f.keep) return; this.far = { tree: f.tree, small: f.small, grass: f.grass, keep: f.keep }; this.groveAt = null; this.treeKey = ''; this.rev++; }
   /** 採集できる物が何かを決める（Nature） */
   dress: (id: string, grove: string, center: Vec3, shape: number, r: number) => Look | null = () => ({ can: false });
   things: Thing[] = [];
@@ -107,7 +108,7 @@ export class Ground {
     want.sort((a, b) => a.p - b.p); this.waiting = want.length;
     for (const w of want) { if (this.flight.size >= FLIGHT) break; if (this.flight.has(w.id) || this.failed.has(w.id)) continue; this.flight.add(w.id); this.send({ id: w.id, seq: this.seq, node: w.k }); }
     this.grove(foot);
-    if (this.tiles.size > KEEP) for (const [id, t] of [...this.tiles].sort((a, b) => a[1].used - b[1].used).slice(0, this.tiles.size - KEEP + 60)) if (t.used < this.tick) { this.drop(t); this.tiles.delete(id); }
+    const KEEP = Math.max(this.far.keep, this.shown.length + 80); if (this.tiles.size > KEEP) for (const [id, t] of [...this.tiles].sort((a, b) => a[1].used - b[1].used).slice(0, this.tiles.size - KEEP + 60)) if (t.used < this.tick) { this.drop(t); this.tiles.delete(id); }
     if (this.mids.size > 20000) this.mids.clear();
   }
   /** 細かい地面が残っていれば、粗い地面ができるまで代わりに出す */
@@ -125,7 +126,7 @@ export class Ground {
     // 歩いた分が少なく、新しい草木も届いていなければ、前のまま
     if (this.treeKey && this.groveAt && !this.sowing && this.groves.size === this.groveN && Math.hypot(foot[0] - this.groveAt[0], foot[1] - this.groveAt[1], foot[2] - this.groveAt[2]) < 1.5) return; this.groveAt = [...foot]; this.groveN = this.groves.size;
     const up = unit(foot), E = unit(cross(Math.abs(up[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], up)), N = cross(up, E), need = new Map<string, Key>();
-    for (const [level, far] of [[GRASS_LEVEL, GRASS_FAR], [SMALL_LEVEL, SMALL_FAR], [TREE_LEVEL, TREE_FAR]]) {
+    for (const [level, far] of [[GRASS_LEVEL, this.far.grass], [SMALL_LEVEL, this.far.small], [TREE_LEVEL, this.far.tree]]) {
       const M = 2 ** level, st = nodeSize(this.T.R, level) * 0.5, n = Math.ceil(far / st), cells = Array.from({ length: (2 * n + 1) ** 2 }, (_, k) => [(k % (2 * n + 1)) - n, Math.floor(k / (2 * n + 1)) - n]).sort((a, b) => a[0] ** 2 + a[1] ** 2 - b[0] ** 2 - b[1] ** 2);
       for (const [i, j] of cells) { const x = i * st, y = j * st; if (x * x + y * y > far * far) break; const p = dirToFace(...comb([foot, 1], [E, x], [N, y])), k: Key = [p.f, level, Math.min(M - 1, Math.floor((p.s + 1) / 2 * M)), Math.min(M - 1, Math.floor((p.t + 1) / 2 * M))]; need.set(`g${k.join('/')}`, k); }
     }
@@ -143,7 +144,7 @@ export class Ground {
       if (kind < 4 && num >= 0) this.trunks.push({ id: `n${NATURE_VERSION}:${id.slice(1)}:${num}`, grove: id, center: c, shape: kind, r: t[i + 7], x: p.x, y: p.y, z: p.z, size: k }); if (kind < 5) { this.solid.push(p.x, p.y, p.z, 0.25 * k); this.wood.push(true); } else if (kind === 6 && k > 0.55) { this.solid.push(p.x, p.y, p.z, 0.75 * k); this.wood.push(false); }
     } }
     this.trees.forEach((t, i) => { t.count = count[i]; t.instanceMatrix.needsUpdate = true; t.instanceColor!.needsUpdate = true; });
-    if (this.groves.size > 500) for (const id of this.groves.keys()) if (!need.has(id)) this.groves.delete(id);
+    if (this.groves.size > Math.min(500, this.far.keep)) for (const id of this.groves.keys()) if (!need.has(id)) this.groves.delete(id);
   }
   /** 倒れる木を見せるための、同じ形の1本 */
   copy(t: Thing) { const m = new THREE.Mesh(this.trees[t.shape].geometry, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })); m.scale.setScalar(t.size); return m; }
@@ -174,7 +175,7 @@ export class Ground {
     for (const t of this.trees) { t.visible = trees && t.count > 0; t.position.set(this.treeAt[0] - origin[0], this.treeAt[1] - origin[1], this.treeAt[2] - origin[2]); }
   }
   get stats() { return { shown: this.shown.length, kept: this.tiles.size, waiting: this.waiting + this.sowing, trees: this.trees.reduce((a, t) => a + t.count, 0) }; }
-  private drop(t: Tile) { t.land.geometry.setIndex(null); t.land.geometry.dispose(); if (t.water) { t.water.geometry.setIndex(null); t.water.geometry.dispose(); } }
+  private drop(t: Tile) { t.land.geometry.setIndex(null); t.land.geometry.deleteAttribute('edge'); t.land.geometry.dispose(); if (t.water) { t.water.geometry.setIndex(null); t.water.geometry.dispose(); } }
   dispose() { for (const w of this.hands) w.terminate(); for (const t of this.tiles.values()) this.drop(t); this.tiles.clear(); for (const t of this.trees) { t.geometry.dispose(); (t.material as THREE.Material).dispose(); t.dispose(); } this.landMat.dispose(); this.waterMat.dispose(); }
 }
 
