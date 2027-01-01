@@ -6,6 +6,7 @@ import { CROPS } from '@et/game/village';
 import { CABIN_LOGS, CABIN_STAGES, Camp, HOUSES, ROOF, type House } from '../src/adventure/camp';
 import { CABIN_HALF, FENCE_HALF, Yard, frameOf, tooClose } from '../src/adventure/yard';
 import { DAY_MS } from '../src/adventure/nature';
+import { cropYield } from '../src/adventure/soil';
 import { toGeo } from '../src/world/geo';
 import { comb, unit } from '../src/terrain/vec';
 import { WorldStore } from '../src/world/store';
@@ -34,7 +35,7 @@ describe('畑', () => {
   it('種が足りないと植えられない。その土地で育たない物も植えられない', async () => { const { s, c, id } = await farmer(); expect(await c.plant(id, 'berry', 0)).toBe(false); expect(await c.plant(id, 'fig', 1)).toBe(false); expect(s.bag.berries).toBe(10); expect(await c.plant(id, 'berry', 1)).toBe(true); expect(s.bag.berries).toBe(5); expect(await c.plant(id, 'berry', 1)).toBe(false); });
   it('水をやり続けると、決まった日数で実る。収穫して、また植えられる', async () => {
     const { s, c, id, land, later } = await farmer(); await c.plant(id, 'berry', 1); let d = 0; while (c.houses[0].crop!.growth < 1 && d < 20) { await give(s, { water_bark: 1 }); expect(await c.water(id)).toBe(true); later(0.5); c.grow(land); d += 0.5; } expect(d).toBeGreaterThanOrEqual(CROPS.berry.days / 1.25); expect(d).toBeLessThanOrEqual(CROPS.berry.days + 0.5);
-    expect(await c.harvest(id)).toEqual({ item: 'berries', n: CROPS.berry.yieldN }); expect(await c.harvest(id)).toBeNull(); expect(s.bag.berries).toBe(5 + CROPS.berry.yieldN); expect(s.bag.bark_container).toBeGreaterThan(1); expect(await c.plant(id, 'berry', 1)).toBe(true);
+    expect(await c.harvest(id)).toEqual({ item: 'berries', n: cropYield('berry') }); expect(await c.harvest(id)).toBeNull(); expect(s.bag.berries).toBe(5 + cropYield('berry')); expect(s.bag.bark_container).toBeGreaterThan(1); expect(await c.plant(id, 'berry', 1)).toBe(true);
   });
   it('乾くとゆっくり。閉じている間のぶんも進む。寒い土地では育たない。時計が戻っても壊れない', async () => {
     const { c, id, land, later } = await farmer(); await c.plant(id, 'berry', 1); later(3); c.grow(land); const g = c.houses[0].crop!.growth; expect(g).toBeGreaterThan(0.2); expect(g).toBeLessThan(0.6); expect(c.houses[0].crop!.moist).toBe(0); await c.save(); const d = new Camp(await open()); d.clock.skew += 30 * DAY_MS; d.grow(land); expect(d.houses[0].crop!.growth).toBe(1);

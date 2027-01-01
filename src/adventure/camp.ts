@@ -4,7 +4,7 @@ import { BUILDS, ITEMS, RECIPES, type ItemId, type Nutrition } from '@et/game/da
 import { DISHES, INGREDIENTS, METHODS, cookNutrition, methodById, resolveDish, type Method } from '@et/game/cooking';
 import { KCAL_PER_MIN, MAX_KCAL, MAX_WATER, type Activity } from '@et/game/survival';
 import { CROPS } from '@et/game/village';
-import { growIn, poured } from './soil';
+import { cropYield, growIn, poured } from './soil';
 import type { WorldStore } from '../world/store';
 import type { GeoPos } from '../world/geo';
 import { clock as world } from '../world/clock';
@@ -189,7 +189,7 @@ export class Camp {
   /** 水をやる。入れ物は手もとに残る */
   water(id: number) { return this.edit(id, h => { if (!this.one(id, 'farm')?.crop || !(h.items.water_bark > 0)) return false; h.items.water_bark--; h.items.bark_container = (h.items.bark_container ?? 0) + 1; return true; }, o => { if (o.crop) o.crop = { ...o.crop, moist: poured(o.crop.kind, o.crop.moist) }; }); }
   /** 収穫する。取れた数を返す */
-  async harvest(id: number): Promise<{ item: string; n: number } | null> { let got: { item: string; n: number } | null = null; const ok = await this.edit(id, h => { const c = this.one(id, 'farm')?.crop; if (!c || c.growth < 1) return false; const q = CROPS[c.kind]; const dig = digger(h.items), n = q.yieldN + (dig ? digBonus(dig) : 0); if (dig) use(h as Parameters<typeof use>[0], dig); got = { item: q.seed, n }; h.items[q.seed] = (h.items[q.seed] ?? 0) + n; return true; }, o => { delete o.crop; }); return ok ? got : null; }
+  async harvest(id: number): Promise<{ item: string; n: number } | null> { let got: { item: string; n: number } | null = null; const ok = await this.edit(id, h => { const c = this.one(id, 'farm')?.crop; if (!c || c.growth < 1) return false; const q = CROPS[c.kind]; const dig = digger(h.items), n = cropYield(c.kind) + (dig ? digBonus(dig) : 0); if (dig) use(h as Parameters<typeof use>[0], dig); got = { item: q.seed, n }; h.items[q.seed] = (h.items[q.seed] ?? 0) + n; return true; }, o => { delete o.crop; }); return ok ? got : null; }
   /** 畑を今の時刻まで育てる。land：その土地の年の平均気温と、作物ごとの育ちやすさ。rain：その時刻 [分] に雨が降っていたか */
   grow(land: (o: House, kind: string) => { tempC: number; suit: number }, rain: (o: House, min: number, tempC: number) => boolean = () => false) {
     const now = this.now(); for (const o of this.houses) { const c = o.crop; if (!c) continue; let min = Math.max(0, now - c.at) / 1000; if (min < 1) { if (now < c.at) c.at = now; continue; } const n = { ...c, at: now }; if (n.growth < 1) { const l = land(o, c.kind); for (min = Math.min(min, 200 * DAY_MIN); min > 0 && n.growth < 1; min -= 30) growIn(n, Math.min(30, min), l.tempC, rain(o, now / 1000 - min, l.tempC), l.suit, o.wet ?? 0); } o.crop = n; }

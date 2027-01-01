@@ -1,6 +1,12 @@
 // 土の水と作物：雨・水路・水やりでしめり、日ざしと暑さで乾く。作物ごとに、ちょうどよい水の量がちがう
 // ちょうどよい量は、図鑑の記録にある「育つ土地の年の雨の量」から決める（換算は、このゲームの決まり）
+import { foodKcal } from '@et/game/people';
 import { CROPS, tempFactor, type Crop } from '@et/game/village';
+/** 畑1面で取れる数は、図鑑の「1株のまとまり」の何倍か。育てる日数は図鑑のまま。1倍では1面で1人の1〜2割しか養えず、人の増え方にまったく追いつかなかった */
+export const PLOTS = 6;
+export const cropYield = (kind: string) => CROPS[kind].yieldN * PLOTS;
+/** 1面が、よい土で1日に生む食べ物 [kcal]（次の種を引いた分） */
+export const cropKcal = (kind: string) => Math.max(0, cropYield(kind) - CROPS[kind].seedN) * foodKcal(CROPS[kind].seed) / CROPS[kind].days;
 /** 作物に合う土の水 0〜1 */
 export function likes(kind: string): [number, number] { const p = (CROPS[kind]?.plant as unknown as { habitat?: { precipMm?: [number, number] } } | undefined)?.habitat?.precipMm ?? [500, 2500]; return [Math.min(0.6, 0.18 + p[0] / 3500), Math.min(1, 0.52 + p[1] / 8000)]; }
 /** 水やりで、ちょうどよい所まで足す */
