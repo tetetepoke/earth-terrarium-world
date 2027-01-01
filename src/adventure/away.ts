@@ -10,10 +10,10 @@ import { canonical } from '../world/ids';
 import { toDir, toGeo, type GeoPos } from '../world/geo';
 import type { WorldStore } from '../world/store';
 import { MAX_FOUND, MAX_NEWS, MAX_SITES, MAX_WHY, type Away as Saved, type Report, type Site } from './away-save';
-import { HOUSES, hourAt, type Camp, type House } from './camp';
+import { CABIN_STAGES, HOUSES, hourAt, type Camp, type House } from './camp';
 import { DAY_MS, type Nature } from './nature';
 import type { Foreman, Order } from './orders';
-import { ACTIVE, body, type Folk, type People } from './people';
+import { ACTIVE, body, chat, type Folk, type People } from './people';
 import { GATHER_R, WORKS, lootText, type Loot, type Spring, type VillageWork } from './village';
 import { styleOf } from './weapons';
 import type { Plant } from './wild';
@@ -21,6 +21,7 @@ import type { Plant } from './wild';
 /** 留守の分として進める上限 [遊びの日]。これより長い留守は、最後の分だけ進める（実時間で12時間） */
 export const MAX_DAYS = 30;
 /** これより長くこまが止まっていたら、閉じていたとみなす [ms]。近くに戻ったとみなす距離 [m]。歩く速さ [m/秒] */
+/** 1回の投げや矢が当たる割合。道具・勇気・腕・いっしょに狩る人数（1人5%、3人まで）で上がる */ export const chase = (aim: number, brave: number, skill: number, pals: number) => 0.15 + (aim - 0.2) * 0.6 + brave * 0.15 + skill * 0.3 + Math.min(3, pals) * 0.05;
 const GAP = 30_000, NEAR = ACTIVE - 60, WALK = 1.9, MIN = 1000, NAP = 20 * MIN, HOME_R = GATHER_R;
 export interface AwayHost {
   R: number; store: WorldStore; camp: Camp; people: People; foreman: Foreman; hamlet: VillageWork; nature: Nature;
@@ -91,16 +92,17 @@ export class AwayLife {
   }
   /** 閉じていた間も、村で料理する人がいれば火を使う。その分のまきが減る */
   private burn(min: number) { if (!min || !this.h.people.residents.some(f => f.p.job === 'cook')) return; for (const f of this.h.camp.fires) if (f.lit && this.h.hamlet.inside(f)) { f.fuel = Math.max(0, f.fuel - min); if (!f.fuel) f.lit = false; } }
+  /** でき上がっている建物の数 */ private tally() { const o = new Map<string, number>(); for (const h of this.h.camp.houses) if (h.kind !== 'cabin' || h.stage === CABIN_STAGES) o.set(h.kind, (o.get(h.kind) ?? 0) + 1); return o; }
   private live(m: Mind, t: number) {
     const p = m.f.p, c = this.h.camp, lon = toGeo(m.f.d).lon, now = this.realNow(); for (let a = m.last; a < t;) { const b = Math.min(t, a + NAP), min = (b - a) / MIN; stepNeeds(p, min, hourAt(c.clock.min - (now - b) / 1000, lon)); body(p, min, !!m.step); a = b; } m.last = t; p.seen = Math.max(p.seen ?? 0, t);
   }
   private async event(m: Mind, t: number) {
     const f = m.f, F = this.h.foreman; if (!this.member(f)) { m.t = t + 60 * MIN; return; } this.live(m, t); const s = m.step;
-    if (s) { m.step = null; f.d = s.way[s.way.length - 1] ?? f.d; const old = this.h.camp.houses.filter(x => x.kind === 'storage').map(x => [x, x.items] as const), bag = s.eat ? new Map(f.p.bag.map(([i, n]) => [i as string, n])) : null, heap = this.heaps(f); await s.end(); await this.h.settled(); this.count(old, bag, f, !!s.eat, heap); }
+    if (s) { m.step = null; f.d = s.way[s.way.length - 1] ?? f.d; const old = this.h.camp.houses.filter(x => x.kind === 'storage').map(x => [x, x.items] as const), bag = s.eat ? new Map(f.p.bag.map(([i, n]) => [i as string, n])) : null, heap = this.heaps(f), o = this.h.foreman.of(f), made = o && ['make', 'smelt', 'run'].includes(o.kind) ? { id: o.id, i: o.item!, n: o.done } : null, was = this.tally(); await s.end(); await this.h.settled(); { const r = this.report(), now = this.tally(); if (r) { for (const [k, n] of now) if (n > (was.get(k) ?? 0)) put(r.built ??= {}, k, n - (was.get(k) ?? 0)); const n = made ? (this.h.foreman.list.find(x => x.id === made.id)?.done ?? made.n) - made.n : 0; if (n > 0) put(r.made ??= {}, made!.i, n); } } this.count(old, bag, f, !!s.eat, heap); }
     if (f.p.doing === 'sleep') { f.d = f.home; f.task = null; F.drop(f); m.t = t + NAP; return; }
     if ((f.p.auto || f.p.role === 'resident') && this.h.manage) { await this.h.manage(); await this.h.settled(); }
     const n = this.plan(f); await this.h.settled(); f.task = null; if ((f.p.doing as string) === 'sleep') { m.t = t + NAP; return; }
-    if (!n) { m.t = t + Math.min(f.p.auto ? 45 : 300, 8 * 1.7 ** m.idle++) * MIN; return; } /* 「おまかせ」の人は、新しい仕事ができていないか、早めに見に来る */ m.idle = 0; m.step = n; let way = 0, a = f.d; for (const b of n.way) { way += this.gap(a, b); a = b; } m.t = t + Math.max(1, way / this.pace(f) + n.sec) * MIN;
+    if (!n) { if (f.p.role === 'resident' && this.h.people.residents.length > 1) chat(f.p); /* 手があくと、だれかと話して過ごす */ m.t = t + Math.min(f.p.auto ? 45 : 300, 8 * 1.7 ** m.idle++) * MIN; return; } /* 「おまかせ」の人は、新しい仕事ができていないか、早めに見に来る */ m.idle = 0; m.step = n; let way = 0, a = f.d; for (const b of n.way) { way += this.gap(a, b); a = b; } m.t = t + Math.max(1, way / this.pace(f) + n.sec) * MIN;
   }
   /** 次にすること：体 → 頼まれた作業 → 村の仕事。「おまかせ」の人の仕事は、steward.ts が先に決めている */
   private plan(f: Folk): Step | null {
@@ -112,12 +114,13 @@ export class AwayLife {
   private work(f: Folk): Step | null {
     const h = this.h, H = h.hamlet, p = f.p, v = h.camp.village, stop = (s: string) => { this.why.set(f.key, s); return null; }; this.why.delete(f.key); const none = (w: string, s: string, min = 240) => { H.rest(w, min); return stop(s); }; if (!v || !p.job) return null; const c = toDir(v) as Vec3, b = H.box(f.d); if (!b) return stop('物置がありません'); const box = toDir(b) as Vec3, think = 5;
     if (p.job === 'gather') {
-      const l: Spring[] = [], poor = H.days(h.people.residents.length) < 2, all = this.springs(c, b), find = (food: boolean) => { for (const s of all) { if (h.nature.felled(s.id) || (food && !s.k.parts.some(q => !q.blade && foodKcal(q.item) > 0 && h.nature.stock(s.id, s.k)[q.item] >= 1)) || !H.worth(s, p)) continue; l.push(s); if (l.length > 5) break; } }; if (H.wish) for (const ok of [H.aim(this.rnd()), null]) { if (!l.length && !ok) H.gone(); if (!l.length) for (const s of all) { if (h.nature.felled(s.id) || !(ok ? ok(s) : H.wished(s)) || !H.worth(s, p)) continue; l.push(s); if (l.length > 5) break; } } if (!l.length && poor) find(true); if (!l.length) find(false); const s = l[Math.floor(this.rnd() * l.length)]; // 食べ物が少ないときは、木の実を先に
-      return s ? { way: [s.at, box], sec: 2.7 + think, text: '採集', end: async () => { if (await H.gather(p, s, b.id)) await h.nature.record(s.k, s.k.parts.filter(q => !q.blade).map(q => [q.item, 1]), s.at); } } : none('gather', 'まわりに、今採れる物がありません', 90);
+      let want: (s: Spring) => boolean = () => true; const l: Spring[] = [], poor = H.days(h.people.residents.length) < 2, all = this.springs(c, b), find = (food: boolean) => { for (const s of all) { if (h.nature.felled(s.id) || (food && !s.k.parts.some(q => !q.blade && foodKcal(q.item) > 0 && h.nature.stock(s.id, s.k)[q.item] >= 1)) || !H.worth(s, p)) continue; l.push(s); if (l.length > 5) break; } }; if (H.wish) for (const ok of [H.aim(this.rnd()), null]) { if (!l.length && !ok) H.gone(); if (!l.length) for (const s of all) { if (h.nature.felled(s.id) || !(ok ? ok(s) : H.wished(s)) || !H.open(s, f.key) || !H.worth(s, p)) continue; want = ok ?? (x => H.wished(x)); l.push(s); if (l.length > 5) break; } } if (!l.length && poor) find(true); if (!l.length) find(false); const s = l[Math.floor(this.rnd() * l.length)]; // 食べ物が少ないときは、木の実を先に
+      const w = s ? H.round(s, p, f.key, all, x => !h.nature.felled(x.id) && want(x)) : [];
+      return s ? { way: [...w.map(x => x.at), box], sec: 1.1 + w.length * 1.6 + think, text: '採集', end: async () => { if (await H.gather(p, w, b.id)) for (const x of w) await h.nature.record(x.k, x.k.parts.filter(q => !q.blade).map(q => [q.item, 1]), x.at); } } : none('gather', 'まわりに、今採れる物がありません', 90);
     }
     if (p.job === 'farm') { const j = H.farmJob((o, k) => h.suit(o, k), h.wet(), f.key, f.d); if (j) H.hold(`plot:${j.farm.id}`, f.key); if (!j) return H.houses('farm').length ? H.houses('farm').some(x => !x.crop) ? stop('畑に植える種が、物置にありません') : H.houses('farm').some(x => x.crop && x.crop.moist < 0.15) ? stop('畑にやる水がありません。樹皮の入れ物を物置に入れてください') : null : stop('畑がありません'); return { way: [toDir(j.farm) as Vec3, ...(j.act === 'reap' ? [box] : [])], sec: 2.9 + think, text: '畑仕事', end: () => H.farm(p, j, b.id) }; }
     if (p.job === 'herd') { const o = H.penJob(); return o ? { way: [toDir(o) as Vec3, box], sec: 2.7 + think, text: '牧畜', end: () => H.herd(p, o.id, b.id) } : null; }
-    if (p.job === 'cook') { const o = H.fire(), s = H.stock(); if (!o) return stop('村に焚き火がありません'); if (!H.dish()) return o.lit || s.dry_grass > 0 ? stop('料理する食材が、物置にありません') : stop('火をつける枯れ草が、物置にありません'); return { way: [toDir(o) as Vec3, box], sec: 4.1 + think, text: '料理', end: () => H.cook(p, b.id) }; }
+    if (p.job === 'cook') { const o = H.fire(), s = H.stock(); if (!o) return stop('村に焚き火がありません'); if (!H.dish()) return o.lit || s.dry_grass > 0 ? stop('料理する食材が、物置にありません') : stop('火をつける枯れ草が、物置にありません'); return { way: [toDir(o) as Vec3, box], sec: 2.6 + H.batch(p) * 1.5 + think, text: '料理', end: () => H.cook(p, b.id) }; }
     if (p.job === 'build') {
       const n = h.people.residents.length, j = H.buildJob(n, f.key); if (!j) return H.beds().length < n ? stop('寝る所を建てる材料が、物置にたりません') : null; if (j.act === 'cord') return { way: [box], sec: 1.6 + think, text: '建築', end: () => H.cord(p, b.id) };
       if (j.act === 'hearth') { const s = h.site('bed', f.key), id = `hearth:${f.key}`; if (s) H.hold(id, f.key); return s ? { way: [box, toDir(s.at) as Vec3], sec: 4 + think, text: '焚き火づくり', end: async () => { const ok = await H.kindle(p, s.at, b.id); H.drop(id); if (ok) this.note(`🔥 ${p.name}が、焚き火を作りました`); } } : none('hearth', '村の中に、焚き火を作れる平らな所がありません', 1440); }
@@ -132,9 +135,9 @@ export class AwayLife {
   private hunt(f: Folk, c: Vec3, box: Vec3, id: number, stop: (s: string) => null): Step | null {
     const h = this.h, p = f.p, s = this.ctx?.site, k = c.map(x => x.toFixed(6)).join(); let l = this.prey.get(k); if (!l) { const g = h.game(c); if (!g) return stop('動物のようすが分かりません'); this.prey.set(k, l = g); } if (!l.length || !s) { if (s) h.hamlet.rest('hunt', 720); return stop('近くに、狩れる動物がいません'); }
     const all = l, t = this.ctx!.t, g = s.game ??= { n: l.length, at: t }; g.n = Math.min(l.length, g.n + Math.max(0, t - g.at) / DAY_MS * l.length * 0.12); g.at = Math.max(g.at, t); if (g.n < 1) { h.hamlet.rest('hunt', 240); return stop('近くの動物が減っています。増えるのを待っています'); }
-    const n = flat([0.3, 1, 0.2], c), a = this.rnd() * 6.283, r = 60 + this.rnd() * 160, at = unit(comb([c, 1], [n, Math.cos(a) * r / h.R], [cross(n, c), Math.sin(a) * r / h.R])), S = styleOf(p.arm && !styleOf(p.arm).close ? p.arm : undefined);
+    const n = flat([0.3, 1, 0.2], c), a = this.rnd() * 6.283, r = 60 + this.rnd() * 160, at = unit(comb([c, 1], [n, Math.cos(a) * r / h.R], [cross(n, c), Math.sin(a) * r / h.R])), S = styleOf(p.arm && !styleOf(p.arm).close ? p.arm : h.hamlet.bow()?.id), pals = h.people.residents.filter(x => x !== f && x.p.job === 'hunt' && x.p.doing !== 'sleep').length;
     return { way: [at, box], sec: 40 / Math.sqrt(g.n / all.length), text: '狩り', end: async () => {
-      const q = skillOf(p, 'hunt'); p.skill = { ...p.skill, hunt: Math.min(1, q + 0.008) }; if (g.n < 1 || this.rnd() > 1 - (1 - (0.15 + (S.aim - 0.2) * 0.6 + p.traits.brave * 0.15 + q * 0.3)) ** 2) return; const sp = all[Math.min(all.length - 1, Math.floor(this.rnd() * all.length))], loot = (Object.entries(sp.yields) as Loot).filter(([, x]) => x > 0);
+      const q = skillOf(p, 'hunt'); p.skill = { ...p.skill, hunt: Math.min(1, q + 0.008) }; if (g.n < 1 || this.rnd() > 1 - (1 - chase(S.aim, p.traits.brave, q, pals)) ** 2) return; const sp = all[Math.min(all.length - 1, Math.floor(this.rnd() * all.length))], loot = (Object.entries(sp.yields) as Loot).filter(([, x]) => x > 0);
       if (!await h.hamlet.bring(loot, id)) return; g.n -= 1; if (await h.store.discover(sp.atlasId, 'got', toGeo(at))) { const r = this.report(); if (r && r.found.length < MAX_FOUND) r.found.push(sp.name); } this.note(`🏹 ${p.name}が、${sp.name}をしとめました`);
     } };
   }
@@ -168,5 +171,12 @@ export class AwayLife {
   read(s: Site) { if (s.report) s.report.read = true; return this.save(); }
   /** 閉じている間も進めるか */
   setOff(off: boolean) { if (off) this.data.off = true; else delete this.data.off; return this.save(); }
+}
+/** 報告を、完成した物・作った物・増えた物・減った物に分ける。days：食べ物の増え方を、1人1日2,000 kcal で日数にした物（生の肉や魚は、まだ食べられないので数えない） */
+export function digest(r: Report, pop: number): { news: string[]; plus: Record<string, number>; minus: Record<string, number>; days: number } {
+  const prey = new Map<string, number>(), news: string[] = []; for (const t of r.news) { const m = /^🏹 .+?が、(.+)をしとめました$/.exec(t); if (m) prey.set(m[1], (prey.get(m[1]) ?? 0) + 1); else if (!r.built || t.startsWith('🔥') || !/が、.+(を建てました|を作りました|を建て終わりました)$|ができました$/.test(t)) news.push(t); }
+  if (prey.size) news.push(`🏹 狩りの獲物：${[...prey.keys()].join('・')}`); const plus: Record<string, number> = {}, minus: Record<string, number> = {}; let kcal = 0;
+  for (const i of new Set([...Object.keys(r.got), ...Object.keys(r.ate), ...Object.keys(r.used)])) { const n = (r.got[i] ?? 0) - (r.ate[i] ?? 0) - (r.used[i] ?? 0); if (n > 0) plus[i] = n; else if (n < 0) minus[i] = -n; if (!ITEMS[i]?.food?.rawRisk) kcal += foodKcal(i) * n; }
+  return { news, plus, minus, days: kcal / 2000 / Math.max(1, pop) };
 }
 export const gotText = (o: Record<string, number>, max = 12) => { const l = Object.entries(o).filter(([i]) => ITEMS[i]).sort((a, b) => b[1] - a[1]) as Loot; return lootText(l.slice(0, max)) + (l.length > max ? `・ほか${l.length - max}種類` : ''); };

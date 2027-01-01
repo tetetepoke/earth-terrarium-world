@@ -12,11 +12,11 @@ import { parseGeo } from '../src/earth/geo-data';
 import { Camp } from '../src/adventure/camp';
 import { Digging } from '../src/adventure/dig';
 import { litres } from '../src/adventure/dig-tools';
-import { validFolk } from '../src/adventure/folk-save';
+import { validFolk, type Fellow } from '../src/adventure/folk-save';
 import { Nature, type Kind } from '../src/adventure/nature';
 import { validOrder } from '../src/adventure/order-save';
 import { ROOMS, roomFor, fishDef, land } from '../src/adventure/fish';
-import { CARRY, Foreman, type Bank, apt, loadOf, type Host, type Tree } from '../src/adventure/orders';
+import { CARRY, Foreman, type Bank, apt, loadOf, type Host, type Tree, speedOf, together } from '../src/adventure/orders';
 import { People, type Folk, type Help, type Scene } from '../src/adventure/people';
 import { Edits } from '../src/terrain/edit';
 import { gentle, groundRadius } from '../src/terrain/node';
@@ -208,6 +208,12 @@ describe('仲間による機械の運転', () => {
     const x = await town(4, { stone_axe: 2, hammer: 1, saw: 1, log: 6, board: 14, nail: 24, axle: 2, fitting: 4, iron_bar: 2, gear: 6, log_short: 2, cooked_meat: 60 }, { trees: 16 }); await x.S.set(g => { g.on = true; g.food = 0; g.want = [['board', 40]]; }); await x.go(3000, () => (x.items().board ?? 0) >= 40 && !x.F.active.length);
     const m = x.camp.houses.find(h => h.kind === 'mill')!; expect([...x.seen]).toEqual(expect.arrayContaining(['build:waterwheel', 'build:mill', 'build:millsaw', 'run:board'])); expect(m.mach).toBe('saw'); expect(m.cogs).toBeGreaterThan(0); expect(x.camp.houses.find(h => h.kind === 'waterwheel')!.watts).toBe(2400); expect(x.items().board).toBeGreaterThanOrEqual(40); expect(x.w.max).toBeLessThan(0.6);
   }, 240000);
+  it('目標が無くても、食べ物と家がそろえば、作業台を建て、道具を作る。「建てない」と、食べ物が足りない間は、しない', async () => {
+    const box = { walnut: 400, branch: 30, bark: 20, cord: 20, stone: 20, flake: 4, dry_grass: 20 }, x = await town(4, box), h = (x.S as unknown as { h: StewardHost }).h; h.sites = { ...h.sites!, bench: () => at(10, 10) }; await x.camp.op(() => true, (_, __, l) => { l.push({ id: 20, kind: 'shelter', ...at(20, 10) }, { id: 21, kind: 'shelter', ...at(20, 16) }); });
+    const has = () => x.camp.houses.some(o => o.kind === 'workbench'); await x.S.set(g => { g.still = true; }); await x.go(120); expect(has()).toBe(false); expect(x.seen.has('build:workbench')).toBe(false); await x.S.set(g => { delete g.still; }); await x.go(1200, () => has() && (x.H.stock().stone_axe ?? 0) > 0); expect(has()).toBe(true); expect(x.H.stock().stone_axe).toBeGreaterThan(0);
+    const y = await town(4, { ...box, walnut: 8 }), q = (y.S as unknown as { h: StewardHost }).h; q.sites = { ...q.sites!, bench: () => at(10, 10) }; await y.go(60); expect(y.seen.has('build:workbench')).toBe(false);
+  }, 60000);
+  it('経験と協力で、作業が速くなる。3人より多くは、ふえない', () => { const p = structuredClone(SOMEONE) as Fellow; Object.assign(p, { kcal: 2000, energy: 90, water: 3, hp: 100 }); const v = (n: number) => speedOf({ ...p, skill: { dig: n } as never }, 'dig'); expect(v(1)).toBeCloseTo(1); expect(v(0)).toBeCloseTo(0.35); expect(together(1)).toBe(1); expect(together(3)).toBeCloseTo(1.2); expect(together(9)).toBeCloseTo(1.3); });
   it('炉が無ければ、材料を集めて炉を建ててから、炭を焼く。「建てない」にすると建てない', async () => {
     const { HOUSES } = await import('../src/adventure/camp'), x = await town(3, { ...HOUSES.furnace.recipe.need, log: 12, dry_branch: 12, cooked_meat: 40 }); await x.S.set(g => { g.on = true; g.food = 0; g.still = true; g.want = [['charcoal', 6]]; }); await x.go(60); expect(x.camp.houses.some(h => h.kind === 'furnace')).toBe(false); expect(x.S.say.get('charcoal')).toContain('炉'); await x.S.set(g => { delete g.still; }); await x.go(900, () => (x.items().charcoal ?? 0) >= 6); expect(x.camp.houses.some(h => h.kind === 'furnace')).toBe(true); expect(x.items().charcoal).toBeGreaterThanOrEqual(6);
   }, 120000);

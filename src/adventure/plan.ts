@@ -13,7 +13,7 @@ export const spareFor = (pop: number, days: number, min: number) => days >= Math
 export interface Look { /** 手のあいている人 */ n: number; pop: number; days: number; min: number; aim: number; tight: boolean; /** 畑の仕事の数 */ work: number; /** 焼くと食べられる物の数 */ raw: number; pen: boolean; /** これから作る畑と家の数 */ due: number; /** 今ある材料で建てられるか */ ready: boolean; /** 足りない材料の数 */ lack: number; /** 畑が、ほしい数よりずっと少ないか */ bare?: boolean; /** 近くの食べ物（木の実・獲物・魚）が、採りつくされているか */ dry?: boolean }
 /** 手のあいている人を、どの仕事に何人出すか */
 export function teams(o: Look): { cook: number; farm: number; herd: number; food: number; build: number; mats: number } {
-  const need = o.min > 0 && o.days < o.aim, cook = o.raw && o.min ? Math.min(1 + Math.floor(o.pop / 6), Math.ceil(o.raw / 10)) : 0, farm = Math.min(Math.ceil(o.work / 4), Math.max(1, Math.ceil(o.pop / 3))), herd = o.pen && o.min ? 1 : 0, rest = Math.max(0, o.n - cook - farm - herd);
+  const need = o.min > 0 && o.days < o.aim, /* 1回に3〜6つ焼けるので、前の半分の人数で足りる */ cook = o.raw && o.min ? Math.min(1 + Math.floor(o.pop / 12), Math.ceil(o.raw / 10)) : 0, farm = Math.min(Math.ceil(o.work / 4), Math.max(1, Math.ceil(o.pop / 3))), herd = o.pen && o.min ? 1 : 0, rest = Math.max(0, o.n - cook - farm - herd);
   const share = !need ? 0 : o.dry ? 0.1 : o.tight ? o.bare ? 0.5 : 0.7 : o.days < o.min ? 0.45 : 0.3; let food = Math.ceil(rest * share); const build = o.due && o.ready ? Math.max(1, Math.min(o.due, Math.ceil(rest * (o.tight && !o.bare ? 0.15 : 0.3)))) : 0, mats = o.lack ? Math.max(1, Math.min(Math.ceil(o.lack / 3), Math.ceil(rest * (o.dry ? 0.6 : o.tight && !o.bare ? 0.2 : 0.35)))) : 0;
   if (food + build + mats > rest) food = Math.max(rest > 1 ? 1 : 0, rest - build - mats) * (share ? 1 : 0); return { cook, farm, herd, food, build, mats };
 }
