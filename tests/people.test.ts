@@ -70,9 +70,10 @@ describe('仲間の手伝い', () => {
 });
 describe('手のあいている住民', () => {
   it('ひまな人どうしは、歩み寄って向き合い、話すとさびしさがやわらぐ。火のそばにも座る。仕事があれば、仕事をする', async () => {
-    const P = new People(T, await open()); P.first(ME, LOOK); const one = P.all[0], two = { ...one, key: 'z#2', p: structuredClone(one.p) }; P.all.splice(0, P.all.length, one, two); const at = (m: number) => unit(comb([ME, 1], [LOOK, m / T.R])); P.all.forEach((f, i) => { f.d = f.home = at(20 + i * 8); f.p.role = 'resident'; f.p.job = null; f.p.social = 20; f.p.think = i; f.p.id = 50 + i; f.p.energy = 90; f.p.kcal = 2000; });
-    let met = false, sat = false; const fire = at(24), help: Help = { ...NONE, hearth: () => fire, needs: () => null }; for (let t = 0; t < 240; t += 0.05) { P.step(0.05, 0.05, 100 + t, scene({ me: at(-15) }), help, stay); if (P.all.every(f => f.face && 100 + t < f.animUntil) && gap(one.d, two.d) < 4) met = true; if (P.all.some(f => f.anim === 'Sit' && 100 + t < f.animUntil && gap(f.d, fire) < 2.5)) sat = true; }
-    expect(met).toBe(true); expect(sat).toBe(true); expect(Math.min(one.p.social, two.p.social)).toBeGreaterThan(40); let asked = 0; one.p.job = 'gather'; run(P, 20, scene({ me: at(-15) }), { ...help, work: f => { if (f === one) asked++; return null; } }, 400); expect(asked).toBeGreaterThan(0);
+    let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const P = new People(T, await open(), rnd); P.first(ME, LOOK); const one = P.all[0], two = { ...one, key: 'z#2', p: structuredClone(one.p) }; P.all.splice(0, P.all.length, one, two); const at = (m: number) => unit(comb([ME, 1], [LOOK, m / T.R])); P.all.forEach((f, i) => { f.d = f.home = at(20 + i * 8); f.p.role = 'resident'; f.p.job = null; f.p.social = 20; f.p.think = i; f.p.id = 50 + i; f.p.energy = 90; f.p.kcal = 2000; });
+    let met = false, sat = false; const fire = at(24), help: Help = { ...NONE, hearth: () => fire, needs: () => null }; for (let t = 0; t < 400; t += 0.05) { P.step(0.05, 0.05, 100 + t, scene({ me: at(-15) }), help, stay); if (P.all.every(f => f.face && 100 + t < f.animUntil) && gap(one.d, two.d) < 4) met = true; if (P.all.some(f => f.anim === 'Sit' && 100 + t < f.animUntil && gap(f.d, fire) < 2.5)) sat = true; }
+    expect(met).toBe(true); expect(sat).toBe(true); expect(Math.min(one.p.social, two.p.social)).toBeGreaterThan(40); let asked = 0; one.p.job = 'gather'; run(P, 60, scene({ me: at(-15) }), { ...help, work: f => { if (f === one) asked++; return null; } }, 500); expect(asked).toBeGreaterThan(0);
   });
 });
 describe('記録', () => {

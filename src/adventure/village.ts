@@ -80,7 +80,7 @@ export class VillageWork {
   /** はじめの草木から、25 m ずつ近い所をつないで、1回で回る道すじを決める。l：まわりの草木。ok：採りたい物か */
   round(first: Spring, p: Person, who: string, l: readonly Spring[], ok: (s: Spring) => boolean): Spring[] {
     const way = [first], dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * this.R, near = l.map(s => ({ s, d: dist(s.at, first.at) })).filter(x => x.s.id !== first.id && x.d < 45).sort((a, b) => a.d - b.d).slice(0, 24).map(x => x.s);
-    for (const n = this.stops(p); way.length < n;) { const at = way[way.length - 1].at, s = near.filter(x => !way.includes(x) && dist(x.at, at) < 25 && this.open(x, who) && ok(x) && this.worth(x, p)).sort((a, b) => dist(a.at, at) - dist(b.at, at))[0]; if (!s) break; way.push(s); } for (const s of way) this.hold(`s:${s.id}`, who, 20); return way;
+    for (const n = this.stops(p); way.length < n;) { const at = way[way.length - 1].at, s = near.map(x => ({ x, d: dist(x.at, at) })).filter(q => q.d < 25 && !way.includes(q.x)).sort((a, b) => a.d - b.d).find(q => this.open(q.x, who) && ok(q.x) && this.worth(q.x, p))?.x; /* 近い順に調べ、見つかったらやめる */ if (!s) break; way.push(s); } for (const s of way) this.hold(`s:${s.id}`, who, 20); return way;
   }
   async gather(p: Person, s: Spring | Spring[], box: number): Promise<Loot | null> {
     const l = [s].flat(), pick = () => l.map(x => ({ id: x.id, ...this.yieldOf(x, p) })).filter(x => x.items.length), got = pick(); for (const x of l) this.drop(`s:${x.id}`); if (!got.length) return null; const sum = add(got.flatMap(x => x.items)), sign = (g: typeof got) => JSON.stringify(g.map(x => [x.id, x.items]));
