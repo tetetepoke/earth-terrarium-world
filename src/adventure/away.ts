@@ -98,7 +98,7 @@ export class AwayLife {
     const f = m.f, F = this.h.foreman; if (!this.member(f)) { m.t = t + 60 * MIN; return; } this.live(m, t); const s = m.step;
     if (s) { m.step = null; f.d = s.way[s.way.length - 1] ?? f.d; const old = this.h.camp.houses.filter(x => x.kind === 'storage').map(x => [x, x.items] as const), bag = s.eat ? new Map(f.p.bag.map(([i, n]) => [i as string, n])) : null, heap = this.heaps(f); await s.end(); await this.h.settled(); this.count(old, bag, f, !!s.eat, heap); }
     if (f.p.doing === 'sleep') { f.d = f.home; f.task = null; F.drop(f); m.t = t + NAP; return; }
-    if (f.p.auto && this.h.manage) { await this.h.manage(); await this.h.settled(); }
+    if ((f.p.auto || f.p.role === 'resident') && this.h.manage) { await this.h.manage(); await this.h.settled(); }
     const n = this.plan(f); await this.h.settled(); f.task = null; if ((f.p.doing as string) === 'sleep') { m.t = t + NAP; return; }
     if (!n) { m.t = t + Math.min(f.p.auto ? 45 : 300, 8 * 1.7 ** m.idle++) * MIN; return; } /* 「おまかせ」の人は、新しい仕事ができていないか、早めに見に来る */ m.idle = 0; m.step = n; let way = 0, a = f.d; for (const b of n.way) { way += this.gap(a, b); a = b; } m.t = t + Math.max(1, way / this.pace(f) + n.sec) * MIN;
   }
@@ -120,11 +120,14 @@ export class AwayLife {
     if (p.job === 'cook') { const o = H.fire(), s = H.stock(); if (!o) return stop('村に焚き火がありません'); if (!H.dish()) return o.lit || s.dry_grass > 0 ? stop('料理する食材が、物置にありません') : stop('火をつける枯れ草が、物置にありません'); return { way: [toDir(o) as Vec3, box], sec: 4.1 + think, text: '料理', end: () => H.cook(p, b.id) }; }
     if (p.job === 'build') {
       const n = h.people.residents.length, j = H.buildJob(n, f.key); if (!j) return H.beds().length < n ? stop('寝る所を建てる材料が、物置にたりません') : null; if (j.act === 'cord') return { way: [box], sec: 1.6 + think, text: '建築', end: () => H.cord(p, b.id) };
+      if (j.act === 'hearth') { const s = h.site('bed', f.key), id = `hearth:${f.key}`; if (s) H.hold(id, f.key); return s ? { way: [box, toDir(s.at) as Vec3], sec: 4 + think, text: '焚き火づくり', end: async () => { const ok = await H.kindle(p, s.at, b.id); H.drop(id); if (ok) this.note(`🔥 ${p.name}が、焚き火を作りました`); } } : none('hearth', '村の中に、焚き火を作れる平らな所がありません', 1440); }
       if (j.act === 'stack') return { way: [box, toDir(j.cabin) as Vec3], sec: 2.4 + think, text: '建築', end: async () => { if (await H.stack(p, j.cabin.id, b.id) === 'done') this.note(`🔨 ${p.name}が、${HOUSES.cabin.name}を建て終わりました`); } };
       const s = h.site(j.kind, f.key), id = `${j.kind}:${f.key}`; if (s) H.hold(id, f.key); return s ? { way: [box, toDir(s.at) as Vec3], sec: 3 + think, text: '建築', end: async () => { const q = H.buildJob(h.people.residents.length, f.key), ok = q?.act === 'raise' && q.kind === j.kind && await H.raise(p, j.kind, s.at, s.rot, b.id); H.drop(id); if (ok) this.note(`${j.kind === 'farm' ? '🌱' : '🔨'} ${p.name}が、${HOUSES[j.kind].name}を${j.kind === 'farm' ? '作りました' : '建てました'}`); } } : none(j.kind, '村の中に、建てられる平らな所がありません', 1440);
     }
     return this.hunt(f, c, box, b.id, stop);
   }
+  /** 目の前の村の人が、見えている獲物がいないときに、少し遠くまで狩りに出る。獲物の数と当たりやすさは、留守の間と同じ計算 */
+  prowl(f: Folk, c: Vec3, box: Vec3, id: number): { way: Vec3[]; sec: number; end: () => Promise<unknown> } | null { const old = this.ctx; this.ctx = { t: this.h.camp.now(), site: this.siteOf(f) }; try { return this.hunt(f, c, box, id, () => null); } finally { this.ctx = old; } }
   /** 狩り：獲物の数は、実際に近くにいる動物の数まで。とると減り、少しずつ戻る */
   private hunt(f: Folk, c: Vec3, box: Vec3, id: number, stop: (s: string) => null): Step | null {
     const h = this.h, p = f.p, s = this.ctx?.site, k = c.map(x => x.toFixed(6)).join(); let l = this.prey.get(k); if (!l) { const g = h.game(c); if (!g) return stop('動物のようすが分かりません'); this.prey.set(k, l = g); } if (!l.length || !s) { if (s) h.hamlet.rest('hunt', 720); return stop('近くに、狩れる動物がいません'); }
