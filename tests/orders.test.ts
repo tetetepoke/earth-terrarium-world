@@ -10,6 +10,7 @@ import { ITEMS } from '@et/game/data';
 import { peopleForCell } from '@et/game/people';
 import { parseGeo } from '../src/earth/geo-data';
 import { Camp } from '../src/adventure/camp';
+import { toDir } from '../src/world/geo';
 import { Digging } from '../src/adventure/dig';
 import { litres } from '../src/adventure/dig-tools';
 import { validFolk, type Fellow } from '../src/adventure/folk-save';
@@ -163,6 +164,13 @@ describe('採鉱・精錬・加工・建築の指示', () => {
     const { F, P, run, camp, w, dirt, held } = await world(2, { stone_shovel: 2, stone_pick: 1 }), h = (F as unknown as { h: Host }).h; let k = 0; h.vein = () => { const p = at(-8 + k * 9, 6 + (k++ % 2) * 9); return k > 6 ? null : { ...p, w: 1.5, h: 1.5, level: groundRadius(T, away(-8 + (k - 1) * 9, 6 + ((k - 1) % 2) * 9)).r - T.R - 1 }; }; h.gem = () => null;
     const o = await F.add({ kind: 'mine', ...at(0, 0), w: 1, h: 1, who: P.all.map(f => f.key), box: 1, item: 'soil', level2: 160 }); expect(o!.total).toBe(160); await run(4000, () => !F.list.some(x => x.state === 'on')); expect(k).toBeGreaterThan(1); expect(total(camp, P, F, 'soil')).toBeGreaterThanOrEqual(60); expect(Math.abs(dirt() - held())).toBeLessThan(1); expect(w.max).toBeLessThan(0.5); expect(gemKind('copper_ore').parts[0].item).toBe('copper_ore');
   }, 90000);
+  it('食事：水場へ行く前に、物置の物を食べる。のどがひどくかわいているときは、水が先', async () => {
+    const { F, P } = await world(1, { cooked_meat: 20 }), h = (F as unknown as { h: Host }).h, f = P.all[0]; h.water = () => away(40, 0); const go = (kcal: number, water: number) => { Object.assign(f.p, { kcal, water, energy: 80, doing: 'idle', bag: [] }); return F.needs(f)?.quick?.text; }; expect(go(900, 0.8)).toBe('物置へ食べに行く'); expect(go(900, 0.2)).toBe('水を飲みに行く'); expect(go(1800, 0.8)).toBe('水を飲みに行く'); expect(go(1800, 2)).toBeUndefined();
+  }, 30000);
+  it('採鉱：物置から遠い所では、土と石を穴のそばに積み、運ぶのは鉱石だけ。土の量は合い、仕事をやめても山は残る', async () => {
+    const { F, P, run, camp, dirt, held } = await world(2, { stone_shovel: 2, stone_pick: 1 }), h = (F as unknown as { h: Host }).h, box = toDir(camp.houses[0]) as Vec3, gap = (o: { lat: number; lon: number }) => { const d = toDir(o) as Vec3; return Math.hypot(d[0] - box[0], d[1] - box[1], d[2] - box[2]) * T.R; }; let p = at(-48, 0); for (const q of [at(-48, 0), at(48, 0), at(0, 48), at(0, -48)]) if (T.sample(toDir(q) as Vec3).kind === 'land' && gap(q) > 42) { p = q; break; } h.vein = () => ({ ...p, w: 1.5, h: 1.5, level: groundRadius(T, toDir(p) as Vec3).r - T.R - 1 }); h.gem = () => null;
+    const o = (await F.add({ kind: 'mine', ...at(0, 0), w: 1, h: 1, who: P.all.map(f => f.key), box: 1, item: 'copper_ore', level2: 5, auto: true }))!; await run(900, () => (F.list.find(x => x.id === o.id)?.pile.soil ?? 0) >= 16); const pile = F.list.find(x => x.id === o.id)!.pile; expect(pile.soil).toBeGreaterThanOrEqual(8); for (const i of ['soil', 'clay', 'stone']) expect(camp.houses[0].items![i] ?? 0).toBe(0); expect(Math.abs(dirt() - held())).toBeLessThan(1); await F.close(o.id); expect(F.list.find(x => x.id === o.id)).toMatchObject({ state: 'done', pile: { soil: pile.soil } });
+  }, 90000);
 });
 describe('備蓄の目標と自動運営', () => {
   const town = async (n: number, box: Record<string, number>, o = {}) => { const x = await world(n, box, o); await x.camp.op(() => true, (_, __, h) => { h.push({ id: 2, kind: 'furnace', ...at(4, 0), stage: 0 }); }); await x.camp.found('むら', at(8, 0)); for (const f of x.P.all) { f.p.role = 'resident'; f.p.auto = true; f.p.job = null; } const H = new VillageWork(x.camp, x.nature as never, T.R, () => 0.5), S = new Steward({ store: x.s, foreman: x.F, hamlet: H, people: x.P, now: () => x.w.t * 1000, grove: () => ({ ...at(0, 0), w: 8, h: 8 }), suit: () => 1, wet: () => true, oops: e => { throw e; } }), go = async (sec: number, until = () => false) => { for (let t = 0; t < sec && !until(); t += 5) { await S.tick(); await x.run(5, until); } }; return { ...x, H, S, go }; };
@@ -208,6 +216,10 @@ describe('仲間による機械の運転', () => {
     const x = await town(4, { stone_axe: 2, hammer: 1, saw: 1, log: 6, board: 14, nail: 24, axle: 2, fitting: 4, iron_bar: 2, gear: 6, log_short: 2, cooked_meat: 60 }, { trees: 16 }); await x.S.set(g => { g.on = true; g.food = 0; g.want = [['board', 40]]; }); await x.go(3000, () => (x.items().board ?? 0) >= 40 && !x.F.active.length);
     const m = x.camp.houses.find(h => h.kind === 'mill')!; expect([...x.seen]).toEqual(expect.arrayContaining(['build:waterwheel', 'build:mill', 'build:millsaw', 'run:board'])); expect(m.mach).toBe('saw'); expect(m.cogs).toBeGreaterThan(0); expect(x.camp.houses.find(h => h.kind === 'waterwheel')!.watts).toBe(2400); expect(x.items().board).toBeGreaterThanOrEqual(40); expect(x.w.max).toBeLessThan(0.6);
   }, 240000);
+  it('鉱石がほしいときは、先に石のつるはしを作ってから、掘りに行く。粘土には、いらない', async () => {
+    const mk = async (i: string, box = {}) => { const x = await town(3, { cooked_meat: 60, stone: 6, branch: 4, cord: 6, flake: 2, dig_stick: 1, ...box }), h = (x.F as unknown as { h: Host }).h; h.vein = () => ({ ...at(-12, 6), w: 1.5, h: 1.5, level: groundRadius(T, away(-12, 6)).r - T.R - 1 }); await x.S.set(g => { g.on = true; g.food = 0; g.want = [[i, 2]]; }); await x.S.tick(true); return x.F.active.filter(o => o.auto).map(o => `${o.kind}:${o.item}`); };
+    const a = await mk('copper_ore'); expect(a).toContain('make:stone_pick'); expect(a).not.toContain('mine:copper_ore'); expect(await mk('copper_ore', { stone_pick: 1 })).toContain('mine:copper_ore'); expect(await mk('clay')).toContain('mine:clay');
+  }, 60000);
   it('目標が無くても、食べ物と家がそろえば、作業台を建て、道具を作る。「建てない」と、食べ物が足りない間は、しない', async () => {
     const box = { walnut: 400, branch: 30, bark: 20, cord: 20, stone: 20, flake: 4, dry_grass: 20 }, x = await town(4, box), h = (x.S as unknown as { h: StewardHost }).h; h.sites = { ...h.sites!, bench: () => at(10, 10) }; await x.camp.op(() => true, (_, __, l) => { l.push({ id: 20, kind: 'shelter', ...at(20, 10) }, { id: 21, kind: 'shelter', ...at(20, 16) }); });
     const has = () => x.camp.houses.some(o => o.kind === 'workbench'); await x.S.set(g => { g.still = true; }); await x.go(120); expect(has()).toBe(false); expect(x.seen.has('build:workbench')).toBe(false); await x.S.set(g => { delete g.still; }); await x.go(1200, () => has() && (x.H.stock().stone_axe ?? 0) > 0); expect(has()).toBe(true); expect(x.H.stock().stone_axe).toBeGreaterThan(0);

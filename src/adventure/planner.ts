@@ -13,7 +13,7 @@ import { SAW, buildRecipe, readBuild } from './parts';
 import { AIRS, BEATS, BOOK, beaten, smelt, type Air, type Setup, type Vent } from './smelt';
 
 type Stock = Record<string, number>;
-export interface Place { furnace: boolean; brick: boolean; /** 水車の風 */ wind: boolean; /** 水車で動く機械。due：もう入っている材料と、できた物の合計 */ mills?: { id: number; mach: Mach; due: number }[]; /** 近くにある、工房の設備 */ st?: string[] }
+export interface Place { furnace: boolean; brick: boolean; /** 水車の風 */ wind: boolean; /** 水車で動く機械。due：もう入っている材料と、できた物の合計 */ mills?: { id: number; mach: Mach; due: number }[]; /** 近くにある、工房の設備 */ st?: string[]; /** 近くの鉱脈で採れる鉱石と、その割合。無ければ、鉱脈は調べていない */ ore?: Record<string, number> }
 /** 作業場での1回の仕事。need を使い、out ができる。道具は減らない */
 export interface Job { do: 'smelt' | 'beat' | 'make' | 'run'; item: string; need: Stock; out: Stock; /** 炉のそばで行う */ hot: boolean; sec: number; name: string; /** 分かったことの番号 */ key?: string; /** 使う工房の設備 */ st?: Station; /** のこぎりを使う */ saw?: boolean; /** 使う機械と、これから入れる分でほしい数。0 なら、できた物を取るだけ */ mill?: number; n?: number }
 export type Raw = 'wood' | 'mine' | 'gather' | 'hunt' | 'draw' | 'fish';
@@ -60,10 +60,12 @@ function waysOf(item: string, have: Stock, p: Place): Way[] {
   for (const r of inv ? [inv.recipe] : readBuild(item) ? [buildRecipe(readBuild(item)!)] : recipesFor(item)) l.push({ need: r.need as Stock, tools: r.tools ?? [], n: r.n, job: h => ({ do: 'make', item, need: { ...r.need } as Stock, out: { [r.out]: r.n }, hot: !!inv?.hot, sec: Math.min(12, 4 + (suited(h, r).minutes ?? 10) / 10), name: `${recipeName(r)}を作る`, saw: !!r.tools?.includes(SAW as never) }) }); return l;
 }
 const owned = (t: string, have: Stock) => have[t] > 0 || !!TOOL_ROLES[t]?.(have), HARDSHIP: Record<Raw, number> = { gather: 1, wood: 2, draw: 2, mine: 3, hunt: 4, fish: 3 };
+/** 元の材料1つの手間。鉱石は、近くの鉱脈に多いほど楽。近くに無い物は、ほかに手が無いときだけ */
+const pains = (raw: Raw, i: string, p: Place) => raw !== 'mine' || DUG.has(i) || !p.ore ? HARDSHIP[raw] : p.ore[i] > 0 ? HARDSHIP.mine + 1 / p.ore[i] : 60;
 /** その物をそろえる手間。作れなければ Infinity */
 function toil(item: string, n: number, have: Stock, p: Place, memo: Map<string, number>, depth: number): number {
   const m = n - (have[item] ?? 0); if (m <= 0) return 0; const old = memo.get(item); if (old !== undefined) return old * m; if (depth > 8) return Infinity; memo.set(item, Infinity); // 自分にもどる作り方は使わない
-  const raw = rawOf(item); let best = raw ? HARDSHIP[raw] * m : Infinity; for (const w of waysOf(item, have, p)) best = Math.min(best, effort(w, have, p, memo, depth, Math.ceil(m / w.n))); memo.set(item, best / m); return best;
+  const raw = rawOf(item); let best = raw ? pains(raw, item, p) * m : Infinity; for (const w of waysOf(item, have, p)) best = Math.min(best, effort(w, have, p, memo, depth, Math.ceil(m / w.n))); memo.set(item, best / m); return best;
 }
 function effort(w: Way, have: Stock, p: Place, memo: Map<string, number>, depth: number, times = 1): number { let c = (w.ease ?? 0.5) * times; for (const t of w.tools) if (!owned(t, have)) c += toil(t, 1, have, p, memo, depth + 1); for (const [i, k] of Object.entries(w.need)) c += toil(i, k * times, have, p, memo, depth + 1); return c; }
 
@@ -73,7 +75,7 @@ export function nextFor(item: string, n: number, have: Stock, p: Place, seen: Re
   const due = p.mills?.find(m => m.due > 0 && MAKES[m.mach] === item); if (due) { if (due.due < n) { const s = nextFor(item, n - due.due, have, { ...p, mills: p.mills!.map(m => m === due ? { ...m, due: 0 } : m) }, seen); if ('need' in s) return s; } return { do: 'run', item, need: {}, out: { [item]: Math.min(n, due.due) }, hot: false, sec: 0, name: runName(due.mach, item), mill: due.id, n: 0 }; }
   const lack = (text: string, i = item): Lack => ({ do: 'lack', item: i, text }), hot = !!MIX[item] || BEATS.some(b => b.to === item), raw = rawOf(item); if (seen.has(item)) return lack(`${short(item)}が足りません`); const deep = new Set([...seen, item]);
   const cost = (w: Way) => { const memo = new Map<string, number>([...deep].map(i => [i, Infinity])); return effort(w, have, p, memo, 0, Math.ceil(n / w.n)); }, l = waysOf(item, have, p).map(w => ({ w, c: cost(w) })).filter(x => x.c < Infinity).sort((a, b) => a.c - b.c)[0];
-  if (raw && (!l || HARDSHIP[raw] * n <= l.c)) return { do: raw, item, n }; if (l) { const t = l.w.tools.find(x => !owned(x, have)); if (t) return nextFor(t, 1, have, p, deep); for (const [i, k] of Object.entries(l.w.need)) { const m = k - (have[i] ?? 0); if (m > 0) return nextFor(i, m, have, p, deep); } const j = l.w.job(have); return j.do === 'run' ? { ...j, n } : j; }
+  if (raw && (!l || pains(raw, item, p) * n <= l.c)) return { do: raw, item, n }; if (l) { const t = l.w.tools.find(x => !owned(x, have)); if (t) return nextFor(t, 1, have, p, deep); for (const [i, k] of Object.entries(l.w.need)) { const m = k - (have[i] ?? 0); if (m > 0) return nextFor(i, m, have, p, deep); } const j = l.w.job(have); return j.do === 'run' ? { ...j, n } : j; }
   if (!p.furnace && (hot || (isInvented(item) && recipeOf(read(item)!, have).hot))) return lack('炉がありません。村に炉を建てると、精錬できます', 'furnace'); if (MIX[item] && !burnsFor(item, p).length) return lack(`${short(item)}には、もっと熱い火がいります。れんがの炉か、水車の送風機を用意してください`, 'heat');
   const desk = GOODS.find(g => g.out === item); if (desk && !p.st?.includes(desk.st)) return lack(`${short(item)}を作るには、「${HOUSES[desk.st].name}」がいります。工房に置いてください`, `st:${desk.st}`);
   const mach = (Object.keys(MAKES) as Mach[]).find(m => MAKES[m] === item); if (mach && !waysOf(item, have, p).length) return lack(`${short(item)}を作るには、水車で動く「${MACHINES[mach].name}」がいります`);
