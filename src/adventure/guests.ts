@@ -14,9 +14,10 @@ import { DAY_MS } from './nature';
 import type { Folk, People } from './people';
 
 /** 今の集落のようす */
-export interface Town { pop: number; /** 食べ物は何日分か */ food: number; /** 空いている寝る所 */ beds: number; /** その仕事をする所があるか */ jobs: Partial<Record<Skill, boolean>>; /** 工房や畑などの数 */ shops: number; /** 火・柵・建物で守られているか 0〜1 */ safe: number; /** 分かっている技術の数 */ tech: number; tempC: number; /** 住める人数に、まだ空きがあるか */ room: boolean; /** もう大きな集落か。食べ物の蓄えが無いと、増やせない */ big?: boolean }
+export interface Town { pop: number; /** 食べ物は何日分か */ food: number; /** 空いている寝る所 */ beds: number; /** その仕事をする所があるか */ jobs: Partial<Record<Skill, boolean>>; /** 工房や畑などの数 */ shops: number; /** 火・柵・建物で守られているか 0〜1 */ safe: number; /** 分かっている技術の数 */ tech: number; tempC: number; /** 住める人数に、まだ空きがあるか */ room: boolean; /** もう大きな集落か。食べ物の蓄えが無いと、増やせない */ big?: boolean; /** 自動運営で、食べ物と住まいに余裕があり、住む人を集めているか */ call?: boolean }
 export interface GuestHost {
   R: number; store: WorldStore; people: People; peoples: Peoples; center(): Vec3 | null; me(): Vec3; now(): number; day(): number; town(): Town; /** 空いている寝床 */ beds(): { id: number; at: Vec3 }[]; /** 集落の中で、立って待つ所 */ spot(i: number): Vec3; /** そこに立てるか */ stand(d: Vec3): boolean; tell(text: string): void; oops(e: unknown): void;
+  /** 自動運営のもてなし：物置の食べ物を1食分出す。出せたか */ meal?(): Promise<boolean>; /** 新しい住民が来た */ joined?(f: Folk): void;
 }
 /** この近さで、姿が見えるようになる・見えなくなる [m]。集落の中とみなす広さ */
 export const SHOW = 380, HIDE = 520, INSIDE = 14, HOUR = DAY_MS / 24;
@@ -43,7 +44,7 @@ export function pull(t: Town, fame: number, nearKm: number): { id: string; icon:
 export const rateOf = (l: { v: number }[]) => 0.2 + 1.5 * l.reduce((a, x) => a + x.v, 0) / l.length;
 
 /** 迎える用意：食べ物と寝床の、少ないほうに合わせて、来る組の数を変える。はじめの数人のうちは変えない */
-export const ready = (t: Town) => t.pop <= 4 ? 1 : 0.3 + 0.7 * Math.min(1, t.food / 2, (t.beds + 0.5) / 2);
+export const ready = (t: Town) => (t.call ? 1.6 : 1) * (t.pop <= 4 ? 1 : 0.3 + 0.7 * Math.min(1, t.food / 2, (t.beds + 0.5) / 2));
 /** 移り住みたいか。よい所と、気になる所も言葉で返す */
 export interface Will { score: number; yes: boolean; maybe: boolean; good: string[]; bad: string[]; /** これが無いと、住めない */ stop: string }
 export function willOf(p: Fellow, t: Town, fame: number, kinHere: boolean): Will {
@@ -138,8 +139,14 @@ export class Guests {
     const m = this.gap(l[0].d, c); l.forEach((f, i) => { const goal = this.gap(f.d, c) < 160 ? this.h.spot(t.id + i) : this.firm(along(f.d, c, Math.min(1, 45 / Math.max(1, this.gap(f.d, c))))); f.home = goal; if (!f.goal || this.gap(f.goal, f.d) < 2) f.goal = goal; }); if (m < INSIDE || (now > t.eta + 6 * HOUR && m < 200)) this.arrive(t, now);
   }
   private arrive(t: Trip, now: number) { t.state = 'here'; t.came = now; this.dirty = true; const l = this.folks(t); l.forEach((f, i) => { f.home = this.firm(this.h.spot(t.id + i)); f.pace = undefined; f.goal = f.home; }); const s = `${t.from.name}から、${l.map(f => f.p.name).join('と')}が来ました`; this.log(s); if (this.gap(this.h.me(), this.h.center()!) < 600) this.h.tell(`🎒 旅人が着きました。話しかけてみましょう`); else this.h.tell('🎒 集落に、旅人が来ています'); }
+  private asking = false;
+  /** 自動運営で余裕があるとき：着いた人に食事を出し、ここで暮らしたい人を、住民が迎える。住むかどうかは、遊ぶ人がさそうときと同じ気持ちの計算（willOf）で決まる */
+  private async invite(t: Trip) {
+    const T = this.h.town(), day = this.h.day(); if (!T.call || this.asking) return; this.asking = true;
+    try { for (const f of this.folks(t)) { const l = f.p.life; if (!l || l.hostDay === day) continue; l.hostDay = day; if (l.fedDay !== day && await this.h.meal?.()) { l.fedDay = day; f.p.kcal = Math.min(2600, f.p.kcal + 400); f.p.trust = Math.min(100, f.p.trust + 12); this.praise(1); } if (!this.will(f).yes || !this.h.town().call) continue; if ((await this.welcome(f)).ok) { this.h.joined?.(f); this.h.tell(`🏠 ${f.p.name}（${l.from.name}）が、集落の住民になりました`); } } } finally { this.asking = false; }
+  }
   private stay(t: Trip, c: Vec3, now: number) {
-    const l = this.folks(t); if (!l.length) return this.end(t); if (t.seen === undefined && this.gap(this.h.me(), c) < HIDE) { t.seen = now; this.dirty = true; } const bed = t.bed === undefined ? null : this.h.beds().find(b => b.id === t.bed)?.at ?? null; l.forEach((f, i) => { if (bed && this.gap(f.home, bed) > 0.5) f.home = bed; else if (this.gap(f.home, c) > 60) f.home = this.firm(this.h.spot(t.id + i)); });
+    const l = this.folks(t); if (!l.length) return this.end(t); if (this.h.meal && now - (t.came ?? now) > HOUR) void this.invite(t).catch(e => this.h.oops(e)); if (t.seen === undefined && this.gap(this.h.me(), c) < HIDE) { t.seen = now; this.dirty = true; } const bed = t.bed === undefined ? null : this.h.beds().find(b => b.id === t.bed)?.at ?? null; l.forEach((f, i) => { if (bed && this.gap(f.home, bed) > 0.5) f.home = bed; else if (this.gap(f.home, c) > 60) f.home = this.firm(this.h.spot(t.id + i)); });
     if (!t.wish && t.seen !== undefined) { const T = this.h.town(), f = l.find(x => x.p.met && x.p.life?.aim === 'home' && this.will(x, T).yes); if (f) { t.wish = true; this.dirty = true; this.h.tell(`💭 ${f.p.name}が、ここで暮らしたいようです`); } }
     if (!(t.bye || (t.seen !== undefined ? now - t.seen > (t.stay + (t.bed === undefined ? 0 : 1)) * DAY_MS : now - (t.came ?? now) > 6 * DAY_MS))) return;
     const met = l.some(f => f.p.met); t.state = 'home'; delete t.bed; for (const f of l) { f.pace = 1.7; f.goal = null; } if (!t.bye) { this.praise(met ? 0 : -1); this.log(`${l.map(f => f.p.name).join('と')}は、${met ? 'また旅に出ました' : 'だれとも話せずに、立ち去りました'}`); if (this.gap(this.h.me(), c) < 200) this.h.tell(`👋 ${met ? l.map(f => f.p.name).join('と') : '旅人'}が、旅立ちます`); } this.dirty = true;

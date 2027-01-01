@@ -76,6 +76,7 @@ export interface Host {
   /** 範囲の、立っている木。まだ読めていなければ null */ trees(inside: (d: Vec3) => boolean, at: Vec3): Tree[] | null;
   /** 近くの、そのまま食べられる実 */ fruit(from: Vec3): { id: string; k: Kind; at: Vec3 } | null; /** 歩いて行ける水ぎわ */ water(from: Vec3): Vec3 | null; /** 釣れる水辺。近い順 */ banks(at: Vec3): Bank[]; /** 掘るとミミズがいる土地か */ worms(at: Vec3): boolean;
   /** 鉱石や粘土が多く取れる、次に掘る所 */ vein?(item: string, near: Vec3, not: GeoPos[]): Pick<Order, 'lat' | 'lon' | 'rot' | 'w' | 'h' | 'level'> | null; /** 近くに落ちている鉱石のかけら */ gem?(item: string, near: Vec3): { id: string; item: string; k: Kind; at: Vec3 } | null;
+  /** 食べずに、種としてとっておく数 */ seeds?(i: string): number;
   /** 炉のようす */ place?(f: House): Place; /** そこに建てられないわけ */ site?(o: Order): string | null; /** 設計した建物の、足りない材料・建てられる段・1段進めること */ hall?: { owed(h: House): [string, number][]; upTo(h: House): number; rise(l: House[], id: number): void }; /** 水車を置いたときの力 */ flow?(at: Vec3): Pick<House, 'watts' | 'rpm' | 'head' | 'flow'> | null; learned?(key: string, out: Record<string, number>): void;
   commit(moves: () => Move[], work: (h: Hands) => boolean | { id: string; stock: Record<string, number>; felled?: true }[], live?: (b: unknown, f: unknown, p: House[]) => void): Promise<boolean>;
   snap(): SavedFolk[]; folk(): Folk[]; orders(): Order[]; say(t: string): void; discover(id: string, at: GeoPos): Promise<boolean>; toppled(t: Tree): void; picked(): void; /** 頼まれごとが終わった人 */ freed(f: Folk): void; oops(e: unknown): void;
@@ -167,7 +168,12 @@ export class Foreman {
   private wait(f: Folk, text: string, sec = 2): null { f.craft = undefined; this.doing.set(f.key, text); f.tool = undefined; f.throwAt = this.h.clock() + sec; return null; }
 
   /** のどが渇いた・おなかがすいた・疲れたとき。指示が無い住民も使う */
-  needs(f: Folk): Task | null { const t = this.need(f); if (t?.quick) t.quick.eat = true; return t; }
+  needs(f: Folk): Task | null { const t = this.need(f); if (t?.quick) t.quick.eat = true; return t ?? this.tidy(f); }
+  /** 「おまかせ」の人が、とちゅうでやめた仕事の材料を持ったままなら、物置にもどす */
+  private tidy(f: Folk): Task | null {
+    const p = f.p, junk = (i: string) => !isTool(i) && !isFood(i) && i !== 'water_bark' && i !== 'bark_container'; if (!p.auto || p.role !== 'resident' || p.doing === 'sleep' || this.busy.has(f.key) || !p.bag.some(([i]) => junk(i)) || this.held(f)) return null; const b = this.near(f.d)[0]; if (!b) return null; let items: Record<string, number> = {};
+    return this.go(f, toDir(b) as Vec3, 1.3, 'PickUp', 1.1, null, '物置へ運んでいる', () => this.tx(f, () => [], () => { const h = this.box(b.id), out = f.p.bag.filter(([i]) => junk(i)); if (!h || !out.length) return false; items = { ...h.items }; for (const [i, n] of out) items[i] = (items[i] ?? 0) + n; f.p.bag = f.p.bag.filter(([i]) => !junk(i)); return true; }, (_, __, l) => { const x = l.find(y => y.id === b.id); if (x) x.items = { ...items }; }));
+  }
   private need(f: Folk): Task | null {
     const p = f.p, t = this.h.clock(); if (this.busy.has(f.key)) return null; const boxes = this.near(f.d), later = (k: string) => { const x = this.dry.get(`${k}${f.key}`) ?? -Infinity; return x > t && x - t <= 45; /* 留守の分を計算する間は、時計が前に戻る。その間ずっと食べられなくなるのを防ぐ */ }, miss = (k: string) => { this.dry.set(`${k}${f.key}`, t + 45); };
     if ((p.water ?? 3) < 0.9 && !later('w')) {
@@ -177,7 +183,7 @@ export class Foreman {
     }
     if (p.kcal < 850 && !later('f')) {
       const own = p.bag.map(b => b[0] as string).filter(safe).sort((a, b) => foodKcal(b) - foodKcal(a))[0]; if (own) return this.go(f, f.d, 9, 'Eat', 2, null, '食べている', () => this.tx(f, () => [], () => { const n = meal(p, own, p.bag.find(x => x[0] === own)?.[1] ?? 0); if (!n || !bagRemove(p, own as never, n)) return false; p.kcal = Math.min(2600, p.kcal + foodKcal(own) * n); return true; }));
-      for (const b of boxes) { const i = Object.keys(b.items ?? {}).filter(i => b.items![i] > (SEEDS.has(i) && p.kcal > 250 ? 6 : 0) && safe(i)).sort((a, c) => foodKcal(c) - foodKcal(a))[0]; if (i) return this.go(f, toDir(b) as Vec3, 1.3, 'Eat', 2, null, '物置へ食べに行く', () => this.fromBox(f, b.id, i, n => { p.kcal = Math.min(2600, p.kcal + foodKcal(i) * n); }, undefined, n => meal(p, i, n))); }
+      for (const b of boxes) { const i = Object.keys(b.items ?? {}).filter(i => b.items![i] > Math.max(SEEDS.has(i) && p.kcal > 250 ? 6 : 0, p.kcal > 0 ? this.h.seeds?.(i) ?? 0 : 0) && safe(i)).sort((a, c) => foodKcal(c) - foodKcal(a))[0]; if (i) return this.go(f, toDir(b) as Vec3, 1.3, 'Eat', 2, null, '物置へ食べに行く', () => this.fromBox(f, b.id, i, n => { p.kcal = Math.min(2600, p.kcal + foodKcal(i) * n); }, undefined, n => meal(p, i, n))); }
       const s = this.h.fruit(f.d); if (s) return this.go(f, s.at, 1.1, 'PickUp', 1.8, null, '木の実を採りに行く', async () => { let ok1 = false; const ok = await this.tx(f, () => [], () => { const stock = this.h.nature.stock(s.id, s.k), q = s.k.parts.find(x => safe(x.item) && !x.blade && stock[x.item] >= 1); if (!q) return false; const n = Math.min(Math.floor(stock[q.item]), q.take); stock[q.item] -= n; bagAdd(p, q.item, n); ok1 = true; return [{ id: s.id, stock }]; }); if (ok && ok1) { this.h.picked(); await this.h.nature.record(s.k, [], f.d); } }); miss('f');
     }
     if (p.energy < 14 && p.doing !== 'sleep') { p.doing = 'sleep'; this.drop(f); this.doing.set(f.key, '眠っている'); } return null;

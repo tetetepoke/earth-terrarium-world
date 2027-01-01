@@ -25,7 +25,7 @@ const GAP = 30_000, NEAR = ACTIVE - 60, WALK = 1.9, MIN = 1000, NAP = 20 * MIN, 
 export interface AwayHost {
   R: number; store: WorldStore; camp: Camp; people: People; foreman: Foreman; hamlet: VillageWork; nature: Nature;
   /** 主人公の場所と、画面の時計 [秒] */ me(): Vec3; clock(): number; /** まわりの草木・石 */ around(d: Vec3, r: number): Plant[]; /** 備蓄の目標に合わせて、仕事をふり分ける */ manage?(): Promise<void>; /** ならんでいる保存が、全部終わるまで待つ */ settled(): Promise<void>;
-  suit(h: House, kind: string): number; /** 水をくめる所が村に近いか */ wet(): boolean; site(kind: 'bed' | 'shelter'): { at: GeoPos; rot: number } | null;
+  suit(h: House, kind: string): number; /** 水をくめる所が村に近いか */ wet(): boolean; /** who が建てる所 */ site(kind: 'bed' | 'shelter' | 'farm', who: string): { at: GeoPos; rot: number } | null;
   /** 狩れる動物。まだ読めていなければ null */ game(d: Vec3): SpeciesDef[] | null; rain(d: Vec3, min: number): boolean;
   /** 畑・囲い・わなを、計算の中の時刻まで進める */ tend(): void; /** 進めてよいか（動物の一覧などが読めたか） */ ready(): boolean;
   /** 1まとまり進んだあと、画面を直す */ shown(): void; /** 知らせる物ができた */ told(s: Site): void; oops(e: unknown): void;
@@ -100,7 +100,7 @@ export class AwayLife {
     if (f.p.doing === 'sleep') { f.d = f.home; f.task = null; F.drop(f); m.t = t + NAP; return; }
     if (f.p.auto && this.h.manage) { await this.h.manage(); await this.h.settled(); }
     const n = this.plan(f); await this.h.settled(); f.task = null; if ((f.p.doing as string) === 'sleep') { m.t = t + NAP; return; }
-    if (!n) { m.t = t + Math.min(300, 8 * 1.7 ** m.idle++) * MIN; return; } m.idle = 0; m.step = n; let way = 0, a = f.d; for (const b of n.way) { way += this.gap(a, b); a = b; } m.t = t + Math.max(1, way / this.pace(f) + n.sec) * MIN;
+    if (!n) { m.t = t + Math.min(f.p.auto ? 45 : 300, 8 * 1.7 ** m.idle++) * MIN; return; } /* 「おまかせ」の人は、新しい仕事ができていないか、早めに見に来る */ m.idle = 0; m.step = n; let way = 0, a = f.d; for (const b of n.way) { way += this.gap(a, b); a = b; } m.t = t + Math.max(1, way / this.pace(f) + n.sec) * MIN;
   }
   /** 次にすること：体 → 頼まれた作業 → 村の仕事。「おまかせ」の人の仕事は、steward.ts が先に決めている */
   private plan(f: Folk): Step | null {
@@ -110,25 +110,25 @@ export class AwayLife {
   private springs(c: Vec3, from: House): Spring[] { const d = toDir(from) as Vec3, key = `${from.id}/${this.h.store.land.size}`; let l = this.sorted.get(key); if (!l) this.sorted.set(key, l = this.h.around(c, HOME_R).filter((p): p is Plant & Spring => !!p.k).sort((a, b) => this.gap(a.at, d) - this.gap(b.at, d))); return l; }
   /** 村の仕事。近くにいるときと同じ手順を、1つの用事にまとめる */
   private work(f: Folk): Step | null {
-    const h = this.h, H = h.hamlet, p = f.p, v = h.camp.village, stop = (s: string) => { this.why.set(f.key, s); return null; }; this.why.delete(f.key); if (!v || !p.job) return null; const c = toDir(v) as Vec3, b = H.box(f.d); if (!b) return stop('物置がありません'); const box = toDir(b) as Vec3, think = 5;
+    const h = this.h, H = h.hamlet, p = f.p, v = h.camp.village, stop = (s: string) => { this.why.set(f.key, s); return null; }; this.why.delete(f.key); const none = (w: string, s: string, min = 240) => { H.rest(w, min); return stop(s); }; if (!v || !p.job) return null; const c = toDir(v) as Vec3, b = H.box(f.d); if (!b) return stop('物置がありません'); const box = toDir(b) as Vec3, think = 5;
     if (p.job === 'gather') {
-      const l: Spring[] = [], poor = H.days(h.people.residents.length) < 2, all = this.springs(c, b), find = (food: boolean) => { for (const s of all) { if (h.nature.felled(s.id) || (food && !s.k.parts.some(q => !q.blade && foodKcal(q.item) > 0 && h.nature.stock(s.id, s.k)[q.item] >= 1)) || !H.worth(s, p)) continue; l.push(s); if (l.length > 5) break; } }; if (H.wish) for (const ok of [H.aim(this.rnd()), (s: Spring) => H.wished(s)]) { if (!l.length) for (const s of all) { if (h.nature.felled(s.id) || !ok(s) || !H.worth(s, p)) continue; l.push(s); if (l.length > 5) break; } } if (!l.length && poor) find(true); if (!l.length) find(false); const s = l[Math.floor(this.rnd() * l.length)]; // 食べ物が少ないときは、木の実を先に
-      return s ? { way: [s.at, box], sec: 2.7 + think, text: '採集', end: async () => { if (await H.gather(p, s, b.id)) await h.nature.record(s.k, s.k.parts.filter(q => !q.blade).map(q => [q.item, 1]), s.at); } } : stop('まわりに、今採れる物がありません');
+      const l: Spring[] = [], poor = H.days(h.people.residents.length) < 2, all = this.springs(c, b), find = (food: boolean) => { for (const s of all) { if (h.nature.felled(s.id) || (food && !s.k.parts.some(q => !q.blade && foodKcal(q.item) > 0 && h.nature.stock(s.id, s.k)[q.item] >= 1)) || !H.worth(s, p)) continue; l.push(s); if (l.length > 5) break; } }; if (H.wish) for (const ok of [H.aim(this.rnd()), null]) { if (!l.length && !ok) H.gone(); if (!l.length) for (const s of all) { if (h.nature.felled(s.id) || !(ok ? ok(s) : H.wished(s)) || !H.worth(s, p)) continue; l.push(s); if (l.length > 5) break; } } if (!l.length && poor) find(true); if (!l.length) find(false); const s = l[Math.floor(this.rnd() * l.length)]; // 食べ物が少ないときは、木の実を先に
+      return s ? { way: [s.at, box], sec: 2.7 + think, text: '採集', end: async () => { if (await H.gather(p, s, b.id)) await h.nature.record(s.k, s.k.parts.filter(q => !q.blade).map(q => [q.item, 1]), s.at); } } : none('gather', 'まわりに、今採れる物がありません', 90);
     }
-    if (p.job === 'farm') { const j = H.farmJob((o, k) => h.suit(o, k), h.wet()); if (!j) return H.houses('farm').length ? H.houses('farm').some(x => !x.crop) ? stop('畑に植える種が、物置にありません') : H.houses('farm').some(x => x.crop && x.crop.moist < 0.15) ? stop('畑にやる水がありません。樹皮の入れ物を物置に入れてください') : null : stop('畑がありません'); return { way: [toDir(j.farm) as Vec3, ...(j.act === 'reap' ? [box] : [])], sec: 2.9 + think, text: '畑仕事', end: () => H.farm(p, j, b.id) }; }
+    if (p.job === 'farm') { const j = H.farmJob((o, k) => h.suit(o, k), h.wet(), f.key, f.d); if (j) H.hold(`plot:${j.farm.id}`, f.key); if (!j) return H.houses('farm').length ? H.houses('farm').some(x => !x.crop) ? stop('畑に植える種が、物置にありません') : H.houses('farm').some(x => x.crop && x.crop.moist < 0.15) ? stop('畑にやる水がありません。樹皮の入れ物を物置に入れてください') : null : stop('畑がありません'); return { way: [toDir(j.farm) as Vec3, ...(j.act === 'reap' ? [box] : [])], sec: 2.9 + think, text: '畑仕事', end: () => H.farm(p, j, b.id) }; }
     if (p.job === 'herd') { const o = H.penJob(); return o ? { way: [toDir(o) as Vec3, box], sec: 2.7 + think, text: '牧畜', end: () => H.herd(p, o.id, b.id) } : null; }
     if (p.job === 'cook') { const o = H.fire(), s = H.stock(); if (!o) return stop('村に焚き火がありません'); if (!H.dish()) return o.lit || s.dry_grass > 0 ? stop('料理する食材が、物置にありません') : stop('火をつける枯れ草が、物置にありません'); return { way: [toDir(o) as Vec3, box], sec: 4.1 + think, text: '料理', end: () => H.cook(p, b.id) }; }
     if (p.job === 'build') {
-      const n = h.people.residents.length, j = H.buildJob(n); if (!j) return H.beds().length < n ? stop('寝る所を建てる材料が、物置にたりません') : null; if (j.act === 'cord') return { way: [box], sec: 1.6 + think, text: '建築', end: () => H.cord(p, b.id) };
+      const n = h.people.residents.length, j = H.buildJob(n, f.key); if (!j) return H.beds().length < n ? stop('寝る所を建てる材料が、物置にたりません') : null; if (j.act === 'cord') return { way: [box], sec: 1.6 + think, text: '建築', end: () => H.cord(p, b.id) };
       if (j.act === 'stack') return { way: [box, toDir(j.cabin) as Vec3], sec: 2.4 + think, text: '建築', end: async () => { if (await H.stack(p, j.cabin.id, b.id) === 'done') this.note(`🔨 ${p.name}が、${HOUSES.cabin.name}を建て終わりました`); } };
-      const s = h.site(j.kind); return s ? { way: [box, toDir(s.at) as Vec3], sec: 3 + think, text: '建築', end: async () => { const q = H.buildJob(h.people.residents.length); if (q?.act === 'raise' && await H.raise(p, j.kind, s.at, s.rot, b.id)) this.note(`🔨 ${p.name}が、${HOUSES[j.kind].name}を建てました`); } } : stop('村の中に、建てられる平らな所がありません');
+      const s = h.site(j.kind, f.key), id = `${j.kind}:${f.key}`; if (s) H.hold(id, f.key); return s ? { way: [box, toDir(s.at) as Vec3], sec: 3 + think, text: '建築', end: async () => { const q = H.buildJob(h.people.residents.length, f.key), ok = q?.act === 'raise' && q.kind === j.kind && await H.raise(p, j.kind, s.at, s.rot, b.id); H.drop(id); if (ok) this.note(`${j.kind === 'farm' ? '🌱' : '🔨'} ${p.name}が、${HOUSES[j.kind].name}を${j.kind === 'farm' ? '作りました' : '建てました'}`); } } : none(j.kind, '村の中に、建てられる平らな所がありません', 1440);
     }
     return this.hunt(f, c, box, b.id, stop);
   }
   /** 狩り：獲物の数は、実際に近くにいる動物の数まで。とると減り、少しずつ戻る */
   private hunt(f: Folk, c: Vec3, box: Vec3, id: number, stop: (s: string) => null): Step | null {
-    const h = this.h, p = f.p, s = this.ctx?.site, k = c.map(x => x.toFixed(6)).join(); let l = this.prey.get(k); if (!l) { const g = h.game(c); if (!g) return stop('動物のようすが分かりません'); this.prey.set(k, l = g); } if (!l.length || !s) return stop('近くに、狩れる動物がいません');
-    const all = l, t = this.ctx!.t, g = s.game ??= { n: l.length, at: t }; g.n = Math.min(l.length, g.n + Math.max(0, t - g.at) / DAY_MS * l.length * 0.12); g.at = Math.max(g.at, t); if (g.n < 1) return stop('近くの動物が減っています。増えるのを待っています');
+    const h = this.h, p = f.p, s = this.ctx?.site, k = c.map(x => x.toFixed(6)).join(); let l = this.prey.get(k); if (!l) { const g = h.game(c); if (!g) return stop('動物のようすが分かりません'); this.prey.set(k, l = g); } if (!l.length || !s) { if (s) h.hamlet.rest('hunt', 720); return stop('近くに、狩れる動物がいません'); }
+    const all = l, t = this.ctx!.t, g = s.game ??= { n: l.length, at: t }; g.n = Math.min(l.length, g.n + Math.max(0, t - g.at) / DAY_MS * l.length * 0.12); g.at = Math.max(g.at, t); if (g.n < 1) { h.hamlet.rest('hunt', 240); return stop('近くの動物が減っています。増えるのを待っています'); }
     const n = flat([0.3, 1, 0.2], c), a = this.rnd() * 6.283, r = 60 + this.rnd() * 160, at = unit(comb([c, 1], [n, Math.cos(a) * r / h.R], [cross(n, c), Math.sin(a) * r / h.R])), S = styleOf(p.arm && !styleOf(p.arm).close ? p.arm : undefined);
     return { way: [at, box], sec: 40 / Math.sqrt(g.n / all.length), text: '狩り', end: async () => {
       const q = skillOf(p, 'hunt'); p.skill = { ...p.skill, hunt: Math.min(1, q + 0.008) }; if (g.n < 1 || this.rnd() > 1 - (1 - (0.15 + (S.aim - 0.2) * 0.6 + p.traits.brave * 0.15 + q * 0.3)) ** 2) return; const sp = all[Math.min(all.length - 1, Math.floor(this.rnd() * all.length))], loot = (Object.entries(sp.yields) as Loot).filter(([, x]) => x > 0);

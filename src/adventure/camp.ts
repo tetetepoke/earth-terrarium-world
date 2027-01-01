@@ -4,7 +4,7 @@ import { BUILDS, ITEMS, RECIPES, type ItemId, type Nutrition } from '@et/game/da
 import { DISHES, INGREDIENTS, METHODS, cookNutrition, methodById, resolveDish, type Method } from '@et/game/cooking';
 import { KCAL_PER_MIN, MAX_KCAL, MAX_WATER, type Activity } from '@et/game/survival';
 import { CROPS } from '@et/game/village';
-import { cropYield, growIn, poured } from './soil';
+import { growIn, harvestOf, poured } from './soil';
 import type { WorldStore } from '../world/store';
 import type { GeoPos } from '../world/geo';
 import { clock as world } from '../world/clock';
@@ -25,7 +25,7 @@ export interface Around { airC: number; fireHeat: number; bed: boolean; shelter:
 export const HOUSE_KINDS = ['bed', 'shelter', 'storage', 'fence', 'farm', 'cabin', 'pen', 'trap', 'workbench', 'furnace', 'waterwheel', 'shaft', 'mill', 'hall', 'anvil', 'potter', 'loom', 'stove', 'mason'] as const;
 export type HouseKind = typeof HOUSE_KINDS[number];
 /** 畑の作物。at：最後に育ち具合を計算した時刻 [ms]。閉じている間のぶんは、次に開いたときに進める */
-export interface Sown { kind: string; growth: number; moist: number; at: number }
+export interface Sown { kind: string; growth: number; moist: number; at: number; /** 育つ間の、水と気候のよさの平均 0〜1。取れる数にきく */ well?: number }
 export interface House { id: number; kind: HouseKind; lat: number; lon: number; /** 正面の向き。北から東まわりの度 */ rot: number; /** 物置の中身 */ items?: Record<string, number>; /** 畑 */ crop?: Sown; /** 畑に、水路や川からしみてくる水 0〜1 */ wet?: number; /** 丸太の家：積んだ本数。最後の1は屋根 */ stage?: number; /** 囲いの動物。えさと卵は items */ herd?: Kept[]; /** わなにかかった動物 */ caught?: string; /** 囲い・わな・機械を最後に進めた時刻 [ms] */ tick?: number; /** 機械小屋の機械と、木・金属の歯車の組の数、1回分のとちゅう 0〜1 */ mach?: string; /** 自分で組み立てた機械 */ kara?: Kara; cogs?: number; fine?: number; part?: number; /** 水車の、最後に測った動力 [W]・回転 [回/分]・落差 [m]・流れ [m/秒] */ watts?: number; rpm?: number; head?: number; flow?: number; /** 設計した建物：設計・使い道・名前。できるまで items は運びこんだ材料 */ plan?: Plan; use?: Use; name?: string; /** 中に置かれている建物の番号 */ hall?: number; /** 閉じた柵の中で飼うときの、中の場所と、飼える数。柵の1つがまとめて覚える */ pen?: { lat: number; lon: number; room: number } }
 /** 動物を飼える所か：囲い、または、閉じた柵 */
 export const isPen = (h: House) => h.kind === 'pen' || !!h.pen;
@@ -164,6 +164,7 @@ export class Camp {
   /** 建っている建物を、機械の中身ごと、設計にする */
   blueprint(o: House): Plan { const p = structuredClone(o.plan!), kids = this.children(o.id), run = p.set.filter(f => f[0] === 'mill').map(f => { const h = kids.find(k => this.keeps(o, f, k)); return { x: f[1], z: f[2], ...(h?.mach && { mach: h.mach }), ...(h?.kara && { kara: structuredClone(h.kara) }), ...(h?.cogs && { cogs: h.cogs }), ...(h?.fine && { fine: h.fine }) }; }).filter(r => r.mach || (r as Rig).kara); if (run.length) p.run = run; else delete p.run; return p; }
   /** 地球の半径 [m]。遊びの画面が決める */ R = 6371000;
+  /** その畑の土のよさ 0.75〜1.15。遊びの画面が決める（field.ts） */ soil: (o: House) => number = () => 1;
   setUse(id: number, use: Use, name?: string) { return this.edit(id, () => !!this.one(id, 'hall') && isUse(use), o => { o.use = use; if (name !== undefined) { const n = [...name.replace(/[\u0000-\u001f<>&"'`]/g, '').trim()].slice(0, 16).join(''); if (n) o.name = n; else delete o.name; } }); }
   /** 設備1つが、そのまま残るか */ private keeps(o: House, f: Fix, h: House) { const F = frameOf(o), d = frameOf(h).d, [x, z] = cellAt(o.plan!, f[1], f[2], FIXES[f[0]].size), q = comb([d, 1], [F.d, -1]); return h.kind === f[0] && Math.hypot((q[0] * F.x[0] + q[1] * F.x[1] + q[2] * F.x[2]) * this.R - x, (q[0] * F.z[0] + q[1] * F.z[1] + q[2] * F.z[2]) * this.R - z) < 0.3; }
   /** できた建物の設計を変えるときの、増える材料と、外す設備 */
@@ -189,7 +190,7 @@ export class Camp {
   /** 水をやる。入れ物は手もとに残る */
   water(id: number) { return this.edit(id, h => { if (!this.one(id, 'farm')?.crop || !(h.items.water_bark > 0)) return false; h.items.water_bark--; h.items.bark_container = (h.items.bark_container ?? 0) + 1; return true; }, o => { if (o.crop) o.crop = { ...o.crop, moist: poured(o.crop.kind, o.crop.moist) }; }); }
   /** 収穫する。取れた数を返す */
-  async harvest(id: number): Promise<{ item: string; n: number } | null> { let got: { item: string; n: number } | null = null; const ok = await this.edit(id, h => { const c = this.one(id, 'farm')?.crop; if (!c || c.growth < 1) return false; const q = CROPS[c.kind]; const dig = digger(h.items), n = cropYield(c.kind) + (dig ? digBonus(dig) : 0); if (dig) use(h as Parameters<typeof use>[0], dig); got = { item: q.seed, n }; h.items[q.seed] = (h.items[q.seed] ?? 0) + n; return true; }, o => { delete o.crop; }); return ok ? got : null; }
+  async harvest(id: number): Promise<{ item: string; n: number } | null> { let got: { item: string; n: number } | null = null; const ok = await this.edit(id, h => { const c = this.one(id, 'farm')?.crop; if (!c || c.growth < 1) return false; const q = CROPS[c.kind]; const dig = digger(h.items), n = harvestOf(c.kind, { soil: this.soil(this.one(id, 'farm')!), well: c.well }) + (dig ? digBonus(dig) : 0); if (dig) use(h as Parameters<typeof use>[0], dig); got = { item: q.seed, n }; h.items[q.seed] = (h.items[q.seed] ?? 0) + n; return true; }, o => { delete o.crop; }); return ok ? got : null; }
   /** 畑を今の時刻まで育てる。land：その土地の年の平均気温と、作物ごとの育ちやすさ。rain：その時刻 [分] に雨が降っていたか */
   grow(land: (o: House, kind: string) => { tempC: number; suit: number }, rain: (o: House, min: number, tempC: number) => boolean = () => false) {
     const now = this.now(); for (const o of this.houses) { const c = o.crop; if (!c) continue; let min = Math.max(0, now - c.at) / 1000; if (min < 1) { if (now < c.at) c.at = now; continue; } const n = { ...c, at: now }; if (n.growth < 1) { const l = land(o, c.kind); for (min = Math.min(min, 200 * DAY_MIN); min > 0 && n.growth < 1; min -= 30) growIn(n, Math.min(30, min), l.tempC, rain(o, now / 1000 - min, l.tempC), l.suit, o.wet ?? 0); } o.crop = n; }

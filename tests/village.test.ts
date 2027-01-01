@@ -1,10 +1,10 @@
 import 'fake-indexeddb/auto';
-import { cropYield, poured } from '../src/adventure/soil';
+import { cropYield, harvestOf, poured } from '../src/adventure/soil';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Vec3 } from '@et/sim/cubesphere';
 import { CROPS } from '@et/game/village';
-import { peopleForCell, type Person } from '@et/game/people';
+import { peopleForCell, skillOf, type Person } from '@et/game/people';
 import { ready } from '../src/adventure/guests';
 import { Camp, type House } from '../src/adventure/camp';
 import { type Kind } from '../src/adventure/nature';
@@ -34,14 +34,14 @@ describe('村の仕事', () => {
   it('畑：植える・水をやる・収穫する。種と水は物置から。川が近ければ入れ物でくめる', async () => {
     const q = CROPS.berry, { c, v, items } = await town({ berries: q.seedN, bark_container: 1 }, [{}]), p = someone('farm'); let j = v.farmJob(good, false)!; expect(j).toMatchObject({ act: 'sow' }); expect(await v.farm(p, { ...j, seed: 'berry' }, 1)).toBe(true); expect(items().berries).toBeUndefined(); expect(v.farmJob(good, true)).toBeNull();
     c.houses[1].crop!.moist = 0; expect(v.farmJob(good, false)).toBeNull(); j = v.farmJob(good, true)!; expect(j.act).toBe('water'); await v.farm(p, j, 1); expect(c.houses[1].crop!.moist).toBe(poured(c.houses[1].crop!.kind, 0)); expect(items().bark_container).toBe(1);
-    c.houses[1].crop!.growth = 1; j = v.farmJob(good, false)!; expect(await v.farm(p, j, 1)).toEqual([[q.seed, cropYield('berry')]]); expect(await v.farm(p, j, 1)).toBeNull(); expect(items()[q.seed]).toBe(cropYield('berry')); expect(v.farmJob(() => 0, false)).toBeNull();
+    c.houses[1].crop!.growth = 1; j = v.farmJob(good, false)!; const sk = harvestOf('berry', { skill: skillOf(p, 'farm') }); expect(sk).toBeGreaterThanOrEqual(cropYield('berry')); expect(await v.farm(p, j, 1)).toEqual([[q.seed, sk]]); expect(await v.farm(p, j, 1)).toBeNull(); expect(items()[q.seed]).toBe(sk); expect(v.farmJob(() => 0, false)).toBeNull();
   });
   it('料理：物置の材料が減って、料理が入る。火口が無ければ作れない', async () => {
     const { c, v, items } = await town({ raw_meat: 2 }), p = someone('cook'); expect(v.dish()).toBeNull(); expect(await v.cook(p, 1)).toBeNull(); await v.bring([['dry_grass', 1], ['dry_branch', 3]], 1); const d = v.dish()!; expect(d).toBeTruthy(); const got = await v.cook(p, 1); expect(got).toEqual([[d.id, 1]]); expect(items().raw_meat ?? 0).toBeLessThan(2); expect(items().dry_grass).toBeUndefined(); expect(c.fires[0].lit).toBe(true); expect(c.fires[0].fuel).toBeGreaterThan(30);
   });
   it('釣った魚も、村の料理になり、住民が食べる', async () => { const { v, items } = await town({ raw_fish: 2, dry_grass: 1, dry_branch: 3 }), p = someone('cook'), d = v.dish()!; expect(d).toBeTruthy(); await v.cook(p, 1); const dish = Object.keys(items()).find(i => /fish/.test(i) && i !== 'raw_fish')!; expect(dish).toBeTruthy(); p.bag = []; p.kcal = 300; expect(await v.eat(p)).toBe(dish); });
   it('おなかがすくと物置から食べる。生肉は食べない', async () => { const { v, items } = await town({ raw_meat: 1, cooked_meat: 1 }), p = someone('gather'); p.bag = []; p.kcal = 300; expect(await v.eat(p)).toBe('cooked_meat'); expect(p.kcal).toBeGreaterThan(300); expect(await v.eat(p)).toBeNull(); expect(items()).toEqual({ raw_meat: 1 }); });
-  it('寝る所と、村の段階。遠くの建物は数えない', async () => { const { v } = await town({ cooked_meat: 10 }, [{ kind: 'bed' }, { kind: 'shelter' }, { kind: 'cabin', stage: 10 }, { kind: 'cabin', stage: 25 }, { kind: 'shelter', lat: 12.1 }, { kind: 'fence' }]); expect(v.beds().map(b => b.id)).toEqual([2, 3, 3, 5, 5]); expect(v.stage(0).name).toBe('小さな集落'); expect(v.stage(2).name).toBe('小さな集落'); expect(v.days(0)).toBeGreaterThan(v.days(3)); });
+  it('寝る所と、村の段階。遠くの建物は数えない', async () => { const { v } = await town({ cooked_meat: 10 }, [{ kind: 'bed' }, { kind: 'shelter' }, { kind: 'cabin', stage: 10 }, { kind: 'cabin', stage: 25 }, { kind: 'shelter', lat: 12.1 }, { kind: 'fence' }]); expect(v.beds().map(b => b.id)).toEqual([3, 3, 5, 5, 2]); expect(v.stage(0).name).toBe('小さな集落'); expect(v.stage(2).name).toBe('小さな集落'); expect(v.days(0)).toBeGreaterThan(v.days(3)); });
 });
 describe('村の記録', () => {
   it('名前と住民が残り、控えにも入る。一覧に出る。壊れた記録は受け取らない', async () => {
@@ -50,7 +50,12 @@ describe('村の記録', () => {
     const t = JSON.stringify(makeBackup([], [], null, new Date(), s.bagRecord, [])); expect(parseBackup(t).bag!.village!.name).toBe('川の村'); const x = JSON.parse(t); x.bag.village.lat = 999; expect(() => parseBackup(JSON.stringify(x))).toThrow();
   });
   it('葉が無ければ、枯れ草で小屋を建てる。畑の数と、来る人の数は、食べ物と寝床に合わせる', async () => {
-    const { c, v, items } = await town({ branch: 8, cord: 2, dry_grass: 6 }), p = someone('build'); expect(v.buildJob(2)).toMatchObject({ act: 'raise', kind: 'shelter' }); v.spare = 2; expect(v.buildJob(0)).toMatchObject({ kind: 'shelter' }); v.spare = 0; expect(v.buildJob(0)).toBeNull(); expect(await v.raise(p, 'shelter', { lat: c.village!.lat, lon: c.village!.lon }, 0, 1)).toBe(true); expect(items()).toEqual({}); expect(v.beds().length).toBe(2); expect(v.bedLacks(4)).toEqual(expect.arrayContaining(['branch', 'dry_grass'])); expect(v.farmLack(9)).toBe(7);
+    const { c, v, items } = await town({ branch: 8, cord: 2, dry_grass: 6 }), p = someone('build'); expect(v.buildJob(2)).toMatchObject({ act: 'raise', kind: 'shelter' }); v.spare = 2; expect(v.buildJob(0)).toMatchObject({ kind: 'shelter' }); v.spare = 0; expect(v.buildJob(0)).toBeNull(); expect(await v.raise(p, 'shelter', { lat: c.village!.lat, lon: c.village!.lon }, 0, 1)).toBe(true); expect(items()).toEqual({}); expect(v.beds().length).toBe(2); expect(Object.keys(v.needs(4))).toEqual(expect.arrayContaining(['branch', 'dry_grass'])); v.plots = 7; expect(v.ahead(0).farm).toBe(7);
     const T = { pop: 9, food: 3, beds: 3, jobs: {}, shops: 0, safe: 0, tech: 0, tempC: 15, room: true }; expect(ready(T)).toBe(1); expect(ready({ ...T, food: 0 })).toBeCloseTo(0.3); expect(ready({ ...T, beds: 0 })).toBeLessThan(0.5); expect(ready({ ...T, pop: 2, food: 0, beds: 0 })).toBe(1);
   });
+  it('畑を分け合う：ほかの人が向かっている畑は選ばず、時間がたつと代わりに行く。畑と小屋は、先に要る物の材料をとっておく', async () => {
+    const { c, v } = await town({ berries: 30, branch: 9, stone: 2, cord: 2, dry_grass: 9 }, [{}, {}]); const a = v.farmJob(good, false, 'a')!; v.hold(`plot:${a.farm.id}`, 'a', 30); const b = v.farmJob(good, false, 'b')!; expect(b.farm.id).not.toBe(a.farm.id); v.hold(`plot:${b.farm.id}`, 'b', 30); expect(v.farmJob(good, false, 'c')).toBeNull(); expect(v.farmJob(good, false, 'a')!.farm.id).toBe(a.farm.id); expect(v.farmWork(good, false)).toBe(2); c.at = c.now() + 31 * 60_000; expect(v.farmJob(good, false, 'c')).not.toBeNull(); c.at = null;
+    v.plots = 3; v.roofs = 2; v.first = 'farm'; expect(v.buildJob(2)).toMatchObject({ kind: 'farm' }); v.hold('farm:a', 'a'); expect(v.buildJob(2, 'b')).toMatchObject({ kind: 'shelter' }); v.drop('farm:a'); v.first = 'home'; expect(v.buildJob(2)).toMatchObject({ kind: 'shelter' }); v.rest('shelter'); expect(v.buildJob(2)).toMatchObject({ kind: 'bed' }); v.rest('bed'); expect(v.buildJob(2)).toMatchObject({ kind: 'farm' });
+  });
+  it('まいておく種は食べずにとっておく。来た人には、余っている分から出す', async () => { const { v, items } = await town({ berries: 30 }); v.keep = { berries: 25 }; expect(v.seeds('berries')).toBe(25); expect(await v.meal()).toBe(false); v.keep = {}; expect(await v.meal()).toBe(true); expect(items().berries).toBe(21); });
 });
