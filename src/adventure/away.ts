@@ -4,7 +4,6 @@
 import type { Vec3 } from '@et/sim/cubesphere';
 import { ITEMS } from '@et/game/data';
 import { PLANT_CATALOG, type SpeciesDef } from '@et/game/catalog';
-import { VILLAGE_R } from '@et/game/village';
 import { foodKcal, skillOf, stepNeeds } from '@et/game/people';
 import { comb, cross, flat, unit } from '../terrain/vec';
 import { canonical } from '../world/ids';
@@ -15,14 +14,14 @@ import { HOUSES, hourAt, type Camp, type House } from './camp';
 import { DAY_MS, type Nature } from './nature';
 import type { Foreman, Order } from './orders';
 import { ACTIVE, body, type Folk, type People } from './people';
-import { WORKS, lootText, type Loot, type Spring, type VillageWork } from './village';
+import { GATHER_R, WORKS, lootText, type Loot, type Spring, type VillageWork } from './village';
 import { styleOf } from './weapons';
 import type { Plant } from './wild';
 
 /** 留守の分として進める上限 [遊びの日]。これより長い留守は、最後の分だけ進める（実時間で12時間） */
 export const MAX_DAYS = 30;
 /** これより長くこまが止まっていたら、閉じていたとみなす [ms]。近くに戻ったとみなす距離 [m]。歩く速さ [m/秒] */
-const GAP = 30_000, NEAR = ACTIVE - 60, WALK = 1.9, MIN = 1000, NAP = 20 * MIN, HOME_R = VILLAGE_R + 45;
+const GAP = 30_000, NEAR = ACTIVE - 60, WALK = 1.9, MIN = 1000, NAP = 20 * MIN, HOME_R = GATHER_R;
 export interface AwayHost {
   R: number; store: WorldStore; camp: Camp; people: People; foreman: Foreman; hamlet: VillageWork; nature: Nature;
   /** 主人公の場所と、画面の時計 [秒] */ me(): Vec3; clock(): number; /** まわりの草木・石 */ around(d: Vec3, r: number): Plant[]; /** 備蓄の目標に合わせて、仕事をふり分ける */ manage?(): Promise<void>; /** ならんでいる保存が、全部終わるまで待つ */ settled(): Promise<void>;
@@ -113,7 +112,7 @@ export class AwayLife {
   private work(f: Folk): Step | null {
     const h = this.h, H = h.hamlet, p = f.p, v = h.camp.village, stop = (s: string) => { this.why.set(f.key, s); return null; }; this.why.delete(f.key); if (!v || !p.job) return null; const c = toDir(v) as Vec3, b = H.box(f.d); if (!b) return stop('物置がありません'); const box = toDir(b) as Vec3, think = 5;
     if (p.job === 'gather') {
-      const l: Spring[] = [], poor = H.days(h.people.residents.length) < 2, all = this.springs(c, b), find = (food: boolean) => { for (const s of all) { if (h.nature.felled(s.id) || (food && !s.k.parts.some(q => !q.blade && foodKcal(q.item) > 0 && h.nature.stock(s.id, s.k)[q.item] >= 1)) || !H.worth(s, p)) continue; l.push(s); if (l.length > 5) break; } }; if (H.wish) for (const s of all) { if (h.nature.felled(s.id) || !H.wished(s) || !H.worth(s, p)) continue; l.push(s); if (l.length > 5) break; } if (!l.length && poor) find(true); if (!l.length) find(false); const s = l[Math.floor(this.rnd() * l.length)]; // 食べ物が少ないときは、木の実を先に
+      const l: Spring[] = [], poor = H.days(h.people.residents.length) < 2, all = this.springs(c, b), find = (food: boolean) => { for (const s of all) { if (h.nature.felled(s.id) || (food && !s.k.parts.some(q => !q.blade && foodKcal(q.item) > 0 && h.nature.stock(s.id, s.k)[q.item] >= 1)) || !H.worth(s, p)) continue; l.push(s); if (l.length > 5) break; } }; if (H.wish) for (const ok of [H.aim(this.rnd()), (s: Spring) => H.wished(s)]) { if (!l.length) for (const s of all) { if (h.nature.felled(s.id) || !ok(s) || !H.worth(s, p)) continue; l.push(s); if (l.length > 5) break; } } if (!l.length && poor) find(true); if (!l.length) find(false); const s = l[Math.floor(this.rnd() * l.length)]; // 食べ物が少ないときは、木の実を先に
       return s ? { way: [s.at, box], sec: 2.7 + think, text: '採集', end: async () => { if (await H.gather(p, s, b.id)) await h.nature.record(s.k, s.k.parts.filter(q => !q.blade).map(q => [q.item, 1]), s.at); } } : stop('まわりに、今採れる物がありません');
     }
     if (p.job === 'farm') { const j = H.farmJob((o, k) => h.suit(o, k), h.wet()); if (!j) return H.houses('farm').length ? H.houses('farm').some(x => !x.crop) ? stop('畑に植える種が、物置にありません') : H.houses('farm').some(x => x.crop && x.crop.moist < 0.15) ? stop('畑にやる水がありません。樹皮の入れ物を物置に入れてください') : null : stop('畑がありません'); return { way: [toDir(j.farm) as Vec3, ...(j.act === 'reap' ? [box] : [])], sec: 2.9 + think, text: '畑仕事', end: () => H.farm(p, j, b.id) }; }

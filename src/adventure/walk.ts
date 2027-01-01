@@ -44,7 +44,7 @@ import { qualityPanel, wireQuality, type Live } from './quality-ui';
 import { fuse, fuseSkin, paint, wipe } from './fuse';
 import { SEE_WORK, WorkView, type Craft as Toil, type Worker } from './work-view';
 import { findsAt } from '../world/minerals';
-import { FREE_ROOM, MAX_RESIDENTS, VillageWork, WORKS, lootText, type Loot, type Spring, type Work } from './village';
+import { FREE_ROOM, GATHER_R, MAX_RESIDENTS, VillageWork, WORKS, lootText, type Loot, type Spring, type Work } from './village';
 import { skillOf } from '@et/game/people';
 import { once, retry } from './hero';
 import { noteOf, useText } from './uses';
@@ -74,7 +74,7 @@ import { bugIn, isFishItem, roomFor } from './fish';
 import { FishView } from './fish-view';
 import { Fishing } from './fishing';
 import { Waterworks } from './waterworks';
-import { likes, soilText, thirst } from './soil';
+import { likes, soilText, thirst, cropYield } from './soil';
 import { Wild } from './wild';
 import { clock as world } from '../world/clock';
 import { LocalMap, OrderView } from './order-view';
@@ -365,7 +365,8 @@ export class Walk {
   private unhire(f: Folk) { f.task = null; f.tool = undefined; if (!f.p.back) return; f.p.back = false; if (this.apart(f.d, this.dir) < 65 && this.people.mates.length < 4) void this.people.role(f, 'follow').catch(this.oops); else { f.home = f.d; this.tell(`${f.p.name}は、現場で待っています`); } }
   // ---------- 村と仕事 ----------
   /** 村のまわりの、採れる草木と石 */
-  private springs(r: number, from: Vec3): Spring[] { const G = this.ground; return G.things.filter(t => t !== this.target?.t && Math.hypot(...comb([G.where(t), 1], [from, -this.radius])) < r).map(t => ({ id: t.id, k: this.nature.kindOf(t.id, t.grove, t.center, t.shape, t.r)!, at: unit(G.where(t)) })).filter(x => x.k); }
+/** まわりの草木。描いている範囲は画質で変わるので、それには頼らず、地形から調べる（結果は覚えておく） */
+  private springs(r: number, from: Vec3): Spring[] { const skip = this.target?.t?.id; return this.wild.around(unit(from), r).filter((p): p is typeof p & Spring => !!p.k && p.id !== skip); }
   private center() { const v = this.camp.village; return v ? toDir(v) as Vec3 : null; }
   private apart(a: Vec3, b: Vec3) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * this.T.R; }
   /** 水をくめる川や湖が、村から歩いて行けるか */
@@ -376,7 +377,7 @@ export class Walk {
   }
   private workFor(f: Folk): Task | null {
     const c = this.center(), T = this.hamlet, p = f.p; if (!c || !T.box()) return null; const go = (at: Vec3, stop: number, anim: string, sec: number, next: () => Task | null): Task => ({ at: () => at, stop, speed: 1.9, until: this.clock + 120, reach: () => { f.anim = anim; f.animUntil = this.clock + sec; f.task = next(); } });
-    if (p.job === 'gather') { const l = this.springs(VILLAGE_R + 45, c).filter(s => T.worth(s, p)).sort((a, b) => this.apart(a.at, f.d) - this.apart(b.at, f.d)), w = T.wish ? l.filter(x => T.wished(x)) : [], near = (w.length ? w : l).slice(0, 6), s = near[Math.floor(Math.random() * near.length)]; return s ? go(s.at, 1.1, 'PickUp', 1.6, () => this.carry(f, b => T.gather(p, s, b))) : null; }
+    if (p.job === 'gather') { const l = this.springs(GATHER_R, c).filter(s => T.worth(s, p)).sort((a, b) => this.apart(a.at, f.d) - this.apart(b.at, f.d)), aim = T.aim(Math.random()), w1 = T.wish ? l.filter(aim) : [], w = w1.length || !T.wish ? w1 : l.filter(x => T.wished(x)), near = (w.length ? w : l).slice(0, 6), s = near[Math.floor(Math.random() * near.length)]; return s ? go(s.at, 1.1, 'PickUp', 1.6, () => this.carry(f, b => T.gather(p, s, b))) : null; }
     if (p.job === 'farm') { const j = T.farmJob((o, k) => this.suit(o, k).suit, this.wetTown()); if (!j) return null; const at = this.yard.frame(j.farm).d, b = T.box(at)!; return j.act === 'reap' ? go(at, 1.2, 'PickUp', 1.8, () => this.carry(f, x => T.farm(p, j, x))) : go(at, 1.2, 'PickUp', 1.8, () => { void T.farm(p, j, b.id).then(ok => { if (ok && !this.closed && this.apart(f.d, this.dir) < 40) toast(`${p.name}が、${j.act === 'water' ? '畑に水をやりました' : `${CROPS[j.seed!].name}を植えました`}`); }).catch(e => console.error(e)); return null; }); }
     if (p.job === 'herd') { const h = T.penJob(); return h ? go(this.yard.frame(h).d, h.pen ? 1.3 : PEN.r + 0.7, 'PickUp', 1.6, () => this.carry(f, b => T.herd(p, h.id, b))) : null; }
     if (p.job === 'cook') { const h = T.dish() && T.fire(); return h ? go(toDir(h) as Vec3, 1.4, 'Sit', 3, () => this.carry(f, b => T.cook(p, b))) : null; }
@@ -571,9 +572,9 @@ export class Walk {
   }
   private openFarm(o: House) {
     const c = o.crop, bag = this.host.store.bag;
-    if (c) { const k = CROPS[c.kind], pc = Math.floor(c.growth * 100), [lo, hi] = likes(c.kind), soil = soilText(c.kind, c.moist), fast = Math.round(thirst(c.kind, c.moist) * 100), irr = (o.wet ?? 0) > 0.15; sheet(esc(k.name), `<div class="bond"><span>${cropStage(c)}</span><div role="img" aria-label="育ち ${pc}%"><i class="leafy" style="width:${pc}%"></i></div><span>${pc}%</span></div><div class="bond"><span>💧 土の水</span><div role="img" aria-label="土の水 ${Math.round(c.moist * 100)}%"><i class="fit" style="left:${lo * 100}%;width:${(hi - lo) * 100}%"></i><i class="wet" style="width:${Math.round(c.moist * 100)}%"></i></div><span>${{ dry: '乾いている', low: '少なめ', good: 'ちょうどよい', wet: '多すぎ' }[soil]}</span></div><p>育つ速さは、ふつうの${fast}%です。${soil === 'dry' || soil === 'low' ? irr ? '水路の水がしみるまで、少し待ちましょう。' : '水をやるか、水路を近く（9 m まで）に引くと、早く育ちます。' : soil === 'wet' ? '水が多すぎます。水路を少し離すか、入口をうめましょう。' : ''}</p><p class="fine">${irr ? '🌊 水路や川から、水がしみてきています。水やりはほとんどいりません。' : '緑の印が、この作物にちょうどよい水の量です。'}</p><p class="fine">ふつうの速さなら、約${k.days}日（遊ぶ時間で約${k.days * 24}分）で${k.yieldN}個実ります。閉じている間も育ちます。</p>`); return; }
+    if (c) { const k = CROPS[c.kind], pc = Math.floor(c.growth * 100), [lo, hi] = likes(c.kind), soil = soilText(c.kind, c.moist), fast = Math.round(thirst(c.kind, c.moist) * 100), irr = (o.wet ?? 0) > 0.15; sheet(esc(k.name), `<div class="bond"><span>${cropStage(c)}</span><div role="img" aria-label="育ち ${pc}%"><i class="leafy" style="width:${pc}%"></i></div><span>${pc}%</span></div><div class="bond"><span>💧 土の水</span><div role="img" aria-label="土の水 ${Math.round(c.moist * 100)}%"><i class="fit" style="left:${lo * 100}%;width:${(hi - lo) * 100}%"></i><i class="wet" style="width:${Math.round(c.moist * 100)}%"></i></div><span>${{ dry: '乾いている', low: '少なめ', good: 'ちょうどよい', wet: '多すぎ' }[soil]}</span></div><p>育つ速さは、ふつうの${fast}%です。${soil === 'dry' || soil === 'low' ? irr ? '水路の水がしみるまで、少し待ちましょう。' : '水をやるか、水路を近く（9 m まで）に引くと、早く育ちます。' : soil === 'wet' ? '水が多すぎます。水路を少し離すか、入口をうめましょう。' : ''}</p><p class="fine">${irr ? '🌊 水路や川から、水がしみてきています。水やりはほとんどいりません。' : '緑の印が、この作物にちょうどよい水の量です。'}</p><p class="fine">ふつうの速さなら、約${k.days}日（遊ぶ時間で約${k.days * 24}分）で${cropYield(c.kind)}個実ります。閉じている間も育ちます。</p>`); return; }
     const l = Object.entries(CROPS).map(([id, k]) => ({ id, k, s: this.suit(o, id).suit, have: bag[k.seed] ?? 0 })).filter(x => x.s > 0).sort((a, b) => +(b.have >= b.k.seedN) - +(a.have >= a.k.seedN) || b.s - a.s);
-    const box = sheet('畑に植える', l.length ? `<p>この土地の気候で育つ物です。</p><ul class="items">${l.map(({ id, k, s, have }) => `<li><span>${k.icon}</span><div><b>${esc(k.name)}</b><small><i class="${have >= k.seedN ? 'ok' : 'lack'}">${ITEMS[k.seed].name} ${Math.min(have, k.seedN)}/${k.seedN}</i>${have < k.seedN ? `<br>👉 ${esc(k.plant.name)}から取れます` : ''}<br>約${k.days}日で${k.yieldN}個・${s > 0.6 ? 'よく育つ' : 'ゆっくり育つ'}</small></div><button class="go" data-sow="${id}" ${have < k.seedN ? 'disabled' : ''}>植える</button></li>`).join('')}</ul>` : '<p>この土地の気候では、今ある作物は育ちません。もっと暖かい所や、雨の多い所で試してください。</p>');
+    const box = sheet('畑に植える', l.length ? `<p>この土地の気候で育つ物です。</p><ul class="items">${l.map(({ id, k, s, have }) => `<li><span>${k.icon}</span><div><b>${esc(k.name)}</b><small><i class="${have >= k.seedN ? 'ok' : 'lack'}">${ITEMS[k.seed].name} ${Math.min(have, k.seedN)}/${k.seedN}</i>${have < k.seedN ? `<br>👉 ${esc(k.plant.name)}から取れます` : ''}<br>約${k.days}日で${cropYield(id)}個・${s > 0.6 ? 'よく育つ' : 'ゆっくり育つ'}</small></div><button class="go" data-sow="${id}" ${have < k.seedN ? 'disabled' : ''}>植える</button></li>`).join('')}</ul>` : '<p>この土地の気候では、今ある作物は育ちません。もっと暖かい所や、雨の多い所で試してください。</p>');
     box.querySelectorAll<HTMLButtonElement>('[data-sow]').forEach(b => b.onclick = () => { b.disabled = true; const id = b.dataset.sow!; void this.camp.plant(o.id, id, this.suit(o, id).suit).then(ok => { if (this.closed) return; hideSheet(); if (ok) { this.pose('PickUp', 1.2); toast(`${CROPS[id].name}を植えました。水をやると早く育ちます`); } }).catch(this.oops); });
   }
   private openStore(out = false, o = this.box) {

@@ -15,6 +15,7 @@ import { HOUSES, type House, type HouseKind } from './camp';
 import { GRIST, MACHINES, MAKES, isMach, type Mach } from './machines';
 import type { Place, Sites } from './scout';
 import type { VillageWork, Work } from './village';
+/** 住民の分より多く用意しておく寝床 */ export const SPARE = 2;
 /** 考え直す間 [遊びの分]。1回に頼む数の限り */ const EVERY = 3, BATCH = 20;
 export interface StewardHost { store: WorldStore; foreman: Foreman; hamlet: VillageWork; people: People; now(): number; /** 切ってよい木のある所 */ grove(from: Vec3): Pick<Order, 'lat' | 'lon' | 'rot' | 'w' | 'h'> | null; suit(h: never, kind: string): number; wet(): boolean; /** 炉・水車・機械小屋を建てる所。無ければ、建てない */ sites?: Pick<Sites, 'wheel' | 'mill' | 'cogs'> & { furnace(): Place | null }; oops(e: unknown): void }
 const short = (i: string) => ITEMS[i].name.replace(/（.*）/, ''), foodOk = (i: string) => foodKcal(i) > 0 && !ITEMS[i].food?.rawRisk;
@@ -47,13 +48,14 @@ export class Steward {
   private async share(force: boolean): Promise<void> {
     const h = this.h, t = h.now() / 1000; if (this.busy || (!force && Math.abs(t - this.at) < EVERY)) return; this.at = t; const H = h.hamlet, F = h.foreman, v = H.v, G = this.goals, autos = F.active.filter(o => o.auto); if (!v) return; this.busy = true;
     try {
-      if (!G.on) { this.say.clear(); H.wish = null; for (const o of autos) await F.close(o.id); return; }
+      if (!G.on) { this.say.clear(); H.wish = null; H.spare = 0; for (const o of autos) await F.close(o.id); return; }
       const all = this.crew, box = H.box(), idle = all.filter(f => this.free(f)).sort((a, b) => a.key < b.key ? -1 : 1); this.say.clear(); if (!box) { this.say.set('food', '物置を建てると、自動運営が始まります'); return; } if (!all.length) this.say.set('food', '「おまかせ」の仲間がいません。下で選んでください');
-      const s = H.stock(), days = H.days(h.people.residents.length), hungry = days < Math.min(1.5, G.food), left = [...idle], wish = new Set<string>(), jobs = new Map<Folk, Work>();
+      const pop = h.people.residents.length; H.spare = G.still ? 0 : SPARE; const s = H.stock(), days = H.days(h.people.residents.length), hungry = days < Math.min(1.5, G.food), left = [...idle], wish = new Set<string>(), jobs = new Map<Folk, Work>();
       const take = (k: Parameters<typeof apt>[1]) => { const f = [...left].sort((a, b) => apt(b.p, k) - apt(a.p, k))[0]; if (f) left.splice(left.indexOf(f), 1); return f; }, seat = (w: Work) => { const f = left.shift(); if (f) jobs.set(f, w); return !!f; };
-      const eat = (most: number) => { if (days >= G.food) return this.say.set('food', `約${days.toFixed(1)}日分。足りています`); let n = 0; const did: string[] = [], go = (w: Work, t1: string) => { if (n < most && ![...jobs.values()].includes(w) && seat(w)) { n++; did.push(t1); } }; if (H.dish()) go('cook', '料理'); if (H.farmJob((o, k) => h.suit(o as never, k), h.wet())) go('farm', '畑仕事'); if (H.penJob()) go('herd', '牧畜'); if (n < most) { for (const i of Object.keys(ITEMS)) if (foodOk(i)) wish.add(i); go('gather', '木の実あつめ'); go('hunt', '狩り'); } this.say.set('food', `約${days.toFixed(1)}日分${did.length ? `。${did.join('・')}をしています` : ''}`); };
+      const eat = (most: number) => { if (days >= G.food) return this.say.set('food', `約${days.toFixed(1)}日分。足りています`); let n = 0; const did: string[] = [], go = (w: Work, t1: string, top: number) => { while (n < most && [...jobs.values()].filter(x => x === w).length < top && seat(w)) { n++; if (!did.includes(t1)) did.push(t1); } }; if (H.dish()) go('cook', '料理', 1 + Math.floor(pop / 12)); if (H.farmJob((o, k) => h.suit(o as never, k), h.wet())) go('farm', '畑仕事', Math.ceil(H.houses('farm').length / 5)); if (H.penJob()) go('herd', '牧畜', 1); if (n < most) { for (const i of Object.keys(ITEMS)) if (foodOk(i)) wish.add(i); go('gather', '木の実あつめ', 1); go('hunt', '狩り', Math.ceil(pop / 8)); go('gather', '木の実あつめ', Math.ceil(pop / 3)); } /* 係の数は、人数に合わせてふやす */ const plots = H.farmLack(pop); this.say.set('food', `約${days.toFixed(1)}日分${did.length ? `。${did.join('・')}をしています` : ''}${plots ? `。畑があと${plots}つあると、安定します` : ''}`); };
       if (hungry) eat(Math.ceil(idle.length * 0.7));
-      if (left.length && H.beds().length < h.people.residents.length && H.buildJob(h.people.residents.length)) seat('build');
+      // 寝る所：住民の分と、来る人の分（SPARE）。材料が無ければ、先に集める
+      const short0 = pop + H.spare - H.beds().length; if (left.length && short0 > 0) { const miss = H.bedLacks(pop); if (H.buildJob(pop)) seat('build'); else if (miss.length) { for (const i of miss) wish.add(i); for (let k = 0; k < Math.max(1, Math.ceil(Math.min(short0, pop) / 6)); k++) seat('gather'); } this.say.set('home', miss.length ? `寝床があと${short0}。材料を集めています` : H.buildJob(pop) ? `寝床があと${short0}。建てています` : `寝床があと${short0}`); }
       const lacks = G.want.map(([i, n]) => ({ i, n, have: s[i] ?? 0 })), short1 = lacks.filter(x => x.have < x.n).sort((a, b) => a.have / a.n - b.have / b.n); for (const x of lacks) if (x.have >= x.n) this.say.set(x.i, '足りています');
       /** 足りない物を1つ、そろえる仕事をはじめる。key：ようすを書く所 */
       const supply = async (x: { i: string; n: number; have: number }, step: Step, key = x.i, pre = ''): Promise<void> => {

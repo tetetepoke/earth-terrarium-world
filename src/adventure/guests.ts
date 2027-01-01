@@ -42,6 +42,8 @@ export function pull(t: Town, fame: number, nearKm: number): { id: string; icon:
 /** 1日に来る組の数の目安 */
 export const rateOf = (l: { v: number }[]) => 0.2 + 1.5 * l.reduce((a, x) => a + x.v, 0) / l.length;
 
+/** 迎える用意：食べ物と寝床の、少ないほうに合わせて、来る組の数を変える。はじめの数人のうちは変えない */
+export const ready = (t: Town) => t.pop <= 4 ? 1 : 0.3 + 0.7 * Math.min(1, t.food / 2, (t.beds + 0.5) / 2);
 /** 移り住みたいか。よい所と、気になる所も言葉で返す */
 export interface Will { score: number; yes: boolean; maybe: boolean; good: string[]; bad: string[]; /** これが無いと、住めない */ stop: string }
 export function willOf(p: Fellow, t: Town, fame: number, kinHere: boolean): Will {
@@ -114,7 +116,7 @@ export class Guests {
   }
   save() { this.line++; return this.h.store.change(h => { if (!this.data) return false; h.guests = structuredClone(this.data); h.people = this.h.people.snap(); return []; }); }
   /** 6時間ごとに、だれかが旅に出るかを決める */
-  private roll(at: number) { const D = this.data!; if (D.trips.length >= MAX_TRIPS || D.trips.filter(t => t.state === 'road').length >= 3 || D.trips.filter(t => t.state === 'here').length >= 2) return; const r = rateOf(pull(this.h.town(), D.fame, this.nearest())); if (this.rnd() > 1 - Math.exp(-r / 4)) return; const g = this.choose(); if (g) this.start(g.g, g.km, at); }
+  private roll(at: number) { const D = this.data!; if (D.trips.length >= MAX_TRIPS || D.trips.filter(t => t.state === 'road').length >= 3 || D.trips.filter(t => t.state === 'here').length >= 2) return; const T = this.h.town(), r = rateOf(pull(T, D.fame, this.nearest())) * ready(T); if (this.rnd() > 1 - Math.exp(-r / 4)) return; const g = this.choose(); if (g) this.start(g.g, g.km, at); }
   private choose() { const l = this.around().filter(x => !this.trips.some(t => t.from.id === x.g.id)); let sum = 0; const w = l.map(x => sum += Math.sqrt(x.g.pop) / (1 + (x.km / 70) ** 2)), r = this.rnd() * sum; return l[w.findIndex(x => x >= r)] ?? l[0] ?? null; }
   start(g: Group, km: number, at: number): Trip | null {
     const D = this.data!, c = this.h.center(); if (!c || D.trips.length >= MAX_TRIPS) return null; const id = D.next++, used = new Set([...this.h.people.all.map(f => f.p.name), ...D.trips.flatMap(t => this.party(t).map(p => p.name))]), r = this.rnd(), n = r < 0.62 ? 1 : r < 0.9 ? 2 : 3, who: Fellow[] = []; for (let k = 0; k < n; k++) who.push(person(g, 5e9 + id * 8 + k, this.rnd, used, who[0]));

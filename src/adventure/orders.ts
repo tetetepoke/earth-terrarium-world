@@ -169,7 +169,7 @@ export class Foreman {
   /** のどが渇いた・おなかがすいた・疲れたとき。指示が無い住民も使う */
   needs(f: Folk): Task | null { const t = this.need(f); if (t?.quick) t.quick.eat = true; return t; }
   private need(f: Folk): Task | null {
-    const p = f.p, t = this.h.clock(); if (this.busy.has(f.key)) return null; const boxes = this.near(f.d), later = (k: string) => (this.dry.get(`${k}${f.key}`) ?? -Infinity) > t, miss = (k: string) => { this.dry.set(`${k}${f.key}`, t + 45); };
+    const p = f.p, t = this.h.clock(); if (this.busy.has(f.key)) return null; const boxes = this.near(f.d), later = (k: string) => { const x = this.dry.get(`${k}${f.key}`) ?? -Infinity; return x > t && x - t <= 45; /* 留守の分を計算する間は、時計が前に戻る。その間ずっと食べられなくなるのを防ぐ */ }, miss = (k: string) => { this.dry.set(`${k}${f.key}`, t + 45); };
     if ((p.water ?? 3) < 0.9 && !later('w')) {
       const drink = (h: Hands) => { void h; p.water = 3; return true; }; if (p.bag.some(b => b[0] === 'water_bark')) return this.go(f, f.d, 9, 'Eat', 2, null, '水を飲んでいる', () => this.tx(f, () => [], h => { if (!bagRemove(p, 'water_bark', 1)) return false; bagAdd(p, 'bark_container', 1); return drink(h); }));
       const b = boxes.find(x => (x.items?.water_bark ?? 0) > 0), w = this.h.water(f.d); if (b && (!w || this.gap(toDir(b) as Vec3, f.d) < this.gap(w, f.d))) return this.go(f, toDir(b) as Vec3, 1.3, 'Eat', 2, null, '物置の水を飲みに行く', () => this.fromBox(f, b.id, 'water_bark', () => { p.water = 3; }, 'bark_container'));

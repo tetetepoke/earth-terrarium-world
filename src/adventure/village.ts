@@ -3,7 +3,7 @@
 import type { Vec3 } from '@et/sim/cubesphere';
 import { ITEMS, type Nutrition } from '@et/game/data';
 import { DISHES } from '@et/game/cooking';
-import { likes, poured } from './soil';
+import { cropKcal, cropYield, likes, poured } from './soil';
 import { CROPS, VILLAGE_R, villageStage } from '@et/game/village';
 import { bagAdd, eatFromBag, foodKcal, learn, skillOf, type Person } from '@et/game/people';
 import { CABIN_LOGS, CABIN_STAGES, HOUSES, MAX_HOUSES, ROOF, isPen, type Camp, type Fire, type House } from './camp';
@@ -21,6 +21,7 @@ export const WORKS: { id: Work; icon: string; name: string; note: string }[] = [
   { id: 'cook', icon: '🍖', name: '料理', note: '物置の食材を、村の焚き火で料理する' },
   { id: 'build', icon: '🔨', name: '建築', note: '寝る所が足りなければ、物置の材料で建てる。作りかけの丸太の家も積む' },
 ];
+/** 採集に行く広さ [m]。村の端から95 m先まで */ export const GATHER_R = VILLAGE_R + 95;
 /** 計算と保存のための上限。ふだんは、寝床と食べ物の量で決まる。FREE_ROOM 人をこえると、寝床と蓄えが無いと増やせない */
 export const MAX_RESIDENTS = 40, FREE_ROOM = 12;
 const foodOk = (id: string) => foodKcal(id) > 0 && !ITEMS[id].food?.rawRisk;
@@ -32,7 +33,10 @@ export { say as lootText };
 export class VillageWork {
   constructor(private camp: Camp, private nature: Pick<Nature, 'stock'> & { wet?: boolean }, private R: number, private rnd: () => number = Math.random) {}
   /** 集落の目標で、先に集めたい物 */ wish: Set<string> | null = null;
-  /** ほしい物が今採れるか */ wished(s: Spring) { const st = this.nature.stock(s.id, s.k); return !!this.wish && s.k.parts.some(q => !q.blade && this.wish!.has(q.item) && st[q.item] >= 1); }
+  /** 住民の分より多く用意しておく寝床（自動運営のとき）。来た人が、すぐ住めるように */ spare = 0;
+  /** 今回の採集で探す物を決める。食べ物と材料を交代で：近い木の実ばかり採って、少し遠い葉や枝が、いつまでも集まらないのを防ぐ */
+  aim(r: number): (s: Spring) => boolean { const m = [...this.wish ?? []].filter(i => !foodKcal(i)), one = m.length && r < 0.5 ? new Set([m[Math.floor(r * 2 * m.length)]]) : null; return s => this.wished(s, one ?? this.wish); }
+  /** ほしい物が今採れるか */ wished(s: Spring, wish = this.wish) { const st = this.nature.stock(s.id, s.k); return !!wish && s.k.parts.some(q => !q.blade && wish.has(q.item) && st[q.item] >= 1); }
   get v() { return this.camp.village; }
   gap(a: GeoPos, b: Vec3) { const d = toDir(a); return Math.hypot(d[0] - b[0], d[1] - b[1], d[2] - b[2]) * this.R; }
   inside(p: GeoPos, r = VILLAGE_R) { return !!this.v && this.gap(p, toDir(this.v) as Vec3) <= r; }
@@ -55,11 +59,11 @@ export class VillageWork {
   /** 畑ですること。suit：その土地で育つか。wet：水をくめる所が近いか */
   farmJob(suit: (h: House, kind: string) => number, wet: boolean): { farm: House; act: 'reap' | 'water' | 'sow'; seed?: string } | null {
     const l = this.houses('farm'), ripe = l.find(h => h.crop && h.crop.growth >= 1); if (ripe) return { farm: ripe, act: 'reap' }; const dry = l.find(h => h.crop && h.crop.growth < 1 && h.crop.moist < likes(h.crop.kind)[0] && (h.wet ?? 0) < likes(h.crop.kind)[0]); if (dry && (this.has('water_bark') || (wet && this.has('bark_container')))) return { farm: dry, act: 'water' };
-    const empty = l.find(h => !h.crop); if (!empty) return null; const seed = Object.keys(CROPS).filter(k => this.has(CROPS[k].seed, CROPS[k].seedN)).map(k => ({ k, s: suit(empty, k) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s)[0]; return seed ? { farm: empty, act: 'sow', seed: seed.k } : null;
+    const empty = l.find(h => !h.crop); if (!empty) return null; const seed = Object.keys(CROPS).filter(k => this.has(CROPS[k].seed, CROPS[k].seedN)).map(k => ({ k, s: suit(empty, k) })).filter(x => x.s > 0).sort((a, b) => b.s * (100 + cropKcal(b.k)) - a.s * (100 + cropKcal(a.k)))[0]; /* 食べ物がたくさん取れる作物を先に */ return seed ? { farm: empty, act: 'sow', seed: seed.k } : null;
   }
   async farm(p: Person, j: NonNullable<ReturnType<VillageWork['farmJob']>>, box: number): Promise<Loot | true | null> {
     const id = j.farm.id, now = this.camp.houses.find(h => h.id === id); if (!now) return null; const c = now.crop, t = this.camp.now(); let ok = false, got: Loot | true = true; const set = (f: (h: House) => void) => (_: Fire[], l: House[]) => { const h = l.find(x => x.id === id); if (h) f(h); };
-    if (j.act === 'reap') { if (!c || c.growth < 1) return null; got = [[CROPS[c.kind].seed, CROPS[c.kind].yieldN]]; ok = await this.trade([], got, box, set(h => { delete h.crop; })); }
+    if (j.act === 'reap') { if (!c || c.growth < 1) return null; got = [[CROPS[c.kind].seed, cropYield(c.kind)]]; ok = await this.trade([], got, box, set(h => { delete h.crop; })); }
     else if (j.act === 'water') { if (!c) return null; const w = this.has('water_bark'); ok = await this.trade(w ? [['water_bark', 1]] : [], w ? [['bark_container', 1]] : [], box, set(h => { if (h.crop) h.crop = { ...h.crop, moist: poured(h.crop.kind, h.crop.moist) }; })); }
     else { if (c || !j.seed) return null; const q = CROPS[j.seed]; ok = await this.trade([[q.seed, q.seedN]], [], box, set(h => { h.crop = { kind: j.seed!, growth: 0, moist: 0.6, at: t }; })); }
     if (!ok) return null; learn(p, 'farm', 0.004); return got;
@@ -79,13 +83,21 @@ export class VillageWork {
   }
   /** 建築ですること：2人以上が寝る所に困っていれば小屋、1人なら寝床。ひもが足りなければ、繊維・樹皮・枯れ草からよる。次に、作りかけの丸太の家 */
   buildJob(residents: number): { act: 'raise'; kind: 'bed' | 'shelter' } | { act: 'cord' } | { act: 'stack'; cabin: House } | null {
-    const lack = residents - this.beds().length, can = (need: object) => Object.entries(need).every(([i, n]) => this.has(i, n as number)); if (this.camp.houses.length < MAX_HOUSES) {
-      if (lack >= 2) { const { cord, ...rest } = HOUSES.shelter.recipe.need; if (can(HOUSES.shelter.recipe.need)) return { act: 'raise', kind: 'shelter' }; if (can(rest) && !this.has('cord', cord!) && this.cordWay()) return { act: 'cord' }; } if (lack >= 1 && can(HOUSES.bed.recipe.need)) return { act: 'raise', kind: 'bed' };
+    const lack = residents + this.spare - this.beds().length, can = (need: object) => Object.entries(need).every(([i, n]) => this.has(i, n as number)); if (this.camp.houses.length < MAX_HOUSES) {
+      if (lack >= 2) { const all = this.bedNeed('shelter'), { cord, ...rest } = all; if (can(all)) return { act: 'raise', kind: 'shelter' }; if (can(rest) && !this.has('cord', cord!) && this.cordWay()) return { act: 'cord' }; } if (lack >= 1 && can(this.bedNeed('bed'))) return { act: 'raise', kind: 'bed' };
     }
     const cabin = this.houses('cabin').find(h => (h.stage ?? 0) < CABIN_STAGES && can((h.stage ?? 0) < CABIN_LOGS ? { log: 1 } : ROOF)); return cabin ? { act: 'stack', cabin } : null;
   }
+  /** 村で建てるときの材料。葉が足りなければ、枯れ草で屋根や敷き物を作る */
+  private bedNeed(kind: 'bed' | 'shelter'): Record<string, number> { const { leaves = 0, ...rest } = HOUSES[kind].recipe.need as Record<string, number>; return this.has('leaves', leaves) ? { leaves, ...rest } : { ...rest, dry_grass: leaves }; }
+  /** 寝る所を建てるのに、足りない材料。そろっていれば空 */
+  bedLacks(residents: number): string[] {
+    const lack = residents + this.spare - this.beds().length; if (lack < 1 || this.camp.houses.length >= MAX_HOUSES || this.buildJob(residents)) return []; const s = this.stock(), { cord = 0, ...rest } = this.bedNeed(lack >= 2 ? 'shelter' : 'bed'), l = Object.keys(rest).filter(i => !this.has(i, rest[i])); if ((s.cord ?? 0) < cord && !this.cordWay()) l.push(...CORD_WAYS.flatMap(w => Object.keys(w.need))); return [...new Set(l)];
+  }
+  /** 食べ物を畑でまかなうのに、あと何面いるか。半分は、採集と狩りでまかなう */
+  farmLack(residents: number): number { return Math.max(0, Math.ceil((1 + residents) * 0.7) - this.houses('farm').length); }
   /** 物置の材料で建てる */
-  async raise(p: Person, kind: 'bed' | 'shelter', at: GeoPos, rot: number, box: number): Promise<boolean> { const ok = this.camp.houses.length < MAX_HOUSES && await this.trade(Object.entries(HOUSES[kind].recipe.need) as Loot, [], box, (_, l) => { l.push({ id: Math.max(0, ...l.map(h => h.id)) + 1, kind, lat: at.lat, lon: at.lon, rot }); }); if (ok) learn(p, 'build', 0.004); return ok; }
+  async raise(p: Person, kind: 'bed' | 'shelter', at: GeoPos, rot: number, box: number): Promise<boolean> { const ok = this.camp.houses.length < MAX_HOUSES && await this.trade(Object.entries(this.bedNeed(kind)) as Loot, [], box, (_, l) => { l.push({ id: Math.max(0, ...l.map(h => h.id)) + 1, kind, lat: at.lat, lon: at.lon, rot }); }); if (ok) learn(p, 'build', 0.004); return ok; }
   /** 物置の材料でできる、ひもの作り方 */
   private cordWay() { return CORD_WAYS.find(r => Object.entries(r.need).every(([i, n]) => this.has(i, n))); }
   async cord(p: Person, box: number) { const w = this.cordWay(), ok = !!w && await this.trade(Object.entries(w.need) as Loot, [['cord', 1]], box); if (ok) learn(p, 'build', 0.004); return ok; }

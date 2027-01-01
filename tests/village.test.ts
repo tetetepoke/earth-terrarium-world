@@ -1,10 +1,11 @@
 import 'fake-indexeddb/auto';
-import { poured } from '../src/adventure/soil';
+import { cropYield, poured } from '../src/adventure/soil';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Vec3 } from '@et/sim/cubesphere';
 import { CROPS } from '@et/game/village';
 import { peopleForCell, type Person } from '@et/game/people';
+import { ready } from '../src/adventure/guests';
 import { Camp, type House } from '../src/adventure/camp';
 import { type Kind } from '../src/adventure/nature';
 import { VillageWork, type Spring } from '../src/adventure/village';
@@ -33,7 +34,7 @@ describe('村の仕事', () => {
   it('畑：植える・水をやる・収穫する。種と水は物置から。川が近ければ入れ物でくめる', async () => {
     const q = CROPS.berry, { c, v, items } = await town({ berries: q.seedN, bark_container: 1 }, [{}]), p = someone('farm'); let j = v.farmJob(good, false)!; expect(j).toMatchObject({ act: 'sow' }); expect(await v.farm(p, { ...j, seed: 'berry' }, 1)).toBe(true); expect(items().berries).toBeUndefined(); expect(v.farmJob(good, true)).toBeNull();
     c.houses[1].crop!.moist = 0; expect(v.farmJob(good, false)).toBeNull(); j = v.farmJob(good, true)!; expect(j.act).toBe('water'); await v.farm(p, j, 1); expect(c.houses[1].crop!.moist).toBe(poured(c.houses[1].crop!.kind, 0)); expect(items().bark_container).toBe(1);
-    c.houses[1].crop!.growth = 1; j = v.farmJob(good, false)!; expect(await v.farm(p, j, 1)).toEqual([[q.seed, q.yieldN]]); expect(await v.farm(p, j, 1)).toBeNull(); expect(items()[q.seed]).toBe(q.yieldN); expect(v.farmJob(() => 0, false)).toBeNull();
+    c.houses[1].crop!.growth = 1; j = v.farmJob(good, false)!; expect(await v.farm(p, j, 1)).toEqual([[q.seed, cropYield('berry')]]); expect(await v.farm(p, j, 1)).toBeNull(); expect(items()[q.seed]).toBe(cropYield('berry')); expect(v.farmJob(() => 0, false)).toBeNull();
   });
   it('料理：物置の材料が減って、料理が入る。火口が無ければ作れない', async () => {
     const { c, v, items } = await town({ raw_meat: 2 }), p = someone('cook'); expect(v.dish()).toBeNull(); expect(await v.cook(p, 1)).toBeNull(); await v.bring([['dry_grass', 1], ['dry_branch', 3]], 1); const d = v.dish()!; expect(d).toBeTruthy(); const got = await v.cook(p, 1); expect(got).toEqual([[d.id, 1]]); expect(items().raw_meat ?? 0).toBeLessThan(2); expect(items().dry_grass).toBeUndefined(); expect(c.fires[0].lit).toBe(true); expect(c.fires[0].fuel).toBeGreaterThan(30);
@@ -47,5 +48,9 @@ describe('村の記録', () => {
     const { s, c } = await town({ stone: 1 }), p = someone('gather'); p.skill = { gather: 0.4 }; const f = { key: 'a#0', ...P, homeLat: 12, homeLon: 34, p: { ...p, memories: [] } }; expect(validFolk(f)).toBe(true); expect(validFolk({ ...f, p: { ...f.p, job: 'king' } })).toBe(false); expect(validFolk({ ...f, p: { ...f.p, skill: { gather: 9 } } })).toBe(false); await s.change(h => { h.people = [f]; h.items.stone = 1; return []; });
     expect(await c.found('  ', null)).toBe(false); expect(await c.found('川の村', null)).toBe(true); expect(c.village).toMatchObject({ name: '川の村', lat: 12 }); expect(new Camp(await open()).village!.name).toBe('川の村'); expect(whatsAt(s, P)[0]).toContain('川の村'); expect(whatsAt(s, P)[0]).toContain(p.name);
     const t = JSON.stringify(makeBackup([], [], null, new Date(), s.bagRecord, [])); expect(parseBackup(t).bag!.village!.name).toBe('川の村'); const x = JSON.parse(t); x.bag.village.lat = 999; expect(() => parseBackup(JSON.stringify(x))).toThrow();
+  });
+  it('葉が無ければ、枯れ草で小屋を建てる。畑の数と、来る人の数は、食べ物と寝床に合わせる', async () => {
+    const { c, v, items } = await town({ branch: 8, cord: 2, dry_grass: 6 }), p = someone('build'); expect(v.buildJob(2)).toMatchObject({ act: 'raise', kind: 'shelter' }); v.spare = 2; expect(v.buildJob(0)).toMatchObject({ kind: 'shelter' }); v.spare = 0; expect(v.buildJob(0)).toBeNull(); expect(await v.raise(p, 'shelter', { lat: c.village!.lat, lon: c.village!.lon }, 0, 1)).toBe(true); expect(items()).toEqual({}); expect(v.beds().length).toBe(2); expect(v.bedLacks(4)).toEqual(expect.arrayContaining(['branch', 'dry_grass'])); expect(v.farmLack(9)).toBe(7);
+    const T = { pop: 9, food: 3, beds: 3, jobs: {}, shops: 0, safe: 0, tech: 0, tempC: 15, room: true }; expect(ready(T)).toBe(1); expect(ready({ ...T, food: 0 })).toBeCloseTo(0.3); expect(ready({ ...T, beds: 0 })).toBeLessThan(0.5); expect(ready({ ...T, pop: 2, food: 0, beds: 0 })).toBe(1);
   });
 });

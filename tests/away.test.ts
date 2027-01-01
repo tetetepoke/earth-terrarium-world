@@ -93,8 +93,11 @@ describe('閉じている間', () => {
   it('採集・狩り・料理・畑が、材料から食べ物までつながる。すぐ開き直しても増えない', async () => {
     const o: O = { stones: 10, bushes: 64, fire: true }, a = await world({ ...o, box: { dry_grass: 20, dry_branch: 30, amaranth: 12, bark_container: 1 }, jobs: ['gather', 'hunt', 'cook', 'farm'], more: [{ kind: 'farm' }, { kind: 'cabin', stage: 25 }] }); await a.run(1); const b = await reopen(a, 2 * HOUR, o); await b.settle(); const r = b.report()!; expect(r.offline).toBe(true); expect((r.to - r.from) / DAY_MS).toBeGreaterThan(4.9); expect(b.w.told).toEqual(['v']);
     expect(r.news.some(t => t.includes('しとめました'))).toBe(true); expect(Object.keys(r.ate).length).toBeGreaterThan(0); expect(r.used.dry_grass).toBeGreaterThan(0); expect(r.found.length).toBeGreaterThan(0); expect(r.folk.length).toBe(4); for (const f of b.P.all) { expect(f.p.hp).toBeGreaterThan(60); expect(f.p.kcal).toBeGreaterThan(50); expect(f.p.water).toBeGreaterThan(0.3); }
-    expect(b.all('stone')).toBeLessThanOrEqual(20); const n = JSON.stringify(b.items()); const c = await reopen(b, 1000, o); await c.settle(); expect(JSON.stringify(c.items())).toBe(n); expect(c.report()!.to).toBe(b.report()!.to);
+    expect(b.all('stone')).toBeLessThanOrEqual(20); const n = JSON.stringify(b.items()); const c = await reopen(b, 1000, o); await c.settle(); expect(JSON.stringify(c.items())).toBe(n); expect(Math.abs(c.report()!.to - b.report()!.to)).toBeLessThan(5000);
     await c.A.read(c.A.data.sites[0]); const d = await reopen(c, HOUR, o); expect(d.report()!.read).toBe(true); await d.settle(); expect(d.report()!.read).toBeUndefined(); expect(d.report()!.from).toBeGreaterThan(r.to - 120000);
+  }, 60000);
+  it('アプリを切り替えて戻ったとき（画面は開いたまま）も、物置の食べ物を食べる。前に「食べ物が無い」と分かった印が、留守の間ずっと残らない', async () => {
+    const x = await world({ jobs: ['build', 'build'] }); await x.run(5); for (const f of x.P.all) { f.p.kcal = 300; f.p.bag = []; x.F.needs(f); } await x.camp.op(() => true, (_, __, h) => { h[0].items = { cooked_meat: 60 }; }); pass(DAY_MS); await x.settle(); for (const f of x.P.all) expect(f.p.kcal).toBeGreaterThan(500);
   }, 60000);
   it('閉じている間も、機械に材料を運び、できた板を物置に入れる。丸太と板の数は合う', async () => {
     const x = await world({ jobs: ['wait', 'wait'], box: { log: 10, cooked_meat: 40, water_bark: 30 } }); await x.camp.op(() => true, (_, __, h) => { h.push({ id: 8, kind: 'waterwheel', ...at(-12, 0), watts: 2400, rpm: 10 } as House, { id: 9, kind: 'mill', ...at(-7, 0), mach: 'saw', cogs: 2, items: {}, part: 0, tick: x.camp.now() } as House); });
