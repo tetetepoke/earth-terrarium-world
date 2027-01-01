@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CROPS } from '@et/game/village';
-import { bestCrop, plotsFor, spareFor, teams, type Look } from '../src/adventure/plan';
+import { supports, bestCrop, plotsFor, spareFor, teams, type Look } from '../src/adventure/plan';
 import { cropYield, fieldRate, growIn, harvestOf, plotKcal } from '../src/adventure/soil';
 const look = (o: Partial<Look> = {}): Look => ({ n: 20, pop: 20, days: 2, min: 3, aim: 7, tight: false, work: 0, raw: 0, pen: false, due: 0, ready: false, lack: 0, ...o }), sum = (t: ReturnType<typeof teams>) => t.cook + t.farm + t.herd + t.food + t.build + t.mats;
+describe('土地が養える人数', () => { it('実りのよい土地ほど多い。寒い高地や、作物の育たない土地では少ない', () => { expect(supports(0)).toBe(5); expect(supports(300)).toBeGreaterThan(15); expect(supports(300)).toBeLessThan(25); expect(supports(1200)).toBeGreaterThan(60); }); });
 describe('集落全体の計画', () => {
   it('作物は、種があって、その土地でいちばん多くの食べ物を生む物を選ぶ。育たない土地では、選ばない', () => {
     const land = { tempC: 20, suit: 1, soil: 1 }; expect(bestCrop(k => k === 'berry' || k === 'hazel', () => land)!.kind).toBe('hazel'); expect(bestCrop(k => k === 'nettle', () => land)).toBeNull(); expect(bestCrop(() => true, () => ({ ...land, tempC: 3 }))).toBeNull(); expect(bestCrop(() => false, () => land)).toBeNull(); expect(plotKcal('berry', 20, 1)).toBeGreaterThan(plotKcal('berry', 10, 1)); expect(plotKcal('berry', 20, 1, 1.1)).toBeGreaterThan(plotKcal('berry', 20, 1, 0.75));
