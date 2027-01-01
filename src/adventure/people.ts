@@ -5,14 +5,15 @@ import type { Fellow } from './folk-save';
 import { dirToFace, faceToDir, type Vec3 } from '@et/sim/cubesphere';
 import { ITEMS } from '@et/game/data';
 import { MAX_SAVED, type SavedFolk } from './folk-save';
-import { PCELL, bagAdd, eatFromBag, foodKcal, gift, invite, meet, peopleForCell, remember, stepNeeds, talk, type Person } from '@et/game/people';
+import { PCELL, bagAdd, befriend, eatFromBag, foodKcal, gift, invite, meet, peopleForCell, remember, stepNeeds, talk, type Person } from '@et/game/people';
 import type { WorldTerrain } from '../terrain/terrain';
 import { groundRadius } from '../terrain/node';
 import { comb, cross, dot, flat, unit } from '../terrain/vec';
 import { toDir, toGeo } from '../world/geo';
 import type { WorldStore } from '../world/store';
 
-export interface Folk { key: string; p: Fellow; d: Vec3; h: Vec3; home: Vec3; goal: Vec3 | null; /** 着いたらすること */ arrive: (() => void) | null; speed: number; anim: string; animUntil: number; throwAt: number; helpAt: number; /** 村や指示での今の仕事 */ task: Task | null; /** 今、手に持っている道具 */ tool?: string; /** 今、姿を描いているか（folk-view が入れる）。描いていない人は、まとめて動かす */ drawn?: boolean; /** まだ動かしていない時間（画面の秒と、遊びの分） */ owe?: number; oweMin?: number; /** 今の仕事の手つき。動きの音と粒を決める */ craft?: import('./work-view').Craft; /** 働いている設備 */ desk?: number; /** 旅の途中の、歩く速さ */ pace?: number; /** 向く先 */ face?: Vec3; /** 遠くにいて、away.ts が進めている */ away?: boolean }
+/** 話すと、さびしさがやわらぐ */ export const chat = (p: Pick<Fellow, 'social'>) => { p.social = Math.min(100, p.social + 30); };
+export interface Folk { key: string; /** 話しに行く相手 */ pal?: Folk; /** 火のそばへ休みに行く */ warm?: boolean; p: Fellow; d: Vec3; h: Vec3; home: Vec3; goal: Vec3 | null; /** 着いたらすること */ arrive: (() => void) | null; speed: number; anim: string; animUntil: number; throwAt: number; helpAt: number; /** 村や指示での今の仕事 */ task: Task | null; /** 今、手に持っている道具 */ tool?: string; /** 今、姿を描いているか（folk-view が入れる）。描いていない人は、まとめて動かす */ drawn?: boolean; /** まだ動かしていない時間（画面の秒と、遊びの分） */ owe?: number; oweMin?: number; /** 今の仕事の手つき。動きの音と粒を決める */ craft?: import('./work-view').Craft; /** 働いている設備 */ desk?: number; /** 旅の途中の、歩く速さ */ pace?: number; /** 向く先 */ face?: Vec3; /** 遠くにいて、away.ts が進めている */ away?: boolean }
 /** 行って、着いたら reach。at が null になったらやめる */
 export interface Task { at: () => Vec3 | null; stop: number; speed: number; until: number; reach: () => void; /** 遠くの人のための近道：どこで、何秒かけて、何をするか */ quick?: { sec: number; end: () => Promise<unknown>; text: string; eat?: boolean } }
 /** 人が暮らす区画の細かさ（約1.2 km 四方）と、動かす距離、いっしょに来られる人数 */
@@ -25,7 +26,7 @@ export const tipFor = (p: Person, day: number) => TIPS[Math.abs(p.id * 7 + day *
 
 type Hour = number;
 export interface Scene { me: Vec3; day: number; hour: Hour; asleep: boolean; /** 戦っている相手。傷ついたか怒っているときだけ */ foe: { d: Vec3; hit: (damage: number) => boolean; name: string } | null }
-export interface Help { /** 近くで採れる物を1つ選ぶ */ find: (from: Vec3) => { at: Vec3; take: () => Promise<string | null> } | null; /** 村に住む人の、次の仕事 */ work?: (f: Folk) => Task | null; /** おなかがすいた住民が、物置から食べる */ eat?: (f: Folk) => void; /** 作業の指示を受けているか */ duty?: (f: Folk) => boolean; /** 水・食べ物・休みが要るとき。あれば eat の代わりに使い、歩いて行く */ needs?: (f: Folk) => Task | null }
+export interface Help { /** 近くで採れる物を1つ選ぶ */ find: (from: Vec3) => { at: Vec3; take: () => Promise<string | null> } | null; /** 村に住む人の、次の仕事 */ work?: (f: Folk) => Task | null; /** おなかがすいた住民が、物置から食べる */ eat?: (f: Folk) => void; /** 作業の指示を受けているか */ duty?: (f: Folk) => boolean; /** 集まって休める火 */ hearth?: () => Vec3 | null; /** 水・食べ物・休みが要るとき。あれば eat の代わりに使い、歩いて行く */ needs?: (f: Folk) => Task | null }
 /** のどの渇きと体力。食べ物も水も無いと弱るが、倒れはしない */
 export function body(p: Fellow, min: number, work: boolean) { p.water = Math.max(0, (p.water ?? 3) - min * (work ? 2.6 : 1.8) / 1440); const bad = p.water <= 0 || p.kcal <= 0; p.hp = Math.max(bad ? 20 : 0, Math.min(100, (p.hp ?? 100) + min * (bad ? -100 / 2880 : p.doing === 'sleep' ? 100 / 480 : 100 / 1440))); }
 export class People {
@@ -125,9 +126,22 @@ export class People {
         if (!duty) f.tool = undefined; if ((p.job || duty || help.needs) && now > f.throwAt) { f.throwAt = now + (duty ? 0.3 : 5); f.task = (duty ? null : help.needs?.(f)) ?? (duty || p.job ? help.work?.(f) : null) ?? null; if ((p.doing as string) === 'sleep') continue; if (f.task) { f.goal = null; continue; } }
       }
       if (p.doing === 'sleep') { f.task = null; if (this.walk(f, f.home, 2, 1.4, dt, push)) f.speed = 0; continue; } if (far < 5) { f.speed = 0; f.h = flat(comb([f.h, 1], [flat(comb([s.me, 1], [f.d, -1], [f.h, 1e-12]), f.d), dt * 5]), f.d); continue; } // 近づくと、こちらを見る
-      if (f.goal) { if (this.walk(f, f.goal, 0.6, f.pace ?? 1.3, dt, push)) { f.goal = null; p.think = 4 + this.rnd() * 9; } }
-      else if ((p.think -= dt) <= 0) { const a = this.rnd() * 6.28, r = 2.5 + this.rnd() * 11, n = flat([1, 0.2, 0.3], f.home), g = unit(comb([f.home, 1], [n, Math.cos(a) * r / this.T.R], [cross(n, f.home), Math.sin(a) * r / this.T.R])); if (groundRadius(this.T, g).water === null) f.goal = g; p.think = 5; }
+      if (f.goal) { if (this.walk(f, f.goal, f.pal || f.warm ? 1.4 : 0.6, f.pace ?? 1.3, dt, push)) { f.goal = null; p.think = 4 + this.rnd() * 9; this.pause(f); } }
+      else if ((p.think -= dt) <= 0) { if (live && this.leisure(f, help)) continue; const a = this.rnd() * 6.28, r = 2.5 + this.rnd() * 11, n = flat([1, 0.2, 0.3], f.home), g = unit(comb([f.home, 1], [n, Math.cos(a) * r / this.T.R], [cross(n, f.home), Math.sin(a) * r / this.T.R])); if (groundRadius(this.T, g).water === null) f.goal = g; p.think = 5; }
     }
+  }
+  // ---------- 手のあいている住民 ----------
+  /** 仕事も用事も無く、起きている住民か */
+  private idle(f: Folk) { return f.p.role === 'resident' && !f.away && !f.task && !f.pal && f.p.doing !== 'sleep' && this.now >= f.animUntil; }
+  /** 次のひま時間を決める：近くのひまな人と話す・火のそばで座る。どちらでもなければ、散歩。1人が数秒に1度だけ呼ぶ */
+  private leisure(f: Folk, help: Help): boolean {
+    const r = this.rnd(); f.pal = undefined; f.warm = false; if (r < (f.p.social < 50 ? 0.7 : 0.35)) { let g: Folk | null = null, n = 25; for (const x of this.all) { if (x === f || !this.idle(x)) continue; const d = this.gap(x.d, f.d); if (d < n) { n = d; g = x; } } if (g) { g.goal = null; g.p.think = 30; f.pal = g; f.goal = g.d; f.p.think = 5; return true; } }
+    const at = r > 0.75 ? help.hearth?.() : null; if (at && this.gap(at, f.home) < 120) { f.goal = at; f.warm = true; f.p.think = 5; return true; } return false;
+  }
+  /** 着いた所で、話したり座ったりする。話すと、さびしさがやわらぎ、仲がよくなる */
+  private pause(f: Folk) {
+    const g = f.pal, sec = 7 + this.rnd() * 8; f.pal = undefined; if (g) { if (!this.idle(g) || this.gap(g.d, f.d) > 4) { g.p.think = Math.min(g.p.think, 3); return; } const sit = this.rnd() < 0.3; for (const [a, b] of [[f, g], [g, f]] as const) { a.face = b.d; a.anim = sit ? 'Sit' : 'Idle'; a.animUntil = this.now + sec; a.goal = null; a.p.think = 2 + this.rnd() * 5; chat(a.p); } befriend(f.p, g.p, 1); }
+    else if (f.warm) { f.warm = false; f.anim = 'Sit'; f.animUntil = this.now + sec * 1.6; f.p.think = 3; }
   }
   // ---------- 話す・あげる・誘う ----------
   /** 1人を変えて、いっしょに保存する。保存できなければ元に戻す */

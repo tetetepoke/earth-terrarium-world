@@ -12,6 +12,7 @@ import { CORD_WAYS, digBonus, digger } from './craft';
 import { fodderDays, fodderOf } from './keep';
 import { SOGGY, type Kind, type Nature } from './nature';
 import { toDir, type GeoPos } from '../world/geo';
+import { givable, styleOf } from './weapons';
 
 export type Work = 'gather' | 'farm' | 'hunt' | 'cook' | 'herd' | 'build';
 export const WORKS: { id: Work; icon: string; name: string; note: string }[] = [
@@ -28,6 +29,7 @@ export const MAX_RESIDENTS = 40, FREE_ROOM = 12;
 const foodOk = (id: string) => foodKcal(id) > 0 && !ITEMS[id].food?.rawRisk;
 export type Loot = [string, number][];
 export interface Spring { id: string; k: Kind; at: Vec3 }
+/** 同じ物をまとめる */ const add = (l: Loot): Loot => { const o: Record<string, number> = {}; for (const [i, n] of l) o[i] = (o[i] ?? 0) + n; return Object.entries(o); };
 const say = (l: Loot) => l.map(([i, n]) => `${ITEMS[i].name}×${n}`).join('・');
 export { say as lootText };
 
@@ -72,7 +74,18 @@ export class VillageWork {
   /** 刃物なしで採れる物。木材は1つずつ。腕がよいと多く採れる（2倍まで） */
   private yieldOf(s: Spring, p: Person): { items: Loot; stock: Record<string, number> } { const stock = this.nature.stock(s.id, s.k), items: Loot = [], more = 1 + skillOf(p, 'gather'), b = this.blade(); for (const q of s.k.parts) { if ((q.blade && !b) || !ITEMS[q.item] || (this.nature.wet && SOGGY.has(q.item))) continue; const n = Math.min(Math.floor(stock[q.item]), Math.round((q.axe ? 1 : q.take) * more)); if (n > 0) { stock[q.item] -= n; items.push([q.item, n]); } } return { items, stock }; }
   worth(s: Spring, p: Person) { return this.yieldOf(s, p).items.length > 0; }
-  async gather(p: Person, s: Spring, box: number): Promise<Loot | null> { let got = this.yieldOf(s, p); if (!got.items.length) return null; const ok = await this.trade([], got.items, box, undefined, () => { const now = this.yieldOf(s, p); return JSON.stringify(now.items) === JSON.stringify(got.items) ? [{ id: s.id, stock: now.stock }] : false; }); if (!ok) return null; learn(p, 'gather', 0.004); return got.items; }
+  /** ほかの人が向かっている草木は選ばない */ open(s: Spring, who: string) { return !this.taken(`s:${s.id}`, who); }
+  /** 1回の採集で回る草木の数。手で持てる分で3か所。樹皮の入れ物かつぼがあると2つ、慣れると2つまでふえる */
+  stops(p: Person) { return 3 + (['bark_container', 'ware', 'jar'].some(i => this.has(i)) ? 2 : 0) + Math.round(skillOf(p, 'gather') * 2); }
+  /** はじめの草木から、25 m ずつ近い所をつないで、1回で回る道すじを決める。l：まわりの草木。ok：採りたい物か */
+  round(first: Spring, p: Person, who: string, l: readonly Spring[], ok: (s: Spring) => boolean): Spring[] {
+    const way = [first], dist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * this.R, near = l.map(s => ({ s, d: dist(s.at, first.at) })).filter(x => x.s.id !== first.id && x.d < 45).sort((a, b) => a.d - b.d).slice(0, 24).map(x => x.s);
+    for (const n = this.stops(p); way.length < n;) { const at = way[way.length - 1].at, s = near.filter(x => !way.includes(x) && dist(x.at, at) < 25 && this.open(x, who) && ok(x) && this.worth(x, p)).sort((a, b) => dist(a.at, at) - dist(b.at, at))[0]; if (!s) break; way.push(s); } for (const s of way) this.hold(`s:${s.id}`, who, 20); return way;
+  }
+  async gather(p: Person, s: Spring | Spring[], box: number): Promise<Loot | null> {
+    const l = [s].flat(), pick = () => l.map(x => ({ id: x.id, ...this.yieldOf(x, p) })).filter(x => x.items.length), got = pick(); for (const x of l) this.drop(`s:${x.id}`); if (!got.length) return null; const sum = add(got.flatMap(x => x.items)), sign = (g: typeof got) => JSON.stringify(g.map(x => [x.id, x.items]));
+    const ok = await this.trade([], sum, box, undefined, () => { const now = pick(); return sign(now) === sign(got) ? now.map(x => ({ id: x.id, stock: x.stock })) : false; }); if (!ok) return null; learn(p, 'gather', 0.003 + got.length * 0.001); return sum;
+  }
   /** 畑ですること。suit：その土地で育つか。wet：水をくめる所が近いか。who：引き受ける人（ほかの人が向かっている畑は選ばない）。from：いちばん近い所から */
   farmJob(suit: (h: House, kind: string) => number, wet: boolean, who = '', from?: Vec3): { farm: House; act: 'reap' | 'water' | 'sow'; seed?: string } | null {
     const l = this.houses('farm').filter(h => !this.taken(`plot:${h.id}`, who)); if (from) l.sort((a, b) => this.gap(a, from) - this.gap(b, from)); const ripe = l.find(h => h.crop && h.crop.growth >= 1); if (ripe) return { farm: ripe, act: 'reap' }; const dry = l.find(h => this.thirsty(h)); if (dry && this.canWater(wet)) return { farm: dry, act: 'water' };
@@ -93,9 +106,11 @@ export class VillageWork {
   }
   /** 物置の材料で、直火で作れる料理。食べられる分がいちばん増える物から（生の肉や魚は、焼くと食べられる）。good：食べられる分が増える物だけ */
   dish(good = false): (typeof DISHES)[number] | null { const s = this.stock(), f = this.fire(); if (!f || !(f.lit || s.dry_grass > 0)) return null; const gain = (d: (typeof DISHES)[number]) => foodKcal(d.id) - Object.entries(d.ingredients).reduce((a, [i, n]) => a + (foodOk(i) ? foodKcal(i) * n! : 0), 0); return DISHES.filter(d => d.methods.includes('grill') && Object.entries(d.ingredients).every(([i, n]) => this.has(i, n! + this.seeds(i)))).map(d => ({ d, v: gain(d) })).filter(x => !good || x.v >= 60).sort((a, b) => b.v - a.v)[0]?.d ?? null; }
+  /** 1回に火にかける数。3つから、慣れると6つまで。材料のある分だけ */
+  batch(p: Person, d = this.dish()): number { let k = d ? 3 + Math.round(skillOf(p, 'cook') * 3) : 0; while (k > 1 && !Object.entries(d!.ingredients).every(([i, n]) => this.has(i, n! * k + this.seeds(i)))) k--; return k; }
   async cook(p: Person, box: number): Promise<Loot | null> {
-    const d = this.dish(), f = this.fire(); if (!d || !f) return null; const out: Loot = Object.entries(d.ingredients).map(([i, n]) => [i, n!]); let lit = f.lit, fuel = f.fuel; if (!lit) { out.push(['dry_grass', 1]); lit = true; fuel = Math.max(fuel, 30); } if (fuel < 60 && this.has('dry_branch', 1 + (out.find(o => o[0] === 'dry_branch')?.[1] ?? 0))) { out.push(['dry_branch', 1]); fuel += 40; }
-    const made = this.rnd() < 0.6 + skillOf(p, 'cook') * 0.4 ? d.id : 'mixed_grill', got: Loot = [[made, 1]]; if (!await this.trade(out, got, box, l => { const x = l.find(y => y.id === f.id); if (x) { x.lit = lit; x.fuel = fuel; } })) return null; learn(p, 'cook', 0.004); return got;
+    const d = this.dish(), f = this.fire(); if (!d || !f) return null; const k = this.batch(p, d), out: Loot = Object.entries(d.ingredients).map(([i, n]) => [i, n! * k]); let lit = f.lit, fuel = f.fuel; if (!lit) { out.push(['dry_grass', 1]); lit = true; fuel = Math.max(fuel, 30); } if (fuel < 60 && this.has('dry_branch', 1 + (out.find(o => o[0] === 'dry_branch')?.[1] ?? 0))) { out.push(['dry_branch', 1]); fuel += 40; }
+    const made = Array.from({ length: k }, () => [this.rnd() < 0.6 + skillOf(p, 'cook') * 0.4 ? d.id : 'mixed_grill', 1] as [string, number]), got = add(made); if (!await this.trade(out, got, box, l => { const x = l.find(y => y.id === f.id); if (x) { x.lit = lit; x.fuel = fuel; } })) return null; learn(p, 'cook', 0.003 + k * 0.001); return got;
   }
   /** 囲いの仕事：卵のある囲い、えさが2日分を切った囲い（物置にえさがあるとき） */
   penJob(): House | null { const l = this.houses().filter(isPen); return l.find(h => (h.items?.egg ?? 0) > 0) ?? l.find(h => h.herd?.length && fodderDays(h) < 2 && fodderOf(h).some(i => this.has(i))) ?? null; }
@@ -142,7 +157,9 @@ export class VillageWork {
     const now = () => this.camp.houses.find(h => h.id === id && h.kind === 'cabin')?.stage ?? CABIN_STAGES, s = now(); if (s >= CABIN_STAGES) return null; const ok = await this.trade(s < CABIN_LOGS ? [['log', 1]] : Object.entries(ROOF) as Loot, [], box, (_, l) => { const h = l.find(x => x.id === id); if (h) h.stage = s + 1; }, () => now() === s ? [] : false); if (!ok) return null; learn(p, 'build', 0.004); return s + 1 === CABIN_STAGES ? 'done' : 'on';
   }
   /** 解体した獲物を物置に入れる */
-  async bring(loot: Loot, box: number) { return await this.trade([], loot, box) ? loot : null; }
+  async bring(loot: Loot, box: number) { const a = this.bow()?.ammo, out: Loot = a ? [[a, 1]] : []; return await this.trade(out, loot, box) || (a && await this.trade([], loot, box)) ? loot : null; }
+  /** 狩りに借りて行ける弓など。矢があるときだけ。しとめるたびに、矢を1本使う */
+  bow(): { id: string; ammo: string } | null { const s = this.stock(); return givable(s).map(id => ({ id, S: styleOf(id) })).filter(x => !x.S.close && x.S.flies && x.S.flies !== 'spear' && s[x.S.flies] > 0).sort((a, b) => b.S.aim - a.S.aim).map(x => ({ id: x.id, ammo: x.S.flies! }))[0] ?? null; }
   /** 来た人に出す、食べ物1食分。いちばん多くある物から */ async meal(): Promise<boolean> { const s = this.stock(), e = Object.keys(s).filter(i => foodOk(i) && foodKcal(i) > 0 && s[i] - Math.ceil(400 / foodKcal(i)) > this.seeds(i)).sort((a, b) => s[b] * foodKcal(b) - s[a] * foodKcal(a))[0], b = this.box(); return !!e && !!b && await this.trade([[e, Math.ceil(400 / foodKcal(e))]], [], b.id); }
   /** その食べ物を、食べずに種としてとっておく数。食べる物がほかに無いときだけ、食べてしまう */ seeds(i: string) { return this.keep[i] ?? 0; }
   /** おなかがすいたら、物置の食べ物を1つ食べる。生肉は食べない */

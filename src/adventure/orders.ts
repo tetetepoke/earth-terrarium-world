@@ -64,7 +64,8 @@ const train = (p: Fellow, k: Craft, d = 0.003) => { p.skill = { ...p.skill, [k]:
 /** 体の具合による働きの速さ */
 export const vigor = (p: Fellow) => (p.kcal < 500 ? 0.6 : 1) * ((p.water ?? 3) < 0.5 ? 0.6 : 1) * (p.energy < 20 ? 0.7 : 1) * ((p.hp ?? 100) < 40 ? 0.5 : 1);
 /** 主人公と比べた速さ */ const PACE = 0.5;
-const speedOf = (p: Fellow, k: Craft) => PACE * (0.6 + 0.8 * apt(p, k)) * vigor(p);
+/** 経験で 0.4〜1倍（主人公と同じ）まで速くなる */ export const speedOf = (p: Fellow, k: Craft) => PACE * (0.7 + 1.3 * apt(p, k)) * vigor(p);
+/** いっしょに働く人がいると、声をかけ合い、支え合って、1人につき1割（3割まで）速い */ export const together = (n: number) => 1 + Math.min(3, Math.max(0, n - 1)) * 0.1;
 const safe = (i: string) => foodKcal(i) > 0 && !ITEMS[i].food?.rawRisk;
 /** 1回の食事で食べる数。おなかが足りるまで、12個まで */ const meal = (p: Fellow, i: string, have: number) => Math.max(0, Math.min(have, 12, Math.max(1, Math.floor((1400 - p.kcal) / foodKcal(i)))));
 /** 畑の種になる食べ物。少し残しておく */ const SEEDS = new Set(Object.values(CROPS).map(c => c.seed as string));
@@ -160,8 +161,8 @@ export class Foreman {
   private wear(p: Fellow, i: string, n = 1): boolean { const max = ITEMS[i]?.durability; if (!max || !p.bag.some(b => b[0] === i)) return false; const w = (p.wear?.[i] ?? 0) + n; if (w < max) { p.wear = { ...p.wear, [i]: w }; return false; } bagRemove(p, i as never, 1); p.wear = { ...p.wear }; delete p.wear[i]; return true; }
   /** 歩いて行き、sec 秒の動きのあとで end をする */
   private go(f: Folk, at: Vec3, stop: number, anim: string, sec: number, tool: string | null, text: string, end: () => Promise<unknown>): Task {
-    if (!text.endsWith('仕事をしている')) f.craft = /を建てている$/.test(text) ? 'knock' : undefined; const site = /て(いる)/.test(text) && !/運|積|飲|食/.test(text) && this.gap(f.d, at) > stop + 0.5; this.doing.set(f.key, site ? '持ち場へ向かっている' : text); return { quick: { sec: sec / Math.max(0.3, vigor(f.p)), end, text }, at: () => at, stop, speed: 1.9, until: this.h.clock() + 180, reach: () => {
-      this.doing.set(f.key, text); if (tool) f.tool = tool; const t = this.h.clock(), s = sec / Math.max(0.3, vigor(f.p)); f.anim = anim; f.animUntil = t + s; const to = comb([at, 1], [f.d, -1]); if (Math.hypot(...to) * this.h.R > 0.3) f.face = at;
+    if (!text.endsWith('仕事をしている')) f.craft = /を建てている$/.test(text) ? 'knock' : undefined; const site = /て(いる)/.test(text) && !/運|積|飲|食/.test(text) && this.gap(f.d, at) > stop + 0.5; this.doing.set(f.key, site ? '持ち場へ向かっている' : text); const rate = Math.max(0.3, vigor(f.p)) * (anim === 'Swing' || text.endsWith('仕事をしている') ? together(this.of(f)?.who.length ?? 1) : 1); return { quick: { sec: sec / rate, end, text }, at: () => at, stop, speed: 1.9, until: this.h.clock() + 180, reach: () => {
+      this.doing.set(f.key, text); if (tool) f.tool = tool; const t = this.h.clock(), s = sec / rate; f.anim = anim; f.animUntil = t + s; const to = comb([at, 1], [f.d, -1]); if (Math.hypot(...to) * this.h.R > 0.3) f.face = at;
       f.task = { at: () => f.d, stop: 99, speed: 0, until: t + s + 60, reach: () => { f.task = null; f.throwAt = this.h.clock() + 0.2; if (this.busy.has(f.key)) return; void end().catch(e => { this.drop(f); f.throwAt = this.h.clock() + 10; this.h.oops(e); }); } };
     } };
   }

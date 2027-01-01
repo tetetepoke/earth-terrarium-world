@@ -9,6 +9,7 @@ import { ready } from '../src/adventure/guests';
 import { Camp, type House } from '../src/adventure/camp';
 import { type Kind } from '../src/adventure/nature';
 import { VillageWork, type Spring } from '../src/adventure/village';
+import { chase } from '../src/adventure/away';
 import { validFolk } from '../src/adventure/folk-save';
 import { whatsAt } from '../src/world/trail';
 import { makeBackup, parseBackup } from '../src/world/backup';
@@ -37,7 +38,17 @@ describe('村の仕事', () => {
     c.houses[1].crop!.growth = 1; j = v.farmJob(good, false)!; const sk = harvestOf('berry', { skill: skillOf(p, 'farm') }); expect(sk).toBeGreaterThanOrEqual(cropYield('berry')); expect(await v.farm(p, j, 1)).toEqual([[q.seed, sk]]); expect(await v.farm(p, j, 1)).toBeNull(); expect(items()[q.seed]).toBe(sk); expect(v.farmJob(() => 0, false)).toBeNull();
   });
   it('料理：物置の材料が減って、料理が入る。火口が無ければ作れない', async () => {
-    const { c, v, items } = await town({ raw_meat: 2 }), p = someone('cook'); expect(v.dish()).toBeNull(); expect(await v.cook(p, 1)).toBeNull(); await v.bring([['dry_grass', 1], ['dry_branch', 3]], 1); const d = v.dish()!; expect(d).toBeTruthy(); const got = await v.cook(p, 1); expect(got).toEqual([[d.id, 1]]); expect(items().raw_meat ?? 0).toBeLessThan(2); expect(items().dry_grass).toBeUndefined(); expect(c.fires[0].lit).toBe(true); expect(c.fires[0].fuel).toBeGreaterThan(30);
+    const { c, v, items } = await town({ raw_meat: 2 }), p = someone('cook'); expect(v.dish()).toBeNull(); expect(await v.cook(p, 1)).toBeNull(); await v.bring([['dry_grass', 1], ['dry_branch', 3]], 1); const d = v.dish()!; expect(d).toBeTruthy(); const got = await v.cook(p, 1); expect(got).toEqual([[d.id, 2]]); /* 材料のある分を、まとめて焼く */ expect(items().raw_meat ?? 0).toBe(0); expect(items().dry_grass).toBeUndefined(); expect(c.fires[0].lit).toBe(true); expect(c.fires[0].fuel).toBeGreaterThan(30);
+  });
+  it('採集は、近くの草木を続けて回る。入れ物と慣れで、回る数がふえる。ほかの人が向かう草木と、遠い草木は選ばない', async () => {
+    const { v, items, s } = await town(), p = someone('gather'), q = { ...someone('gather'), skill: { gather: 1 } }, at = (m: number) => toDir({ lat: P.lat + m / 111195, lon: P.lon }) as Vec3, l = [0, 10, 20, 30, 40, 400].map((m, i) => ({ ...spring(i + 1), at: at(m) })); p.skill = { gather: 0.1 };
+    expect(v.stops(p)).toBe(3); expect(v.stops(q)).toBe(5); const a = v.round(l[0], p, 'a', l, () => true); expect(a.map(x => x.id)).toEqual([l[0], l[1], l[2]].map(x => x.id)); expect(v.open(l[1], 'b')).toBe(false); expect(v.round(l[3], q, 'b', l, () => true).map(x => x.id)).toEqual([l[3].id, l[4].id]);
+    const got = await v.gather(p, a, 1); expect(got).toEqual([['dry_branch', 3], ['berries', 6]]); expect(items()).toEqual({ dry_branch: 3, berries: 6 }); for (const x of a) expect(s.taken.get(x.id)!.stock.berries).toBe(2); expect(v.open(l[1], 'b')).toBe(true); await v.bring([['bark_container', 1]], 1); expect(v.stops(p)).toBe(5);
+  });
+  it('料理は、慣れるほど1回に多く焼ける。まいておく種は、まとめて焼くときも残す', async () => { const { v } = await town({ acorn: 30, dry_grass: 3 }), p = someone('cook'); p.skill = { cook: 0 }; const d = v.dish()!; expect(d.id).toBe('roast_acorn'); expect(v.batch(p, d)).toBe(3); p.skill = { cook: 1 }; expect(v.batch(p, d)).toBe(6); v.keep = { acorn: 28 }; expect(v.batch(p, d)).toBe(2); });
+  it('狩りには、矢があれば物置の弓を借りる。しとめるたびに、矢が1本減る。道具・腕・人数で当たりやすくなる', async () => {
+    const { v, items } = await town({ bow: 1, arrow: 1 }); expect(v.bow()).toEqual({ id: 'bow', ammo: 'arrow' }); expect(await v.bring([['raw_meat', 2]], 1)).toEqual([['raw_meat', 2]]); expect(items()).toEqual({ bow: 1, raw_meat: 2 }); expect(v.bow()).toBeNull(); expect(await v.bring([['raw_meat', 1]], 1)).toBeTruthy();
+    const base = chase(0.2, 0.5, 0.2, 0); expect(chase(0.42, 0.5, 0.2, 0)).toBeGreaterThan(base); expect(chase(0.2, 0.5, 0.9, 0)).toBeGreaterThan(base); expect(chase(0.2, 0.5, 0.2, 2)).toBeCloseTo(base + 0.1); expect(chase(0.2, 0.5, 0.2, 9)).toBeCloseTo(base + 0.15);
   });
   it('釣った魚も、村の料理になり、住民が食べる', async () => { const { v, items } = await town({ raw_fish: 2, dry_grass: 1, dry_branch: 3 }), p = someone('cook'), d = v.dish()!; expect(d).toBeTruthy(); await v.cook(p, 1); const dish = Object.keys(items()).find(i => /fish/.test(i) && i !== 'raw_fish')!; expect(dish).toBeTruthy(); p.bag = []; p.kcal = 300; expect(await v.eat(p)).toBe(dish); });
   it('おなかがすくと物置から食べる。生肉は食べない', async () => { const { v, items } = await town({ raw_meat: 1, cooked_meat: 1 }), p = someone('gather'); p.bag = []; p.kcal = 300; expect(await v.eat(p)).toBe('cooked_meat'); expect(p.kcal).toBeGreaterThan(300); expect(await v.eat(p)).toBeNull(); expect(items()).toEqual({ raw_meat: 1 }); });

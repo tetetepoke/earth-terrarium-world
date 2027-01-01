@@ -68,6 +68,13 @@ describe('仲間の手伝い', () => {
   it('臆病な人は、当てにくい', async () => { const { P } = await mate(0, () => 0.3); let n = 0; run(P, 30, scene({ foe: { d: unit(comb([ME, 1], [LOOK, 8 / T.R])), name: 'シカ', hit: () => { n++; return false; } } })); expect(n).toBe(0); });
   it('ときどき近くの物を集めてくれる', async () => { const { P } = await mate(); let n = 0; const help: Help = { find: () => ({ at: unit(comb([ME, 1], [LOOK, 7 / T.R])), take: async () => { n++; return '木の実×2'; } }) }; run(P, 200, scene(), help); await Promise.resolve(); expect(n).toBeGreaterThanOrEqual(2); expect(n).toBeLessThanOrEqual(6); });
 });
+describe('手のあいている住民', () => {
+  it('ひまな人どうしは、歩み寄って向き合い、話すとさびしさがやわらぐ。火のそばにも座る。仕事があれば、仕事をする', async () => {
+    const P = new People(T, await open()); P.first(ME, LOOK); const one = P.all[0], two = { ...one, key: 'z#2', p: structuredClone(one.p) }; P.all.splice(0, P.all.length, one, two); const at = (m: number) => unit(comb([ME, 1], [LOOK, m / T.R])); P.all.forEach((f, i) => { f.d = f.home = at(20 + i * 8); f.p.role = 'resident'; f.p.job = null; f.p.social = 20; f.p.think = i; f.p.id = 50 + i; f.p.energy = 90; f.p.kcal = 2000; });
+    let met = false, sat = false; const fire = at(24), help: Help = { ...NONE, hearth: () => fire, needs: () => null }; for (let t = 0; t < 240; t += 0.05) { P.step(0.05, 0.05, 100 + t, scene({ me: at(-15) }), help, stay); if (P.all.every(f => f.face && 100 + t < f.animUntil) && gap(one.d, two.d) < 4) met = true; if (P.all.some(f => f.anim === 'Sit' && 100 + t < f.animUntil && gap(f.d, fire) < 2.5)) sat = true; }
+    expect(met).toBe(true); expect(sat).toBe(true); expect(Math.min(one.p.social, two.p.social)).toBeGreaterThan(40); let asked = 0; one.p.job = 'gather'; run(P, 20, scene({ me: at(-15) }), { ...help, work: f => { if (f === one) asked++; return null; } }, 400); expect(asked).toBeGreaterThan(0);
+  });
+});
 describe('記録', () => {
   it('控えに入り、戻せる。前の版の記録も読める。壊れた記録は受け取らない', async () => {
     const s = await open(), P = new People(T, s); await give(s, { stone: 1 }); expect(s.folk).toEqual([]); P.first(ME, LOOK); await befriend(P, P.all[0]); await P.save(true); const text = JSON.stringify(makeBackup(s.places, [...s.found.values()], null, new Date(), s.bagRecord, [...s.taken.values()])), b = parseBackup(text); expect(b.bag!.people).toHaveLength(1);

@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Vec3 } from '@et/sim/cubesphere';
 import { parseEarth } from '@et/earth/data';
 import { ALL_SPECIES, plantById } from '@et/game/catalog';
-import { peopleForCell } from '@et/game/people';
+import { foodKcal, peopleForCell } from '@et/game/people';
 import { parseGeo } from '../src/earth/geo-data';
-import { AwayLife, MAX_DAYS } from '../src/adventure/away';
-import { validAway } from '../src/adventure/away-save';
+import { AwayLife, MAX_DAYS, digest } from '../src/adventure/away';
+import { validAway, type Report } from '../src/adventure/away-save';
 import { Camp, type House } from '../src/adventure/camp';
 import { Digging } from '../src/adventure/dig';
 import { litres } from '../src/adventure/dig-tools';
@@ -115,7 +115,12 @@ describe('閉じている間', () => {
     const s = new WorldStore(); await s.open(); expect(s.camp.houses[0].items?.stone ?? 0).toBeLessThanOrEqual(1); expect([...s.taken.values()].length).toBeLessThanOrEqual(1); const c = await world({ ...o, again: s }); await c.settle(); const left = c.plants.reduce((n, p) => n + c.nature.stock(p.id, p.k!).stone, 0); expect(left + c.all('stone')).toBe(400);
   }, 60000);
   it('「止める」にすると、閉じている間は食べも働きもしない。遠くでの仕事は続く', async () => {
-    const o: O = { stones: 40 }, a = await world({ ...o, box: {}, jobs: ['gather'] }); await a.run(1); await a.A.setOff(true); const b = await reopen(a, 5 * HOUR, o), k = b.P.all[0].p.kcal; await b.settle(); expect(b.items().stone ?? 0).toBeLessThanOrEqual(1); expect(b.P.all[0].p.kcal).toBeCloseTo(k, 0); await b.run(200, () => false, 1); expect(b.items().stone).toBeGreaterThan(1); pass(5 * HOUR); const n = b.items().stone; await b.settle(); expect(b.items().stone).toBeLessThanOrEqual(n + 1); await b.A.setOff(false); expect(b.s.away!.off).toBeUndefined();
+    const o: O = { stones: 40 }, a = await world({ ...o, box: {}, jobs: ['gather'] }); await a.run(1); await a.A.setOff(true); const b = await reopen(a, 5 * HOUR, o), k = b.P.all[0].p.kcal; await b.settle(); expect(b.items().stone ?? 0).toBeLessThanOrEqual(1); expect(b.P.all[0].p.kcal).toBeCloseTo(k, 0); await b.run(200, () => false, 1); expect(b.items().stone).toBeGreaterThan(1); pass(5 * HOUR); const n = b.items().stone; await b.settle(); expect(b.items().stone).toBeLessThanOrEqual(n + 7); /* 向かっていた1回分（1人が回るのは7か所まで）だけ */ await b.A.setOff(false); expect(b.s.away!.off).toBeUndefined();
+  });
+  it('報告：完成した物・作った物・増えた物・減った物に分ける。食べ物は、食べた分を引いて日数にする。前の形の報告も読める', () => {
+    const r: Report = { from: 0, to: 1, news: ['🔨 たろが、簡易住居を建てました', '🌱 はなが、畑を作りました', '🔥 はなが、焚き火を作りました', '🏹 たろが、ノロジカをしとめました', '🏹 はなが、ノロジカをしとめました', '石斧がこわれました'], got: { walnut: 50, log: 3, raw_meat: 9 }, ate: { walnut: 10 }, used: { log: 5 }, found: [], why: [], folk: [], built: { shelter: 2, farm: 1 }, made: { stone_axe: 1 } };
+    const g = digest(r, 2); expect(g.plus).toEqual({ walnut: 40, raw_meat: 9 }); expect(g.minus).toEqual({ log: 2 }); expect(g.days).toBeCloseTo(40 * foodKcal('walnut') / 4000); expect(g.news).toEqual(['🔥 はなが、焚き火を作りました', '石斧がこわれました', '🏹 狩りの獲物：ノロジカ']); const { built: _, made: __, ...old } = r; expect(digest(old, 2).news[0]).toContain('簡易住居');
+    expect(validAway({ sites: [{ id: 'v', lat: 1, lon: 2, report: r }] })).toBe(true); expect(validAway({ sites: [{ id: 'v', lat: 1, lon: 2, report: old }] })).toBe(true); expect(validAway({ sites: [{ id: 'v', lat: 1, lon: 2, report: { ...r, built: { shelter: -1 } } }] })).toBe(false);
   });
   it('端末の時計を戻したり、もう一度進めたりしても、同じ時間の分は1回だけ', async () => {
     const o: O = { stones: 300 }, a = await world({ ...o, box: {}, jobs: ['gather'] }); await a.run(1); const b = await reopen(a, HOUR, o); await b.settle(); const n = b.items().stone, day = b.camp.now(); expect(n).toBeGreaterThan(5);
