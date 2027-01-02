@@ -110,6 +110,10 @@ export class Digging {
     const vs = this.verts(F, w + 10, h); if (!vs) return 'edge'; const p = this.plan(vs.map(v => { if (!v.dry) return null; const u = Math.max(0, Math.min(n, (v.z + h) / step)), a = Math.floor(u), bed = floor[a] + ((floor[a + 1] ?? floor[a]) - floor[a]) * (u - a), off = Math.max(0, Math.abs(v.x) - w), high = v.base + v.now / 1000, to = Math.min(high, bed + off * 1.1); return high - to < 0.03 ? null : { v, to: Math.round((to - v.base) * 1000) }; }).filter((m): m is Move => !!m), vs);
     if (typeof p !== 'string') { p.level = start; p.moves.sort((a, b) => b.v.z - a.v.z); } return p; // 奥から掘るので、水は最後に入る
   }
+  /** 人工河川の1区間：中心の枠 F の中で、決めた形より高い所を掘る。形は元の地面から決まるので、途中でやめても続きから掘れる */
+  trench(F: Frame3, w: number, h: number, shape: (d: Vec3) => number | null): Plan | Trouble {
+    const vs = this.verts(F, w, h); if (!vs) return 'edge'; return this.plan(vs.flatMap(v => { if (!v.dry) return []; const t = shape(v.d); if (t === null) return []; const high = v.base + v.now / 1000; return high - t < 0.03 ? [] : [{ v, to: Math.round((t - v.base) * 1000) }]; }), vs);
+  }
   restore(F: Frame3, w: number, h: number): Plan | Trouble { const vs = this.verts(F, w, h); return vs ? this.plan(vs.map(v => ({ v, to: v.now < 0 ? 0 : v.now })), vs) : 'edge'; }
   /** 同じ点の、今の高さで作り直す */
   fresh(v: Vert): Vert { return { ...v, now: this.E.now(v.f, v.i, v.j), low: this.E.low(v.f, v.i, v.j) }; }

@@ -46,7 +46,9 @@ export class Pools {
   }
   private groups = new Map<string, number>();
   private ground(k: number, first: boolean) {
-    const i = this.i0 + k % W, j = this.j0 + ((k / W) | 0), b = this.base(this.f, i, j); this.z[k] = b.h + this.E.now(this.f, i, j) / 1000; if (!first || !b.near) return;
+    const i = this.i0 + k % W, j = this.j0 + ((k / W) | 0), b = this.base(this.f, i, j); this.z[k] = b.h + this.E.now(this.f, i, j) / 1000; const r = this.T.rivers?.any ? this.T.rivers.nearest(latticeDir(this.f, i, j), 24) : null; if (r && (r.pond ? r.m < 1 : r.m < r.reach.r.w + Math.max(0, r.level - r.bed) / 1.1) && r.level > this.z[k] + 0.02) { // 人工河川の水は、川の計算（rivers.ts）が決める。ここでは、水のもととしてあつかう
+      const key = `r${r.reach.r.id}`; let g = this.groups.get(key); if (g === undefined) { this.groups.set(key, g = this.supply.length); const s = this.T.rivers!.side.get(r.reach.r.id); this.supply.push(Math.max(1e-4, (r.q + (s && r.s >= s[0] ? s[1] : 0)) * 0.8)); } this.src[k] = g + 1; this.top[k] = r.level; this.z[k] = Math.min(this.z[k], r.level - 0.35); this.h[k] = 0; return; }
+    if (!first || !b.near) return;
     const d = latticeDir(this.f, i, j), s = this.T.sample(d, 2.4); if (s.kind === 'land' || s.kind === 'sea' || s.water === null) return; const p = s.small && s.kind === 'river' ? this.T.streams?.piece(d) : null, key = p ? p.of : s.kind; let g = this.groups.get(key); if (g === undefined) { this.groups.set(key, g = this.supply.length); this.supply.push(p ? Math.max(0.12, p.ha * p.depth * p.speed * SHARE) : s.small ? 0.7 : 2.5); }
     this.src[k] = g + 1; this.top[k] = s.water; this.z[k] = Math.min(this.z[k], s.water - 0.35); this.h[k] = 0;
   }
@@ -54,6 +56,8 @@ export class Pools {
   touch(l: [number, number, number][]) { const a: number[] = []; for (const [f, i, j] of l) { const k = this.idx(f, i, j); if (k >= 0) a.push(k); } if (!a.length) return; const was = a.map(k => this.dom[k] ? this.z[k] : NaN); this.mark(a); a.forEach((k, n) => { if (this.z[k] > was[n] && this.h[k] > 0) this.push(k, this.z[k] - was[n]); }); this.walls(); this.wake(); }
   /** 埋めた所の水は、まわりへ押し出す。行き場がなければ、土にしみこむ */
   private push(k: number, up: number) { const v = Math.min(this.h[k], up); this.h[k] -= v; const n = [k - 1, k + 1, k - W, k + W].filter(m => this.dom[m] && !this.src[m] && this.h[m] > 0); if (n.length) for (const m of n) this.h[m] += v / n.length; else this.sum.lost += v * this.L ** 2; }
+  /** 人工河川の水面が変わった：次のこまで、範囲を作り直す */ stale() { this.at = null; }
+  /** 川の番号ごとの、今引いている量 [m³/s] */ drawn(id: number) { const g = this.groups.get(`r${id}`); return g === undefined ? 0 : Math.min(this.used[g] ?? 0, this.supply[g]); }
   wake() { this.calm = false; this.still = 0; this.rest = 0; }
   setBarriers(l: Barrier[]) { this.barriers = l; this.walls(); this.wake(); }
   private walls() { this.wall.fill(-1e9); for (const b of this.barriers) { const n = Math.ceil(b.half * 2 / (this.L * 0.5)); for (let k = 0; k <= n; k++) for (const s of [-0.25, 0.25]) { const side = unit([b.at[1] * b.along[2] - b.at[2] * b.along[1], b.at[2] * b.along[0] - b.at[0] * b.along[2], b.at[0] * b.along[1] - b.at[1] * b.along[0]]), d = unit(comb([b.at, 1], [b.along, (k / n * 2 - 1) * b.half / this.T.R], [side, s * this.L / this.T.R])), [f, x, y] = this.cellOf(d), m = this.idx(f, Math.round(x), Math.round(y)); if (m >= 0) { this.wall[m] = b.crest; this.gate[m] = b.open ?? 0; } } } }

@@ -22,7 +22,7 @@ import { MAX_LED, PEN, fodderOf, keepPen, setTrap, spOf, type Kept, type PenNews
 export interface BodyState { hp: number; kcal: number; water: number; /** おなかをこわしている残りの秒 */ sick: number; protein: number; fat: number; carb: number; vitC: number; /** 体温 [℃] */ temp: number; /** 疲れ 0〜100 */ fatigue: number }
 /** まわりの様子。clothing：服の保温 0〜0.9、fireHeat：焚き火の暖かさ 0〜1 */
 export interface Around { airC: number; fireHeat: number; bed: boolean; shelter: boolean; clothing: number; /** 雨や水でぬれている */ wet?: boolean }
-export const HOUSE_KINDS = ['bed', 'shelter', 'storage', 'fence', 'farm', 'cabin', 'pen', 'trap', 'workbench', 'furnace', 'waterwheel', 'shaft', 'mill', 'hall', 'anvil', 'potter', 'loom', 'stove', 'mason'] as const;
+export const HOUSE_KINDS = ['bed', 'shelter', 'storage', 'fence', 'farm', 'cabin', 'pen', 'trap', 'workbench', 'furnace', 'waterwheel', 'shaft', 'mill', 'hall', 'anvil', 'potter', 'loom', 'stove', 'mason', 'well'] as const;
 export type HouseKind = typeof HOUSE_KINDS[number];
 /** 畑の作物。at：最後に育ち具合を計算した時刻 [ms]。閉じている間のぶんは、次に開いたときに進める */
 export interface Sown { kind: string; growth: number; moist: number; at: number; /** 育つ間の、水と気候のよさの平均 0〜1。取れる数にきく */ well?: number }
@@ -48,6 +48,7 @@ const WORKS: Record<string, unknown> = {
   loom: { name: '織機', icon: '🧵', w: 1, d: 0.9, maxRise: 0.5, note: '糸を張って、布を織る台', recipe: place('loom', { branch: 8, cord: 4, log_short: 1 }, []) },
   stove: { name: 'かまど', icon: '🍲', w: 0.9, d: 0.9, maxRise: 0.5, note: '火をかこって、料理する所', recipe: place('stove', { stone: 6, clay: 3 }, []) },
   mason: { name: '石切り台', icon: '🪨', w: 0.9, d: 0.9, maxRise: 0.5, note: '石をわって、角をそろえる台', recipe: place('mason', { stone: 4, log_short: 2 }, []) },
+  well: { name: '井戸', icon: '🪣', w: 1.3, d: 1.3, maxRise: 0.5, note: '地下水まで掘った井戸。川が遠くても、水をくめる', recipe: place('well', { stone: 14, log_short: 2, cord: 2 }, []) },
   mill: { name: '機械小屋', icon: '🏚️', w: 2.2, d: 2.2, maxRise: 0.6, note: '中に置く機械を選んで、水車の力で動かす', recipe: place('mill', { board: 6, nail: 8, axle: 1, log_short: 2 }, ['hammer']) }
 };
 export const HOUSES = Object.fromEntries(HOUSE_KINDS.map(k => [k, WORKS[k] ? WORKS[k] : k === 'cabin' ? { ...BUILDS.cabin, recipe: { id: 'cabin', out: 'cabin', n: 1, need: { log: 1 }, minutes: 10, place: true, note: '' }, w: 3.6, d: 3.6, maxRise: 0.9 } : k === 'furnace' ? { name: '炉', icon: '🏺', w: 1.3, d: 1.3, maxRise: 0.5, note: '石を積み、粘土をぬった炉。焚き火よりずっと熱い火になる', recipe: { id: 'furnace', out: 'furnace', n: 1, need: { stone: 8, clay: 4 }, minutes: 60, place: true, note: '' } } : { recipe: RECIPES.find(r => r.id === k)!, ...BUILDS[k as keyof typeof BUILDS], ...(k === 'farm' && { maxRise: 1 }) }])) /* 畑は坂に沿わせるので、今までより急な坂にも作れる */ as unknown as Record<HouseKind, { recipe: typeof RECIPES[number]; name: string; icon: string; w: number; d: number; maxRise: number; note: string }>;

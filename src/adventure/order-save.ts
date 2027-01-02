@@ -1,6 +1,6 @@
 // 仲間への指示の記録の形と確かめ（最初の画面でも読むので、地形や3Dは読み込まない）
-export type OrderKind = 'level' | 'dig' | 'fill' | 'canal' | 'wood' | 'haul' | 'draw' | 'water' | 'fish' | 'mine' | 'smelt' | 'make' | 'run' | 'build';
-const ALL: OrderKind[] = ['level', 'dig', 'fill', 'canal', 'wood', 'haul', 'draw', 'water', 'fish', 'mine', 'smelt', 'make', 'run', 'build'];
+export type OrderKind = 'level' | 'dig' | 'fill' | 'canal' | 'river' | 'wood' | 'haul' | 'draw' | 'water' | 'fish' | 'mine' | 'smelt' | 'make' | 'run' | 'build';
+const ALL: OrderKind[] = ['level', 'dig', 'fill', 'canal', 'river', 'wood', 'haul', 'draw', 'water', 'fish', 'mine', 'smelt', 'make', 'run', 'build'];
 /** 運ぶ物の種類 */ export type Group = 'all' | 'earth' | 'wood' | 'stone' | 'food';
 /** 1つの指示。どこまで進んだかは、地面・木・物置そのものから分かるので、途中で閉じても続きからできる */
 export interface Order {
