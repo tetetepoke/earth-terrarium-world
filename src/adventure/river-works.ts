@@ -5,12 +5,12 @@ import type { Vec3 } from '@et/sim/cubesphere';
 import { groundRadius, natural } from '../terrain/node';
 import { Rivers, type Reach, type Sky } from '../terrain/rivers';
 import type { WorldTerrain } from '../terrain/terrain';
-import { comb, unit } from '../terrain/vec';
+import { comb, cross, unit } from '../terrain/vec';
 import { toDir, toGeo } from '../world/geo';
 import type { Hands, WorldStore } from '../world/store';
 import type { Camp, House } from './camp';
 import { WHY, frameAt, type Digging, type Plan, type Trouble } from './dig';
-import { network, powerOf } from './machines';
+import { FEED, network, powerOf, type Mach } from './machines';
 import { RiverPlanner, trenchAt, type Draft } from './river-plan';
 import { MAX_RIVERS, MAX_WORKS, SPAN, isDug, sections, type River, type RiverWork } from './river-save';
 import { seep } from './soil';
@@ -25,7 +25,7 @@ export interface RiverHost { T: WorldTerrain; D: Digging; store: WorldStore; cam
 export class RiverWorks {
   list: River[]; readonly R: Rivers; readonly planner: RiverPlanner; private plans = new Map<string, Plan | Trouble>(); private vols = new Map<number, Float64Array>(); private saved = 0; private busy = new Set<number>(); private near = '';
   constructor(private h: RiverHost) {
-    const T = h.T; this.list = structuredClone(h.store.rivers); this.R = T.rivers = new Rivers(T.R, h.sky, d => natural(T, d).r - T.R, r => this.pumping(r)); this.planner = new RiverPlanner(T, h.sky, { limit: () => h.D.limit.dig, keep: () => this.keep(), rest: h.rest, spare: () => MAX_CHUNKS - (T.edit?.size ?? 0) }); this.R.set(this.list);
+    const T = h.T; this.list = structuredClone(h.store.rivers); this.R = T.rivers = new Rivers(T.R, h.sky, d => natural(T, d).r - T.R, r => this.pumping(r), d => { for (let r = 0; r <= 40; r += 5) for (let k = 0; k < (r ? 12 : 1); k++) { const n: Vec3 = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], e = unit(cross(n, d)), w = T.sample(unit(comb([d, 1], [e, Math.cos(k * 0.5236) * r / T.R], [cross(d, e), Math.sin(k * 0.5236) * r / T.R]))).water; if (w !== null) return w; } return null; }); this.planner = new RiverPlanner(T, h.sky, { limit: () => h.D.limit.dig, keep: () => this.keep(), rest: h.rest, spare: () => MAX_CHUNKS - (T.edit?.size ?? 0) }); this.R.set(this.list);
   }
   /** 川がよける物：建物と焚き火 */
   private keep(): [Vec3, number][] { return [...this.h.camp.houses.filter(o => o.kind !== 'trap').map(o => [toDir(o) as Vec3, o.kind === 'hall' ? Math.hypot(o.plan!.w, o.plan!.d) / 2 + 2 : o.kind === 'pen' ? 6 : o.kind === 'fence' ? 2 : 4.5] as [Vec3, number]), ...this.h.camp.fires.map(f => [toDir(f) as Vec3, 3] as [Vec3, number])]; }
@@ -67,7 +67,15 @@ export class RiverWorks {
   owns(h: House) { return this.R.any && !!this.R.nearest(toDir(h) as Vec3, 2.6, true); }
   /** 今の時刻まで、水と、川の水車・畑を進める。変わったら true */
   tick(now = this.h.camp.now()): boolean {
-    if (!this.list.length) return false; const moved = this.R.advance(now); if (!moved) return false; this.drive(); this.soak(); if (now - this.saved > 240_000 && !this.h.store.lazy) { this.saved = now; void this.save().catch(this.h.oops); } const k = this.R.reaches.map(x => `${Math.round(this.R.front(x) / 12)},${x.pools.map(o => Math.round((o.w.hold ?? 0) / this.R.room(o) * 25)).join()},${Math.round(x.intake * 500)}`).join(';'); if (k !== this.near) { this.near = k; this.h.changed(); } return true;
+    if (!this.list.length) return false; this.waiting(now); const moved = this.R.advance(now); if (!moved) return false; this.drive(); this.soak(); if (now - this.saved > 240_000 && !this.h.store.lazy) { this.saved = now; void this.save().catch(this.h.oops); } const k = this.R.reaches.map(x => `${Math.round(this.R.front(x) / 12)},${x.pools.map(o => Math.round((o.w.hold ?? 0) / this.R.room(o) * 25)).join()},${Math.round(x.intake * 500)}`).join(';'); if (k !== this.near) { this.near = k; this.h.changed(); } return true;
+  }
+  /** そこの水車に水が流れる時間の割合。上流に貯水池があれば、たまる量÷流す量 */
+  part(d: Vec3): number { const p = this.R.nearest(d, 2.6, true); if (!p) return 1; const o = p.reach.pools.filter(o => p.reach.s[o.k] <= p.s + 1).pop(), out = o?.w.out ?? 0; return o && out > 0 ? Math.min(1, p.reach.q[o.k] / out) : 1; }
+  private asked = -1e12;
+  /** 「仕事があるときだけ流す」池：下流の水車につながった機械に、材料が入っているか */
+  private waiting(now: number) {
+    const l = this.R.reaches.flatMap(x => x.pools.filter(o => o.w.wait).map(o => ({ x, o }))); if (!l.length) { this.R.idle.clear(); return; } if (Math.abs(now - this.asked) < 120_000) return; this.asked = now; const all = this.h.camp.houses, N = network(all, this.h.T.R), busy = new Set(all.filter(h => h.kind === 'mill' && (h.kara && !h.mach || h.mach && (!FEED[h.mach as Mach].length || h.mach === 'pump' || FEED[h.mach as Mach].some(i => (h.items?.[i] ?? 0) > 0)))).map(h => N.wheel.get(h.id)?.id)); this.R.idle.clear();
+    for (const { x, o } of l) { const on = all.some(h => h.kind === 'waterwheel' && busy.has(h.id) && (p => p?.reach === x && p.s > x.s[o.k] - 1)(this.R.nearest(toDir(h) as Vec3, 2.6, true))); if (!on) { this.R.idle.add(o.w); o.w.run = false; } else if (!o.w.run && (o.w.out ?? 0) > 0 && (o.w.hold ?? 0) > this.R.room(o) * 0.2) o.w.run = true; }
   }
   /** 近くの水路や掘った池が川から引いた分だけ、下流の水をへらす。me：主人公のいる所（水の細かい計算は、その近くだけ） */
   sip(me: Vec3) { const P = this.h.T.pools; if (!P || !this.R.any) return; for (const x of this.R.reaches) { const o = this.R.nearest(me, 45); if (!o || o.reach !== x) continue; const v = P.drawn(x.r.id), was = this.R.side.get(x.r.id)?.[1] ?? 0; if (Math.abs(v - was) < Math.max(0.0008, was * 0.1)) continue; v < 0.0005 ? this.R.side.delete(x.r.id) : this.R.side.set(x.r.id, [o.s, v]); } }
@@ -92,7 +100,7 @@ export class RiverWorks {
   }
   async drop(id: number, w: RiverWork) { const r = this.get(id); if (!r || w.kind === 'pond') return; r.works = r.works.filter(o => o !== w); await this.save(); this.again(); }
   /** 水門の開き具合・池から流す量を変える */
-  async turn(id: number, w: RiverWork, set: Partial<RiverWork>) { const r = this.get(id); if (!r || !r.works.includes(w)) return; Object.assign(w, set); this.tick(); await this.save(); this.again(); }
+  async turn(id: number, w: RiverWork, set: Partial<RiverWork>) { const r = this.get(id); if (!r || !r.works.includes(w)) return; Object.assign(w, set); this.asked = -1e12; this.tick(); await this.save(); this.again(); }
   /** 川の、水がある点のうち、いちばん近い水ぎわ */
   shore(d: Vec3, far: number): Vec3 | null { let b: Vec3 | null = null, m = far; for (const x of this.R.reaches) { const f = this.R.front(x); for (let k = 0; k < x.n; k++) if (x.s[k] <= f && x.q[k] + x.intake > 1e-6) { const g = this.gap(x.d[k], d); if (g < m) { m = g; b = g < 0.01 ? x.d[k] : unit(comb([x.d[k], 1], [comb([d, 1], [x.d[k], -1]), Math.min(1, (x.r.w + 0.6) / g)])); } } } return b; }
   /** 聞こえる流れと落ちる水 */
