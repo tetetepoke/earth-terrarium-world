@@ -18,7 +18,7 @@ export interface Folk { key: string; /** 話しに行く相手 */ pal?: Folk; /*
 export interface Task { at: () => Vec3 | null; stop: number; speed: number; until: number; reach: () => void; /** 遠くの人のための近道：どこで、何秒かけて、何をするか */ quick?: { sec: number; end: () => Promise<unknown>; text: string; eat?: boolean } }
 /** 人が暮らす区画の細かさ（約1.2 km 四方）と、動かす距離、いっしょに来られる人数 */
 export const CELL_LEVEL = 13, ACTIVE = 500, MAX_FOLLOW = 4, TALK_NEAR = 3.2;
-const FIELDS: (keyof Fellow)[] = ['id', 'name', 'sex', 'age', 'look', 'traits', 'mood', 'kcal', 'energy', 'social', 'bag', 'trust', 'met', 'memories', 'role', 'job', 'skill', 'lastTalkDay', 'giftsDay', 'giftsToday', 'alive', 'arm', 'armWear', 'water', 'hp', 'loose', 'wear', 'back', 'seen', 'life', 'rel', 'auto'];
+const FIELDS: (keyof Fellow)[] = ['id', 'name', 'sex', 'age', 'look', 'traits', 'mood', 'kcal', 'energy', 'social', 'bag', 'trust', 'met', 'memories', 'role', 'job', 'skill', 'lastTalkDay', 'giftsDay', 'giftsToday', 'alive', 'arm', 'armWear', 'water', 'hp', 'loose', 'wear', 'back', 'seen', 'life', 'rel', 'auto', 'own'];
 const pick = (p: Fellow) => Object.fromEntries(FIELDS.filter(k => p[k] !== undefined).map(k => [k, p[k]])) as unknown as Fellow;
 /** 話したときの、ためになるひとこと */
 const TIPS = ['青い石は、川のそばでよく見つかるよ', 'シカには、しゃがんで後ろから近づくといい', '火のそばにいれば、けものは寄ってこない', '肉は焼いて食べないと、おなかをこわすよ', 'クマが立ち止まってこっちを見たら、ゆっくり離れるんだ', 'かみつかれる前に、一瞬だけ動きが止まる。そこで跳ぶといい', '毛皮の上着があると、夜がずっと楽になる', '枯れ枝は多めに持っておくと、火が長くもつ', '木の実は、しばらくするとまた実るよ', '山の上は寒い。服を用意してから登るといい', '投げた槍は、拾えばまた使える', '石斧があれば、木を倒して丸太が取れる'];
