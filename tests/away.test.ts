@@ -10,7 +10,7 @@ import { foodKcal, peopleForCell } from '@et/game/people';
 import { parseGeo } from '../src/earth/geo-data';
 import { AwayLife, MAX_DAYS, digest } from '../src/adventure/away';
 import { validAway, type Report } from '../src/adventure/away-save';
-import { Camp, type House } from '../src/adventure/camp';
+import { Camp, hourAt, type House } from '../src/adventure/camp';
 import { Digging } from '../src/adventure/dig';
 import { litres } from '../src/adventure/dig-tools';
 import type { Fellow } from '../src/adventure/folk-save';
@@ -32,6 +32,7 @@ import { goodCells } from '../src/world/places';
 import { runAll } from '../src/adventure/machines';
 import { WorldStore, landKey, type Hands } from '../src/world/store';
 import { frameOf } from '../src/adventure/yard';
+import { TimeFlow } from '../src/adventure/time-flow';
 const load = (p: string) => { const b = gunzipSync(readFileSync(p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
 const e = parseEarth(load('vendor/earth-terrarium/public/earth/earth-data.bin')), g = parseGeo(load('data/earth/earth-geo.bin'), e), T = new WorldTerrain(terrainSource(e, g)), cl = { tempC: e.f.tempC, precipMm: e.f.precipMm };
 const ME = goodCells(e.cells, c => e.env(c)).map(c => [0, 1, 2].map(i => T.grid.center[c * 3 + i]) as Vec3).filter((d, i) => i % 23 === 5 && gentle(T, d) > 0.9 && T.sample(d).bank > 80)[0], W = frameOf({ ...toGeo(ME), rot: 0 });
@@ -138,5 +139,38 @@ describe('時計・遠くの草木・自動運営のもと', () => {
   });
   it('遠くの草木は、近くで見える物と同じ番号・同じ場所。掘った所には無い', async () => {
     const x = await world(), N = x.nature, l = new Wild(T, cl, N).around(ME, 400), byId = new Map(l.map(p => [p.id, p])); let n = 0; for (const i of ['stone', 'dry_grass', 'branch']) { const f = seek(T, cl, N, ME, i); if (f) { n++; expect(byId.has(f.id)).toBe(true); expect(x.gap(byId.get(f.id)!.at, unit(f.at))).toBeLessThan(0.01); } } expect(n).toBeGreaterThan(1); expect(new Set(l.filter(p => p.k).map(p => p.id)).size).toBe(l.filter(p => p.k).length);
+  });
+});
+
+describe('時間の操作', () => {
+  type W = Awaited<ReturnType<typeof world>>; const NOW = async () => {}, other = () => { (globalThis as { indexedDB: IDBFactory }).indexedDB = new IDBFactory(); };
+  const flowOf = (x: W, o: { foe?: () => string | null; guests?: () => number[]; water?: boolean; home?: boolean } = {}) => { const seen: string[] = [], f = new TimeFlow({ camp: x.camp, away: x.A, people: x.P, hamlet: x.H, env: () => ({ airC: 20, fireHeat: 0, bed: false, shelter: false, wet: false, clothing: 0 }), rain: () => false, hour: () => hourAt(x.camp.clock.min, toGeo(ME).lon), water: () => o.water !== false, home: () => o.home !== false, foe: o.foe ?? (() => null), guests: o.guests ?? (() => []), tend: () => { runAll(x.camp.houses, x.camp.now(), T.R); x.camp.grow(() => ({ tempC: 20, suit: 1 })); return []; }, hourly: () => {}, clock: m => { x.w.t += m; }, flush: () => x.s.flush(), changed: y => { if (y) seen.push(y); }, oops: q => { throw q; } }); f.slice = 0; return { f, seen }; };
+  it('止めている間は、閉じていても進まない。動かすと、止めた所から続く', async () => {
+    const x = await world({ jobs: ['gather'], bushes: 20, box: { berries: 200 } }), { f } = flowOf(x); await x.run(5); const t = x.camp.now(), crowd = JSON.stringify(x.items()); f.pause(); await x.s.settled(); pass(8 * HOUR); expect(x.camp.now()).toBe(t);
+    const b = new WorldStore(); await b.open(); expect(b.camp.clock!.hold).toBe(t); clock.start(b.camp.clock?.at ?? 0); const y = await world({ again: b, bushes: 20 }), g = flowOf(y); expect(g.f.mode).toBe('pause'); pass(5 * HOUR); await y.settle(); expect(y.camp.now()).toBe(t); expect(JSON.stringify(y.items())).toBe(crowd);
+    g.f.play(); expect(y.camp.clock.hold).toBeUndefined(); expect(Math.abs(y.camp.now() - t)).toBeLessThan(50); y.A.tick(20); await y.A.idle(); expect(y.A.catching).toBeNull(); pass(60_000); expect(y.camp.now() - t).toBeGreaterThan(59_000);
+  });
+  it('描かない早送りは、閉じていた間の計算と同じ結果になる。食べ物は減り、材料の合計は合う', async () => {
+    const o: O = { jobs: ['gather', 'hunt'], bushes: 24, trees: 6, box: { berries: 300, stone_axe: 1 } }, a = await world(o); other(); const z = await world(o), { f } = flowOf(a, { home: false }); z.A.tick(1); await z.A.idle(); const r = await f.skip(1, false, () => {}, NOW); pass(DAY_MS); await z.settle();
+    expect(r.why).toBe(''); expect(r.days).toBeCloseTo(1, 2); expect(f.mode).toBe('play'); expect(a.A.catching).toBeNull(); const n = (x: W) => foodKcal('berries') * x.all('berries'); expect(a.all('berries')).toBe(z.all('berries')); expect(a.items()).toEqual(z.items()); expect(n(a)).toBeGreaterThan(0); for (const q of a.P.all) expect(q.p.kcal).toBeGreaterThan(500); expect(a.report()!.to - a.report()!.from).toBeGreaterThan(0.9 * DAY_MS); expect(a.report()!.offline).toBeUndefined();
+  });
+  it('主人公も、村の食べ物を食べる。無ければ、飢える前に止まる', async () => {
+    const x = await world({ jobs: ['gather'], box: { berries: 400 } }), { f } = flowOf(x), n = x.all('berries'); await f.skip(3, false, () => {}, NOW); expect(x.camp.body.kcal).toBeGreaterThan(900); expect(x.camp.body.fatigue).toBeLessThan(100); expect(x.camp.body.hp).toBeGreaterThan(80); expect(n - x.all('berries')).toBeGreaterThan(50);
+    other(); const y = await world({ village: false }), g = flowOf(y, { home: false }), r = await g.f.skip(10, false, () => {}, NOW); expect(r.why).toBe('あなたの食べ物がありません'); expect(r.days).toBeLessThan(3); expect(y.camp.body.hp).toBeGreaterThan(40);
+  });
+  it('遠い水場では、くんだ水を飲み、入れ物は残る。水が無ければ止まる', async () => {
+    const x = await world({ box: { walnut: 150, water_bark: 1 }, water: false }), { f } = flowOf(x, { water: false }), r = await f.skip(9, false, () => {}, NOW); expect(r.why).toMatch('飲み水'); expect(x.all('water_bark') + x.all('bark_container')).toBe(1);
+  });
+  it('早送りでは、選んだ倍率で進む。計算が残っている間は先へ進めない。歩くと（play）もとの速さ', async () => {
+    const x = await world({ jobs: ['gather'], bushes: 20, box: { berries: 300 }, me: spot(5, 0) }), { f } = flowOf(x), t = x.camp.now(); f.fast(10); for (let i = 0; i < 300; i++) { pass(100); x.w.t += 0.1; x.camp.clock.min += 0.1; x.A.tick(4); f.frame(0.1); x.A.pose(x.w.t); await tick(); await x.A.idle(); } const m = (x.camp.now() - t) / 60_000 * 60; expect(m).toBeGreaterThan(270); expect(m).toBeLessThan(305); expect(x.P.all[0].away).toBe(true);
+    f.play(); x.A.tick(4); await x.A.idle(); x.A.tick(4); await x.A.idle(); expect(x.P.all[0].away).toBeFalsy(); expect(x.w.told).toEqual([]); const q = x.camp.now(); pass(10_000); expect(x.camp.now() - q).toBe(10_000);
+  });
+  it('危ないとき・旅人・初めての物で止まる。同じわけでは、2日は止めない', async () => {
+    let foe: string | null = null, here: number[] = []; const x = await world({ jobs: ['gather'], box: { berries: 400 } }), { f, seen } = flowOf(x, { foe: () => foe, guests: () => here }); f.fast(5); foe = 'ヒグマ'; f.frame(0.5); await tick(); await x.A.idle(); for (let i = 0; i < 5; i++) await tick(); expect(seen).toEqual(['ヒグマが近くにいます']); expect(f.mode).toBe('play'); foe = null;
+    let n = 0; const r = await f.skip(10, true, () => { if (++n === 3) here = [4]; }, NOW); expect(r.why).toBe('旅人が着きました'); expect(r.days).toBeLessThan(10); const all = await f.skip(1, false, () => { here = [4, 5]; }, NOW); expect(all.why).toBe(''); expect(all.notes).toContain('🎒 旅人が来ました');
+    other(); const y = await world({ jobs: [null], box: { berries: 300 }, water: true }), g = flowOf(y), a = await g.f.skip(30, false, () => {}, NOW); expect(a.why).toMatch(/1日分より少なく/);
+  });
+  it('とちゅうで止められる。進めている間に閉じても、人の時刻が時計より先にならない', async () => {
+    const x = await world({ jobs: ['gather'], bushes: 20, box: { berries: 300 } }), { f } = flowOf(x); let n = 0, checked = false; const r = await f.skip(20, false, () => { if (++n === 4) { void x.s.flush(); } if (n === 6) f.play(); }, async () => { await x.s.settled(); if (n === 5) { const b = new WorldStore(); await b.open(); const now = clock.now() + b.camp.clock!.skew; for (const q of b.folk) expect(q.p.seen ?? 0).toBeLessThanOrEqual(now + 1000); checked = true; } }); expect(checked).toBe(true); expect(r.why).toBe('ここで止めました'); expect(r.days).toBeLessThan(20); expect(f.mode).toBe('play');
   });
 });

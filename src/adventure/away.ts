@@ -9,6 +9,7 @@ import { comb, cross, flat, unit } from '../terrain/vec';
 import { canonical } from '../world/ids';
 import { toDir, toGeo, type GeoPos } from '../world/geo';
 import type { WorldStore } from '../world/store';
+import { clock as world } from '../world/clock';
 import { MAX_FOUND, MAX_NEWS, MAX_SITES, MAX_WHY, type Away as Saved, type Report, type Site } from './away-save';
 import { CABIN_STAGES, HOUSES, hourAt, type Camp, type House } from './camp';
 import { DAY_MS, type Nature } from './nature';
@@ -33,7 +34,7 @@ export interface AwayHost {
 }
 /** 1つの用事：way を順に歩き、sec 秒の作業のあとで end をする */
 interface Step { way: Vec3[]; sec: number; end: () => Promise<unknown>; eat?: boolean; text: string }
-interface Mind { f: Folk; /** 次に決める時刻と、体を進めた時刻 [ms] */ t: number; last: number; step: Step | null; idle: number }
+interface Mind { f: Folk; /** 用事に出かけた所 */ from: Vec3; /** 次に決める時刻と、体を進めた時刻 [ms] */ t: number; last: number; step: Step | null; idle: number }
 const fresh = (t: number): Report => ({ from: t, to: t, news: [], got: {}, ate: {}, used: {}, found: [], why: [], folk: [] });
 const isTool = (i: string) => ['tool', 'weapon', 'armor'].includes(ITEMS[i]?.category), put = (o: Record<string, number>, i: string, n: number) => { if (n > 0) o[i] = (o[i] ?? 0) + n; };
 const NAMES = new Map<string, string>();
@@ -45,11 +46,16 @@ export function mood(p: Folk['p']): string { const l = [(p.hp ?? 100) < 40 ? '�
 export class AwayLife {
   data: Saved; private minds = new Map<string, Mind>(); private real = 0; private ctx: { t: number; site: Site | null } | null = null; private job: Promise<void> | null = null; private prey = new Map<string, SpeciesDef[]>(); private sorted = new Map<string, Spring[]>(); private why = new Map<string, string>(); private heard = new Set<string>();
   /** 計算のとちゅうか */ get working() { return !!this.job; }
-  /** 閉じていた間の分を進めている間だけ */ catching: { from: number; to: number; env: number } | null = null;
+  /** 閉じていた間の分を進めている間だけ */ catching: { from: number; to: number; env: number; /** 早送り：画面の前でも、全員をこの計算で進める */ flow?: true } | null = null; /** 早送りの間だけ true（time-flow.ts が入れる） */ flowing = false;
   constructor(private h: AwayHost, private rnd: () => number = Math.random) { this.data = structuredClone(h.store.away ?? { sites: [] }); }
   /** 今、計算の中か。知らせは note に集める */ get busy() { return !!this.ctx; }
   /** 計算の中での、画面の時計 */ get clock() { return this.ctx ? this.h.clock() + (this.ctx.t - this.realNow()) / 1000 : null; }
-  private realNow() { const c = this.h.camp, a = c.at; c.at = null; const n = c.now(); c.at = a; return n; }
+  private realNow() { return this.h.camp.real(); }
+  /** 一時停止からもどったとき：止まっていた間を、閉じていた間と数えない */ resync() { this.real = this.h.camp.real() - this.h.camp.clock.skew; }
+  /** now までに、まだ決めていない用事があるか */ due(now: number) { for (const m of this.minds.values()) if (m.t <= now) return true; return false; }
+  /** 早送りの間の、今いるはずの所に立たせる（見た目だけ。計算には使わない） */
+  pose(clock: number) { const now = this.realNow(); for (const m of this.minds.values()) { const f = m.f; if (!m.step) { f.speed = 0; continue; } const old = f.d; f.d = this.along(m, (now - m.last) / 1000 * this.pace(f)); const g = this.gap(f.d, old); if (g > 0.02) { f.h = flat(comb([f.d, 1], [old, -1]), f.d); f.speed = WALK; } else { f.speed = 0; if (m.step.sec > 4) { f.anim = m.step.eat ? 'Eat' : 'PickUp'; f.animUntil = clock + 0.5; } } } }
+  /** 主人公や仲間が、村の物置から食べた分を、報告に入れる */ ate(i: string, n: number) { const r = this.data.sites.find(s => s.id === 'v')?.report; if (r && !r.read) put(r.ate, i, n); }
   private gap(a: Vec3, b: Vec3) { return Math.hypot(...comb([a, 1], [b, -1])) * this.h.R; }
   private member(f: Folk) { return f.p.role === 'resident' || !!this.h.foreman.of(f); }
   /** 進み具合 0〜1 */
@@ -60,22 +66,23 @@ export class AwayLife {
   tick(budget = 4): void {
     const h = this.h, now = h.camp.now(), wall = now - h.camp.clock.skew, first = !this.real, gone = first || wall - this.real > GAP; this.real = wall; const l = h.people.all.filter(f => this.member(f)), v = h.camp.village;
     for (const f of l) f.p.seen ??= f.p.role === 'resident' && v ? v.seen : now;
+    if (this.flowing && !this.catching) this.catching = { from: now, to: now, env: now, flow: true };
     if (gone && !this.catching) { const late = l.filter(f => now - f.p.seen! > GAP); if (this.data.off) { for (const f of late) f.p.seen = now; for (const m of this.minds.values()) { m.t += Math.max(0, now - Math.max(m.last, m.t)); m.last = now; } } if (!this.data.off && late.length) { for (const f of late) if (!f.away) this.take(f, now); this.catching = { from: Math.min(...late.map(f => this.minds.get(f.key)!.last)), to: now, env: 0 }; } }
-    const me = h.me(); for (const f of l) { if (f.away) continue; if (this.gap(f.d, me) > ACTIVE) this.take(f, now); else f.p.seen = Math.max(f.p.seen!, now); }
+    const me = h.me(); for (const f of l) { if (f.away) continue; if (this.flowing || this.gap(f.d, me) > ACTIVE) this.take(f, now); else f.p.seen = Math.max(f.p.seen!, now); }
     if (v) v.seen = Math.max(v.seen, Math.min(now, ...l.filter(f => f.p.role === 'resident').map(f => f.p.seen!)));
     for (const m of [...this.minds.values()]) if (!this.job && (!this.member(m.f) || !h.people.all.includes(m.f) || (!this.catching && m.t > now && this.gap(m.f.d, me) < NEAR))) this.give(m, now);
     if (this.catching && !h.ready()) return; const c = this.catching; if (c) c.to = Math.max(c.to, now);
     if (!this.job && [...this.minds.values()].some(m => m.t <= now)) this.job = this.slice(now, budget).catch(e => h.oops(e)).finally(() => { this.job = null; });
-    else if (c && !this.job) { this.catching = null; this.done(true); void h.store.flush().catch(h.oops); }
+    else if (c && !this.job && !this.flowing) { this.catching = null; if (c.flow) for (const s of this.data.sites) this.heard.add(s.id); this.done(!c.flow); void h.store.flush().catch(h.oops); }
     if (!this.catching && !this.job) for (const s of this.data.sites) { const r = s.report, close = this.gap(toDir(s) as Vec3, me) < 110; if (!close) this.heard.delete(s.id); else if (r && !r.read && !this.heard.has(s.id)) { this.heard.add(s.id); this.sum(s); if (r.to - r.from >= 120 * MIN && this.told(r)) h.told(s); } }
   }
   /** 画面を閉じる：もう進めない */ stop() { this.minds.clear(); this.catching = null; }
   /** 計算が終わるまで待つ（確認用） */ async idle() { while (this.job) await this.job; }
   private told(r: Report) { return r.news.length + r.found.length + r.why.length + Object.keys(r.got).length + Object.keys(r.ate).length > 0; }
-  private take(f: Folk, now: number) { const t = Math.min(now, Math.max(f.p.seen ?? now, now - MAX_DAYS * DAY_MS)); f.away = true; f.task = null; f.goal = null; f.speed = 0; f.tool = undefined; this.h.foreman.drop(f); this.minds.set(f.key, { f, t, last: t, step: null, idle: 0 }); }
+  private take(f: Folk, now: number) { const t = Math.min(now, Math.max(f.p.seen ?? now, now - MAX_DAYS * DAY_MS)); f.away = true; f.task = null; f.goal = null; f.speed = 0; f.tool = undefined; this.h.foreman.drop(f); this.minds.set(f.key, { f, from: f.d, t, last: t, step: null, idle: 0 }); }
   /** 近くに戻った人を、目の前の暮らしに返す。とちゅうの用事はやめ、今いるはずの所に立つ */
   private give(m: Mind, now: number) { const f = m.f; this.minds.delete(f.key); f.away = false; this.h.foreman.drop(f); if (m.step && m.last <= now) f.d = this.along(m, (now - m.last) / 1000 * this.pace(f)); if (!this.member(f)) delete f.p.seen; /* 作業が終わって待っている人は、ここから先を進めない */ else if (now > m.last) this.live(m, now); f.throwAt = 0; f.animUntil = 0; f.task = null; f.p.think = 2; }
-  private along(m: Mind, go: number): Vec3 { let a = m.f.d; for (const b of m.step!.way) { const g = this.gap(a, b); if (go < g) return unit(comb([a, 1 - go / g], [b, go / g])); go -= g; a = b; } return a; }
+  private along(m: Mind, go: number): Vec3 { let a = m.from; for (const b of m.step!.way) { const g = this.gap(a, b); if (go < g) return unit(comb([a, 1 - go / g], [b, go / g])); go -= g; a = b; } return a; }
   private pace(f: Folk) { return WALK * (f.p.kcal < 500 ? 0.6 : 1); }
 
   // ---------- 進める ----------
@@ -85,10 +92,10 @@ export class AwayLife {
     for (;;) {
       let m: Mind | null = null; for (const x of this.minds.values()) if (!m || x.t < m.t) m = x; if (!m || m.t > now) break; await h.settled(); const wet = h.nature.wet, t = m.t; any = true;
       h.store.lazy = true; h.camp.at = t; h.nature.wet = h.rain(m.f.d, t / 1000); this.ctx = { t, site: this.siteOf(m.f) }; h.store.fresh.length = 0; this.report();
-      try { const c = this.catching; if (c && t - c.env >= 30 * MIN) { this.burn(c.env ? (t - c.env) / MIN : 0); c.env = t; h.tend(); } await this.event(m, t); await h.settled(); for (const id of h.store.fresh.splice(0)) { const r = this.report(), n = nameOf(id); if (r && n && r.found.length < MAX_FOUND && !r.found.includes(n)) r.found.push(n); } } finally { this.ctx = null; h.camp.at = null; h.nature.wet = wet; h.store.lazy = false; }
+      try { const c = this.catching; if (c && !c.flow && t - c.env >= 30 * MIN) { this.burn(c.env ? (t - c.env) / MIN : 0); c.env = t; h.tend(); } await this.event(m, t); await h.settled(); for (const id of h.store.fresh.splice(0)) { const r = this.report(), n = nameOf(id); if (r && n && r.found.length < MAX_FOUND && !r.found.includes(n)) r.found.push(n); } } finally { this.ctx = null; h.camp.at = null; h.nature.wet = wet; h.store.lazy = false; }
       if (performance.now() - t0 > budget) break;
     }
-    if (any) { await h.settled(); h.store.lazy = true; const p = h.store.change(q => { q.people = h.people.snap(); q.away = this.snap(); return []; }, h.camp.now()); h.store.lazy = false; await p; h.shown(); }
+    if (any) { await h.settled(); h.store.lazy = true; const p = h.store.change(q => { q.people = h.people.snap(); q.away = this.snap(); if (this.flowing && h.camp.clock.min >= 0) q.clock = { ...h.camp.clock, at: Math.round(world.now()) }; /* 人と時計を、いつも同じ時刻で残す */ return []; }, h.camp.now()); h.store.lazy = false; await p; h.shown(); }
   }
   /** 閉じていた間も、村で料理する人がいれば火を使う。その分のまきが減る */
   private burn(min: number) { if (!min || !this.h.people.residents.some(f => f.p.job === 'cook')) return; for (const f of this.h.camp.fires) if (f.lit && this.h.hamlet.inside(f)) { f.fuel = Math.max(0, f.fuel - min); if (!f.fuel) f.lit = false; } }
@@ -102,8 +109,8 @@ export class AwayLife {
     if (f.p.doing === 'sleep') { f.d = f.home; f.task = null; F.drop(f); m.t = t + NAP; return; }
     if ((f.p.auto || f.p.role === 'resident') && this.h.manage) { await this.h.manage(); await this.h.settled(); }
     const n = this.plan(f); await this.h.settled(); f.task = null; if ((f.p.doing as string) === 'sleep') { m.t = t + NAP; return; }
-    if (!n && f.p.role === 'resident' && this.gap(f.d, f.home) > 60) { m.step = { way: [f.home], sec: 1, text: '村へもどる', end: async () => {} }; m.t = t + Math.max(1, this.gap(f.d, f.home) / this.pace(f)) * MIN; return; } /* 用がすんだら、その場に残らず、家のほうへもどる */
-    if (!n) { if (f.p.role === 'resident' && this.h.people.residents.length > 1) chat(f.p); /* 手があくと、だれかと話して過ごす */ m.t = t + Math.min(f.p.auto ? 45 : 300, 8 * 1.7 ** m.idle++) * MIN; return; } /* 「おまかせ」の人は、新しい仕事ができていないか、早めに見に来る */ m.idle = 0; m.step = n; let way = 0, a = f.d; for (const b of n.way) { way += this.gap(a, b); a = b; } m.t = t + Math.max(1, way / this.pace(f) + n.sec) * MIN;
+    if (!n && f.p.role === 'resident' && this.gap(f.d, f.home) > 60) { m.from = f.d; m.step = { way: [f.home], sec: 1, text: '村へもどる', end: async () => {} }; m.t = t + Math.max(1, this.gap(f.d, f.home) / this.pace(f)) * MIN; return; } /* 用がすんだら、その場に残らず、家のほうへもどる */
+    if (!n) { if (f.p.role === 'resident' && this.h.people.residents.length > 1) chat(f.p); /* 手があくと、だれかと話して過ごす */ m.t = t + Math.min(f.p.auto ? 45 : 300, 8 * 1.7 ** m.idle++) * MIN; return; } /* 「おまかせ」の人は、新しい仕事ができていないか、早めに見に来る */ m.idle = 0; m.step = n; let way = 0, a = f.d; m.from = f.d; for (const b of n.way) { way += this.gap(a, b); a = b; } m.t = t + Math.max(1, way / this.pace(f) + n.sec) * MIN;
   }
   /** 次にすること：体 → 頼まれた作業 → 村の仕事。「おまかせ」の人の仕事は、steward.ts が先に決めている */
   private plan(f: Folk): Step | null {
@@ -148,7 +155,7 @@ export class AwayLife {
     const v = this.h.camp.village, o = this.h.foreman.of(f), near = v && (!o || this.gap(toDir(o) as Vec3, toDir(v) as Vec3) < 400), id = near || !o ? 'v' : `o${o.id}`, at = id === 'v' && v ? v : o ?? toGeo(f.d); let s = this.data.sites.find(x => x.id === id);
     if (!s) { if (this.data.sites.length >= MAX_SITES) { const k = this.data.sites.findIndex(x => x.id !== 'v'); this.data.sites.splice(k, 1); } this.data.sites.push(s = { id, lat: at.lat, lon: at.lon }); } s.lat = at.lat; s.lon = at.lon; return s;
   }
-  private report(): Report | null { const c = this.ctx, s = c?.site; if (!c || !s) return null; if (!s.report || s.report.read) s.report = fresh(c.t); const r = s.report; if (c.t - r.to > DAY_MS) r.from += c.t - r.to; /* 進めなかった間は数えない */ r.to = Math.max(r.to, c.t); if (this.catching) r.offline = true; return r; }
+  private report(): Report | null { const c = this.ctx, s = c?.site; if (!c || !s) return null; if (!s.report || s.report.read) s.report = fresh(c.t); const r = s.report; if (c.t - r.to > DAY_MS) r.from += c.t - r.to; /* 進めなかった間は数えない */ r.to = Math.max(r.to, c.t); if (this.catching && !this.catching.flow) r.offline = true; return r; }
   /** 計算の間の知らせを、報告に入れる。同じ人の同じ知らせは1回 */
   note(t: string) { const r = this.report(); if (!r || r.news.includes(t)) return; r.news.push([...t].slice(0, 150).join('')); if (r.news.length > MAX_NEWS) r.news.splice(Math.max(0, r.news.findIndex(x => x.startsWith('🏹'))), 1); }
   private heaps(f: Folk) { const o = this.h.foreman.of(f); return o && o.box === null ? { id: o.id, pile: { ...o.pile } } : null; }

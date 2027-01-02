@@ -32,7 +32,7 @@ export const isPen = (h: House) => h.kind === 'pen' || !!h.pen;
 export const roomOf = (h: House) => h.pen?.room ?? PEN.capacity;
 /** 遊びの時刻。min：経度0度の、はじまりからの分。skew：眠って先に進んだぶん [ms]（植物の育ちに足す） */
 /** at：保存したときの、端末の時計から決めた時刻。時計を戻しても、同じ時間を2回数えないため */
-export interface Clock { min: number; skew: number; at?: number }
+export interface Clock { min: number; skew: number; at?: number; /** 一時停止中：止めた時刻 [ms]。閉じている間も止まったまま */ hold?: number }
 export interface Fire { id: number; lat: number; lon: number; lit: boolean; /** 燃える残りの秒（遊んでいる間だけ減る） */ fuel: number }
 export const freshBody = (): BodyState => ({ hp: 100, kcal: 1800, water: 2.4, sick: 0, protein: 0.7, fat: 0.7, carb: 0.7, vitC: 0.7, temp: 37, fatigue: 10 });
 /** 丸太の家：丸太24本を積み、枯れ草と枝で屋根をふく */
@@ -114,13 +114,23 @@ export class Camp {
   /** はじめて遊ぶときは、降りた所の朝9時から */
   begin(lon: number) { if (this.clock.min < 0) this.clock.min = ((9 - lon / 15 + 24) % 24) * 60; }
   /** 植物などが使う、今の時刻 [ms] */
-  now() { return this.at ?? world.now() + this.clock.skew; }
+  now() { return this.at ?? this.real(); }
+  /** 留守の計算の中でも変わらない、今の時刻 */ real() { return this.clock.hold ?? world.now() + this.clock.skew; }
+  pause() { this.clock.hold ??= this.real(); }
+  resume() { const t = this.clock.hold; if (t === undefined) return; delete this.clock.hold; this.clock.skew = t - world.now(); }
+  /** 持ち物 */ bag(): Record<string, number> { return (this.store as { bag?: Record<string, number> }).bag ?? {}; }
+  /** 実時間とは別に、min 分だけ先へ進める（早送り） */
+  run(min: number, act: Activity, env: Around, calm: boolean, rain: (f: Fire) => boolean = () => false): Fire[] { this.clock.skew += min * 1000; return this.pass(min, act, env, calm, rain); }
   /** 留守の計算の間だけ使う、計算の中の時刻 */ at: number | null = null;
   /** 体と火を dt 秒進める。消えた火を返す（fuel が残っていれば、雨で消えた）。rain：その火に雨が当たっているか */
   tick(dt: number, act: Activity, env: Around, calm: boolean, rain: (f: Fire) => boolean = () => false): Fire[] {
-    const min = act === 'sleep' ? dt * SLEEP_RATE : dt; for (let l = min; l > 0; l -= 1) tickBody(this.body, Math.min(1, l), act, env, calm); this.clock.min += min; this.clock.skew += (min - dt) * 1000;
-    const out: Fire[] = []; for (const f of this.fires) if (f.lit) { const wet = rain(f); f.fuel = Math.max(0, f.fuel - min * (wet ? FIRE_WET : 1)); if (!f.fuel || (wet && this.rnd() < DOUSE * min)) { f.lit = false; out.push(f); } }
+    const min = act === 'sleep' ? dt * SLEEP_RATE : dt; this.clock.skew += (min - dt) * 1000; const out = this.pass(min, act, env, calm, rain);
     this.since += dt; if (this.since > 15 || out.length) void this.save().catch(e => console.error(e)); return out;
+  }
+  private pass(min: number, act: Activity, env: Around, calm: boolean, rain: (f: Fire) => boolean): Fire[] {
+    for (let l = min; l > 0; l -= 1) tickBody(this.body, Math.min(1, l), act, env, calm); this.clock.min += min;
+    const out: Fire[] = []; for (const f of this.fires) if (f.lit) { const wet = rain(f); f.fuel = Math.max(0, f.fuel - min * (wet ? FIRE_WET : 1)); if (!f.fuel || (wet && this.rnd() < DOUSE * min)) { f.lit = false; out.push(f); } }
+    return out;
   }
   save() { this.since = 0; return this.op(() => true, () => {}); }
   /** 持ち物・体・火を、1回の書き込みで変える。書けたときだけ、今の体と火にも反映する */

@@ -1,0 +1,17 @@
+# 時間の操作の負荷：ふつう・一時停止・早送り・描かない早送りで、1秒あたりの計算時間と描いた回数を比べる。使い方: time-check.py ポート 名前 [人数=16]
+# 描く命令は数えるだけで、出さない（パソコンの模擬GPUの時間が混ざらないように）。iPhone の熱や電池を測る物ではない
+import json, os, sys, time
+from playwright.sync_api import sync_playwright
+port, name = sys.argv[1:3]; folk = int(sys.argv[3]) if len(sys.argv) > 3 else 16; here = os.path.dirname(os.path.abspath(__file__)); src = open(os.path.join(here, 'screen-check.py')).read(); perf = open(os.path.join(here, 'perf-check.py')).read()
+OPEN = json.loads(next(l for l in src.split('\n') if l.startswith('    OPEN = '))[len('    OPEN = '):]); VILLAGE = perf.split('VILLAGE = r"""')[1].split('"""')[0]; exe = next((p for p in ('/opt/pw-browsers/chromium', '/usr/bin/chromium') if os.path.isfile(p)), None)
+UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'; out = {}
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path=exe, args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']); c = b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True, user_agent=UA); pg = c.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)[:200])); cdp = c.new_cdp_session(pg); cdp.send('Performance.enable')
+    pg.goto(f'http://localhost:{port}/#walk-lake'); pg.wait_for_function("window.__world?.walk()?.stats.started", timeout=120000); pg.wait_for_timeout(3000); pg.evaluate("(()=>{const w=__world.walk();w.quality.pace.drew=()=>false;w.wokeAt=1e9;w.camp.clock.min+=((9-w.hour()+24)%24)*60})()"); pg.evaluate(OPEN); pg.wait_for_timeout(3000); pg.evaluate(f'{VILLAGE}({folk})'); pg.wait_for_function("!!__world.walk().animals", timeout=60000); pg.evaluate("(()=>{const w=__world.walk();w.threat=()=>null;window.DR=0;w.gl.render=()=>{DR++}})()"); pg.wait_for_timeout(20000)
+    cpu = lambda: {m['name']: m['value'] for m in cdp.send('Performance.getMetrics')['metrics']}['TaskDuration']; game = lambda: pg.evaluate("__world.walk().camp.real()/1000")
+    def rate(k, sec=20): pg.wait_for_timeout(1500); a, g, n, t = cpu(), game(), pg.evaluate('DR'), time.time(); pg.wait_for_timeout(sec * 1000); d = time.time() - t; out[k] = {'計算 ms/秒': round((cpu() - a) * 1000 / d, 1), '描いた回数/秒': round((pg.evaluate('DR') - n) / d, 1), '進む速さ': round((game() - g) / d, 1), 'モード': pg.evaluate('__world.walk().flow.mode')}; print(k, out[k], flush=True)
+    rate('ふつう（操作なし）'); pg.evaluate("__world.walk().flow.pause()"); rate('一時停止'); pg.evaluate("__world.walk().flow.play()"); pg.wait_for_timeout(500)
+    for r in (2, 5, 10): pg.evaluate(f"__world.walk().flow.fast({r})"); rate(f'{r}倍')
+    pg.evaluate("__world.walk().flow.play()"); pg.wait_for_timeout(1500)
+    for days in (1, 10, 30): a, n, t = cpu(), pg.evaluate('DR'), time.time(); pg.evaluate(f"void __world.walk().times.skip({days},false)"); pg.wait_for_function("__world.walk().flow.mode==='play'&&document.querySelector('.flowskip').hidden", timeout=900000); d = time.time() - t; out[f'{days}日'] = {'実時間 秒': round(d, 1), '計算 秒': round(cpu() - a, 1), '割合': round((cpu() - a) / d, 2), '描いた回数': pg.evaluate('DR') - n, '結果': pg.evaluate("document.querySelector('#sheet').innerText.slice(0,160)")}; print(days, out[f'{days}日'], flush=True); pg.evaluate("document.querySelector('#sheet button[data-x]')?.click()"); pg.wait_for_timeout(800)
+    out['errors'] = errs; json.dump(out, open(f'/tmp/time-{name}.json', 'w'), ensure_ascii=False, indent=1); print(errs); b.close()
