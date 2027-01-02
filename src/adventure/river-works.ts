@@ -69,6 +69,8 @@ export class RiverWorks {
   tick(now = this.h.camp.now()): boolean {
     if (!this.list.length) return false; this.waiting(now); const moved = this.R.advance(now); if (!moved) return false; this.drive(); this.soak(); if (now - this.saved > 240_000 && !this.h.store.lazy) { this.saved = now; void this.save().catch(this.h.oops); } const k = this.R.reaches.map(x => `${Math.round(this.R.front(x) / 12)},${x.pools.map(o => Math.round((o.w.hold ?? 0) / this.R.room(o) * 25)).join()},${Math.round(x.intake * 500)}`).join(';'); if (k !== this.near) { this.near = k; this.h.changed(); } return true;
   }
+  /** そこの水車に水が流れる時間の割合。上流に貯水池があれば、たまる量÷流す量 */
+  part(d: Vec3): number { const p = this.R.nearest(d, 2.6, true); if (!p) return 1; const o = p.reach.pools.filter(o => p.reach.s[o.k] <= p.s + 1).pop(), out = o?.w.out ?? 0; return o && out > 0 ? Math.min(1, p.reach.q[o.k] / out) : 1; }
   private asked = -1e12;
   /** 「仕事があるときだけ流す」池：下流の水車につながった機械に、材料が入っているか */
   private waiting(now: number) {
