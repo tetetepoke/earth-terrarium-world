@@ -34,6 +34,10 @@ import { WorldStore, landKey, type Hands } from '../src/world/store';
 import { frameOf } from '../src/adventure/yard';
 import { leadsFor, legOf, seen, veinAt } from '../src/adventure/far';
 import { validLead } from '../src/adventure/scout-save';
+import { gains, likes, stockOf, valueAt } from '../src/adventure/trade';
+import { validPartner } from '../src/adventure/trade-save';
+import { worth } from '../src/adventure/guests';
+import { Peoples } from '../src/world/peoples';
 import { parseOres } from '../src/world/ores';
 import { TimeFlow } from '../src/adventure/time-flow';
 const load = (p: string) => { const b = gunzipSync(readFileSync(p)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length) as ArrayBuffer; };
@@ -48,7 +52,8 @@ let date = 0; const pass = (ms: number) => { date += ms; vi.setSystemTime(date);
 beforeEach(() => { (globalThis as { indexedDB: IDBFactory }).indexedDB = new IDBFactory(); vi.useFakeTimers({ toFake: ['Date'] }); date = Math.max(date, 1.8e12) + 400 * 86400_000; vi.setSystemTime(date); clock.start(); });
 afterEach(() => vi.useRealTimers());
 
-interface O { box?: Record<string, number>; jobs?: (Fellow['job'] | 'wait')[]; more?: Partial<House>[]; trees?: number; stones?: number; bushes?: number; water?: boolean; village?: boolean; again?: WorldStore; p?: Partial<Fellow>; me?: Vec3; fire?: boolean; ores?: boolean }
+const PEOPLES = new Peoples({ at: d => { const q = T.plain(d, 900, false); return { land: q.kind !== 'sea' && q.kind !== 'lake' && q.height > 0, height: q.height, bank: q.bank }; }, env: d => e.env(T.grid.cellAt(d[0], d[1], d[2])), found: () => [] }, T.R);
+interface O { box?: Record<string, number>; jobs?: (Fellow['job'] | 'wait')[]; more?: Partial<House>[]; trees?: number; stones?: number; bushes?: number; water?: boolean; village?: boolean; again?: WorldStore; p?: Partial<Fellow>; me?: Vec3; fire?: boolean; ores?: boolean; trade?: boolean }
 const ORES = parseOres(load('data/earth/earth-ores.bin'), e, g), G2 = Object.assign(Object.create(Object.getPrototypeOf(g)), g, { ores: ORES });
 async function world(o: O = {}) {
   const s = o.again ?? new WorldStore(); if (!o.again) await s.open(); const E = T.edit = new Edits([...s.land.values()].map(l => ({ key: landKey(l), cells: l.cells }))), D = new Digging(T, E, cl, o.ores ? G2 as never : g), camp = new Camp(s, () => 0.5), nature = new Nature(T, e, s, () => camp.now()); camp.begin(toGeo(ME).lon);
@@ -56,7 +61,7 @@ async function world(o: O = {}) {
   const P = new People(T, s, () => 0.5); if (!o.again) (o.jobs ?? []).forEach((j, k) => P.all.push((P as any).make(`t#${k}`, { ...structuredClone(SOMEONE), id: 100 + k, name: `人${k}`, met: true, role: j === 'wait' ? 'wait' : 'resident', job: j === 'wait' ? null : j, trust: 80, kcal: 2200, energy: 90, bag: [], traits: { kind: 0.5, brave: 0.5, curious: 0.5, diligent: 0.5, social: 0.5 }, ...o.p }, spot(9 + k, 3), spot(12 + k, 3)) as Folk));
   const wild = (n: number, k: Kind, shape: number, base: number): Plant[] => Array.from({ length: n }, (_, i) => ({ id: `n1:0/${shape < 4 ? 15 : 17}/${base}/1:${i}`, k, shape, size: 1, at: spot(-8 + (i % 8) * 2.5 - 4, Math.floor(i / 8) * 2.5 - 3) })), plants = [...wild(o.trees ?? 0, KIND, 0, 1), ...wild(o.stones ?? 0, STONE, 7, 2), ...wild(o.bushes ?? 0, BUSH, 9, 3)];
   const w = { t: 100, me: o.me ?? spot(0, 3000), told: [] as string[], said: [] as string[] }, gap = (a: Vec3, b: Vec3) => Math.hypot(...comb([a, 1], [b, -1])) * T.R; let line: Promise<unknown> = Promise.resolve(); let A: AwayLife;
-  const host: Host = { ...(o.ores && { leg: (c: Vec3, l: number, r: number) => legOf(T, c, l, r), seen: (c: Vec3, way: Vec3[], who: string) => seen(ORES, T.R, c, way, camp.now(), who), vein: (i: string, d: Vec3, not: never[]) => veinAt(D, ORES, s.leads, i, d, not, () => false) }), D, R: T.R, houses: () => camp.houses, nature, clock: () => A?.clock ?? w.t, now: () => camp.now(), trees: inside => plants.filter(t => t.shape === 0 && inside(t.at) && !nature.felled(t.id)).map(t => ({ ...t, k: t.k! })), fruit: () => { const b = plants.find(p => p.shape === 9 && nature.stock(p.id, p.k!).berries >= 1); return b ? { ...b, k: b.k! } : null; }, banks: () => [], worms: () => false, water: () => o.water === false ? null : spot(-20, 5), snap: () => P.snap(), folk: () => P.all, orders: () => s.orders, say: t => { if (A.busy) A.note(t); else w.said.push(t); }, discover: (id, p) => s.discover(id, 'got', p), toppled: () => {}, picked: () => {}, freed: f => { f.task = null; }, oops: x => { throw x; },
+  const host: Host = { ...(o.trade && { group: (id: string) => PEOPLES.byId(id) }), ...(o.ores && { leg: (c: Vec3, l: number, r: number) => legOf(T, c, l, r), seen: (c: Vec3, way: Vec3[], who: string) => seen(ORES, T.R, c, way, camp.now(), who), vein: (i: string, d: Vec3, not: never[]) => veinAt(D, ORES, s.leads, i, d, not, () => false) }), D, R: T.R, houses: () => camp.houses, nature, clock: () => A?.clock ?? w.t, now: () => camp.now(), trees: inside => plants.filter(t => t.shape === 0 && inside(t.at) && !nature.felled(t.id)).map(t => ({ ...t, k: t.k! })), fruit: () => { const b = plants.find(p => p.shape === 9 && nature.stock(p.id, p.k!).berries >= 1); return b ? { ...b, k: b.k! } : null; }, banks: () => [], worms: () => false, water: () => o.water === false ? null : spot(-20, 5), snap: () => P.snap(), folk: () => P.all, orders: () => s.orders, say: t => { if (A.busy) A.note(t); else w.said.push(t); }, discover: (id, p) => s.discover(id, 'got', p), toppled: () => {}, picked: () => {}, freed: f => { f.task = null; }, oops: x => { throw x; },
     commit: (moves, work, live) => { const run = async () => { let land: ReturnType<Digging['patches']> = []; const ok = await camp.op(q => { const h = q as unknown as Hands, r = work(h); if (!r) return false; const m = moves(); if (m.length) { for (const x of m) expect(E.now(x.v.f, x.v.i, x.v.j)).toBe(x.v.now); land = D.patches(m); h.land = land; } return r as never; }, (live ?? (() => {})) as never); if (ok) for (const p of land) E.set(p); return ok; }, p = line.then(run); line = p.catch(() => {}); return p; } };
   const F = new Foreman(host), H = new VillageWork(camp, nature, T.R, () => 0.3); let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, oops: unknown[] = [];
   A = new AwayLife({ R: T.R, store: s, camp, people: P, foreman: F, hamlet: H, nature, me: () => w.me, clock: () => w.t, around: () => plants, settled: async () => { for (let l; l !== line;) { l = line; await l; } await s.settled(); }, suit: () => 1, wet: () => o.water !== false, site: () => ({ at: at(20, -6), rot: 0 }), game: () => [DEER, DEER, DEER], rain: () => false, tend: () => { runAll(camp.houses, camp.now(), T.R); camp.grow(() => ({ tempC: 20, suit: 1 })); camp.keepAll(() => [], true); }, ready: () => true, shown: () => {}, told: x => { w.told.push(x.id); }, oops: x => { oops.push(x); } }, rnd);
@@ -83,6 +88,18 @@ describe('遠くの資源', () => {
     const y = await reopen(x, 1000, { ores: true }); expect(y.s.leads).toEqual(x.s.leads);
   }, 240000);
   it('こわれた鉱脈の記録は読まない', () => { const l = { id: '1_2_3', item: 'iron_ore', lat: 1, lon: 2, at: 1, who: 'ミオ' }; expect(validLead(l)).toBe(true); expect(validLead({ ...l, who: '<b>' })).toBe(false); expect(validLead({ ...l, lat: 99 })).toBe(false); expect(validLead({ ...l, item: 'Iron' })).toBe(false); });
+});
+describe('隊商', () => {
+  const near = () => PEOPLES.near(spot(14, 0), 200).find(x => x.km > 20 && PEOPLES.crossing(x.g.d, spot(14, 0)) === 'foot')!;
+  it('ねうちの合う数だけ換わる。相手の産物はへり、日がたつと、もとの数までもどる', () => {
+    const { g: G } = near(), want = G.goods.find(i => stockOf(G, undefined, 0)[i] > 0)!, s = stockOf(G, undefined, 0), give = { board: 20 }, n = gains(G, give, want, s); expect(n * worth(want)).toBeLessThanOrEqual(valueAt(G, give) + 1e-6); expect(gains(G, {}, want, s)).toBe(0); expect(gains(G, { board: 9999 }, want, s)).toBe(s[want]); expect(likes(G).every(i => !G.goods.includes(i))).toBe(true);
+    const p = { id: G.id, at: 0, stock: { ...s, [want]: 0 }, trust: 4, times: 1 }; expect(stockOf(G, p, 0)[want]).toBe(0); expect(stockOf(G, p, 400 * DAY_MS)[want]).toBe(s[want]); expect(validPartner(p)).toBe(true); expect(validPartner({ ...p, trust: 900 })).toBe(false);
+  });
+  it('仲間が、弁当と荷を持って歩き、換えて帰る。物は消えも増えもしない。とちゅうで閉じても続きから歩く', async () => {
+    const { g: G, km } = near(), want = Object.entries(stockOf(G, undefined, 0)).filter(([i, n]) => n >= 2 && worth(i) < 12 && !(foodKcal(i) > 0)).map(x => x[0])[0], x = await world({ trade: true, box: { cooked_meat: 300, board: 60 }, jobs: [null, null] }), who = x.P.all.map(f => f.key), n0 = stockOf(G, undefined, 0)[want];
+    const o = (await x.F.add({ kind: 'trade', ...at(14, 0), w: 1, h: 1, who, box: 1, item: want, deal: { id: G.id, name: G.name, lat: G.lat, lon: G.lon, give: { board: 40 } } }))!; expect(o.total).toBe(2); await x.run(km / 32 * 1440 * 0.7, () => false, 4); expect(x.P.all.some(f => x.gap(f.d, spot(14, 0)) > 5000)).toBe(true); expect(x.all('board')).toBe(60);
+    const y = await reopen(x, 1000, { trade: true }); await y.run(km / 32 * 1440 * 6, () => !y.F.list.some(q => q.state === 'on'), 4); expect(y.F.list.some(q => q.state === 'on')).toBe(false); const got = y.items()[want] ?? 0, P = y.s.partners[0]; expect(got).toBeGreaterThan(0); expect(P.id).toBe(G.id); expect(y.all('board') + (P.stock.board ?? 0)).toBe(60); expect(n0 - P.stock[want]).toBeGreaterThanOrEqual(got - 1); expect(n0 - P.stock[want]).toBeLessThanOrEqual(got); expect(y.P.all.every(f => (f.p.hp ?? 100) > 50 && y.gap(f.d, spot(14, 0)) < 300)).toBe(true);
+  }, 240000);
 });
 describe('遠くの集落', () => {
   it('500 m より遠くでも掘り進み、終わる。土の量は合い、報告が残る', async () => {

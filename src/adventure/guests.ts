@@ -17,6 +17,7 @@ import type { Folk, People } from './people';
 export interface Town { pop: number; /** 食べ物は何日分か */ food: number; /** 空いている寝る所 */ beds: number; /** その仕事をする所があるか */ jobs: Partial<Record<Skill, boolean>>; /** 工房や畑などの数 */ shops: number; /** 火・柵・建物で守られているか 0〜1 */ safe: number; /** 分かっている技術の数 */ tech: number; tempC: number; /** 住める人数に、まだ空きがあるか */ room: boolean; /** もう大きな集落か。食べ物の蓄えが無いと、増やせない */ big?: boolean; /** 自動運営で、食べ物と住まいに余裕があり、住む人を集めているか */ call?: boolean }
 export interface GuestHost {
   R: number; store: WorldStore; people: People; peoples: Peoples; center(): Vec3 | null; me(): Vec3; now(): number; day(): number; town(): Town; /** 空いている寝床 */ beds(): { id: number; at: Vec3 }[]; /** 集落の中で、立って待つ所 */ spot(i: number): Vec3; /** そこに立てるか */ stand(d: Vec3): boolean; tell(text: string): void; oops(e: unknown): void;
+  /** 沢や川で水がくめる土地か */ moist?(d: Vec3): boolean;
   /** 自動運営のもてなし：物置の食べ物を1食分出す。出せたか */ meal?(): Promise<boolean>; /** 新しい住民が来た */ joined?(f: Folk): void;
 }
 /** この近さで、姿が見えるようになる・見えなくなる [m]。集落の中とみなす広さ */
@@ -94,6 +95,7 @@ export class Guests {
   at(t: Trip): Vec3 { const f = t.who.length ? null : this.folks(t)[0]; if (f) return f.d; const a = toDir(t) as Vec3, b = t.state === 'home' ? toDir(t.from) as Vec3 : this.h.center() ?? toDir(t.from) as Vec3; return along(a, b, Math.max(0, Math.min(1, (this.h.now() - t.left) / Math.max(1, t.eta - t.left)))); }
   km(a: Vec3, b: Vec3) { return this.gap(a, b) / 1000; }
   get clock() { return this.h.now(); }
+  /** 歩いて行けるか。海をこえる道と、水の無い土地が2日分つづく道は、だめ */ foot(a: Vec3, b: Vec3): 'ok' | 'sea' | 'dry' { if (this.h.peoples.crossing(a, b) !== 'foot') return 'sea'; const n = Math.max(2, Math.ceil(this.gap(a, b) / 9000)); let dry = 0; for (let i = 1; i < n; i++) { if (this.h.moist?.(along(a, b, i / n)) ?? true) dry = 0; else if (++dry >= 6) return 'dry'; } return 'ok'; }
   group(id: string) { return this.h.peoples.byId(id); }
   side(from: Vec3, to: Vec3) { const a = toGeo(from), b = toGeo(to), dx = ((b.lon - a.lon + 540) % 360 - 180) * Math.cos(a.lat * Math.PI / 180); return SIDES[Math.round(Math.atan2(dx, b.lat - a.lat) / (Math.PI / 4) + 8) % 8]; }
   private travel(km: number, t: Pick<Trip, 'from' | 'boat'>) { return km / (t.boat ? 60 : WAYS[t.from.way].pace) * DAY_MS; }
