@@ -102,6 +102,7 @@ export class AwayLife {
     if (f.p.doing === 'sleep') { f.d = f.home; f.task = null; F.drop(f); m.t = t + NAP; return; }
     if ((f.p.auto || f.p.role === 'resident') && this.h.manage) { await this.h.manage(); await this.h.settled(); }
     const n = this.plan(f); await this.h.settled(); f.task = null; if ((f.p.doing as string) === 'sleep') { m.t = t + NAP; return; }
+    if (!n && f.p.role === 'resident' && this.gap(f.d, f.home) > 60) { m.step = { way: [f.home], sec: 1, text: '村へもどる', end: async () => {} }; m.t = t + Math.max(1, this.gap(f.d, f.home) / this.pace(f)) * MIN; return; } /* 用がすんだら、その場に残らず、家のほうへもどる */
     if (!n) { if (f.p.role === 'resident' && this.h.people.residents.length > 1) chat(f.p); /* 手があくと、だれかと話して過ごす */ m.t = t + Math.min(f.p.auto ? 45 : 300, 8 * 1.7 ** m.idle++) * MIN; return; } /* 「おまかせ」の人は、新しい仕事ができていないか、早めに見に来る */ m.idle = 0; m.step = n; let way = 0, a = f.d; for (const b of n.way) { way += this.gap(a, b); a = b; } m.t = t + Math.max(1, way / this.pace(f) + n.sec) * MIN;
   }
   /** 次にすること：体 → 頼まれた作業 → 村の仕事。「おまかせ」の人の仕事は、steward.ts が先に決めている */

@@ -164,6 +164,10 @@ describe('採鉱・精錬・加工・建築の指示', () => {
     const { F, P, run, camp, w, dirt, held } = await world(2, { stone_shovel: 2, stone_pick: 1 }), h = (F as unknown as { h: Host }).h; let k = 0; h.vein = () => { const p = at(-8 + k * 9, 6 + (k++ % 2) * 9); return k > 6 ? null : { ...p, w: 1.5, h: 1.5, level: groundRadius(T, away(-8 + (k - 1) * 9, 6 + ((k - 1) % 2) * 9)).r - T.R - 1 }; }; h.gem = () => null;
     const o = await F.add({ kind: 'mine', ...at(0, 0), w: 1, h: 1, who: P.all.map(f => f.key), box: 1, item: 'soil', level2: 160 }); expect(o!.total).toBe(160); await run(4000, () => !F.list.some(x => x.state === 'on')); expect(k).toBeGreaterThan(1); expect(total(camp, P, F, 'soil')).toBeGreaterThanOrEqual(60); expect(Math.abs(dirt() - held())).toBeLessThan(1); expect(w.max).toBeLessThan(0.5); expect(gemKind('copper_ore').parts[0].item).toBe('copper_ore');
   }, 90000);
+  it('食事：村の物置が見えないほど遠い水場にいても、村へ食べにもどる。住んでいない人は、行かない', async () => {
+    const { F, P } = await world(1, { cooked_meat: 20 }), h = (F as unknown as { h: Host }).h, f = P.all[0], far = away(260, 0); h.water = () => far; Object.assign(f.p, { kcal: 700, water: 3, energy: 80, doing: 'idle', bag: [], role: 'resident' }); f.d = far; h.fruit = () => null;
+    const t = F.needs(f); expect(t?.quick?.text).toBe('物置へ食べに行く'); const g = { ...f, key: 'x#9', p: { ...f.p, role: 'met' as never } }; expect(F.needs(g)?.quick?.text).not.toBe('物置へ食べに行く');
+  }, 30000);
   it('食事：水場へ行く前に、物置の物を食べる。のどがひどくかわいているときは、水が先', async () => {
     const { F, P } = await world(1, { cooked_meat: 20 }), h = (F as unknown as { h: Host }).h, f = P.all[0]; h.water = () => away(40, 0); const go = (kcal: number, water: number) => { Object.assign(f.p, { kcal, water, energy: 80, doing: 'idle', bag: [] }); return F.needs(f)?.quick?.text; }; expect(go(900, 0.8)).toBe('物置へ食べに行く'); expect(go(900, 0.2)).toBe('水を飲みに行く'); expect(go(1800, 0.8)).toBe('水を飲みに行く'); expect(go(1800, 2)).toBeUndefined();
   }, 30000);
