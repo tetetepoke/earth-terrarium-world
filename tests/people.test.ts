@@ -82,6 +82,10 @@ describe('記録', () => {
     (globalThis as { indexedDB: IDBFactory }).indexedDB = new IDBFactory(); const n = await open(); expect(await n.mergeBag(b.bag, [])).toBe(true); expect(new People(T, n).mates).toHaveLength(1);
     const f = s.folk[0]; expect(validFolk(f)).toBe(true); for (const bad of [{ ...f, lat: 200 }, { ...f, p: { ...f.p, trust: NaN } }, { ...f, p: { ...f.p, role: 'king' } }, { ...f, p: { ...f.p, name: 'あ'.repeat(50) } }, { ...f, p: { ...f.p, look: { skin: -1, hair: 0, cloth: 0 } } }, null]) expect(validFolk(bad)).toBe(false);
   });
+  it('開き直しても、性格・腕前・仲のよさ・思い出・持ち物・生い立ち・自分で決めた仕事の印が残る', async () => {
+    const s = await open(), P = new People(T, s); P.first(ME, LOOK); await befriend(P, P.all[0]); const p = P.all[0].p, mine = { skill: { dig: 0.42, farm: 0.3 }, rel: { 77: 55 }, bag: [['bow', 1], ['walnut', 3]], arm: 'spear', armWear: 2, water: 1.5, hp: 64, wear: { bow: 4 }, loose: { soil: 120 }, own: true, seen: 123456, trust: 66, mood: 0.4 }; Object.assign(p, mine); delete p.auto; P.all[0].p.role = 'resident';
+    await P.save(true); const s2 = new WorldStore(); await s2.open(); const q = new People(T, s2).all[0].p; expect(q).toMatchObject(mine); expect(q.memories).toEqual(p.memories); for (const k of ['id', 'name', 'sex', 'age', 'look', 'traits', 'role'] as const) expect(q[k]).toEqual(p[k]); expect(q.auto).toBeUndefined();
+  });
   it('控えを戻しても、今いる仲間は消えない', async () => { const s = await open(), P = new People(T, s); P.first(ME, LOOK); await befriend(P, P.all[0]); const old = { ...s.bagRecord!, items: { stone: 2 }, people: [] }; expect(await s.mergeBag(old, [])).toBe(true); expect(s.folk).toHaveLength(1); expect(s.bag.stone).toBe(2); });
 });
 
