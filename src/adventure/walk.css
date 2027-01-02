@@ -54,8 +54,8 @@
 .facts.dig { margin: 10px 0 0; } .warn { margin: 8px 0; padding: 10px 14px; border-radius: 14px; background: #5a2b1e; font-size: 14px; line-height: 1.5; }
 .pads { margin-top: 10px; }
 /* 仲間への指示と集落 */
-#walk .town { top: calc(var(--t) + 128px); } #walk .town[hidden] { display: none; }
-#walk:not([hidden]):has(.town:not([hidden])) ~ #toast { top: calc(var(--t) + 186px); }
+#walk .town { top: calc(var(--t) + 128px); } #walk .town[hidden] { display: none; } #walk .time { top: calc(var(--t) + 186px); } #walk .town[hidden] ~ .time { top: calc(var(--t) + 128px); } #walk.sleeping .time, #walk.high .time { visibility: hidden; }
+#walk:not([hidden]):has(.town:not([hidden])) ~ #toast { top: calc(var(--t) + 244px); }
 @media (orientation: landscape) and (max-height: 520px) { #walk:not([hidden]):has(.town:not([hidden])) ~ #toast { top: calc(var(--t) + 14px); } }
 .two.three { grid-template-columns: repeat(3, 1fr); } .two.three button { padding: 0 4px; font-size: 14px; white-space: nowrap; }
 .ways small { margin-left: 6px; font-weight: 400; opacity: .8; } .field { position: relative; } .field canvas { display: block; width: min(100%, 300px); margin: 0 auto; aspect-ratio: 1; border-radius: 18px; touch-action: manipulation; } .field button { position: absolute; right: 8px; top: 8px; min-height: 44px; padding: 0 16px; border-radius: 22px; background: #0b1640d9; font-weight: 700; }
@@ -99,3 +99,9 @@ li.tall { align-items: start !important; } li.tall .ways { margin-top: 10px; } #
 #sheet .grid + .btn.wide, #sheet .btn.wide + .btn.wide { margin-top: 12px; }
 #sheet .go.wide + .btn.wide { margin-top: 12px; }
 #sheet .own { margin: 12px 0 6px; font-size: 15px; } #sheet .own + .ways button { padding: 0 14px; }
+
+/* 時間の操作 */
+#walk .flowbar { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--b) + 84px); display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 20px); padding: 8px 8px 8px 16px; border-radius: 30px; background: #0b1640e6; font-size: 15px; font-weight: 700; white-space: nowrap; } #walk .flowbar[hidden] { display: none; } #walk .flowbar p { margin: 0; font-variant-numeric: tabular-nums; } #walk .flowbar button:not(.go) { background: #ffffff2b; color: #fff; } #walk .flowbar button { min-height: 44px; padding: 0 14px; border-radius: 22px; font-size: 14px; } #walk .flowbar button[hidden] { display: none; }
+#walk.flowing .jump, #walk.flowing .sneak, #walk.flowing .acts, #walk.flowing .swap, #walk.flowing .bag, #walk.flowing .seek { visibility: hidden; }
+#walk .flowskip { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; padding: calc(var(--t) + 16px) 20px calc(var(--b) + 16px); background: #0b1640; overflow: auto; } #walk .flowskip[hidden] { display: none; } #walk .flowskip section { width: min(420px, 100%); } #walk .flowskip h2 { margin: 0 0 8px; font-size: 20px; } #walk .flowskip .big { margin: 0 0 10px; font-size: 16px; font-variant-numeric: tabular-nums; } #walk .flowskip .bar { height: 10px; border-radius: 5px; background: #ffffff2b; overflow: hidden; } #walk .flowskip .bar i { display: block; height: 100%; width: 0; background: #ffb13b; } #walk .flowskip .notes { min-height: 84px; }
+@media (orientation: landscape) and (max-height: 520px) { #walk .time, #walk .town[hidden] ~ .time { top: calc(var(--t) + 12px); right: auto; left: calc(var(--l) + 110px); } #walk .flowbar { bottom: calc(var(--b) + 82px); } #walk .flowskip .notes, #walk .flowskip .fine { display: none; } }
