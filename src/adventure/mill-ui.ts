@@ -3,8 +3,9 @@ import { ITEMS } from '@et/game/data';
 import { $, esc, hideSheet, sheet, toast } from '../shell/ui';
 import type { Camp, House } from './camp';
 import { solved } from './karakuri';
+import { canHtml } from './river-ui';
 import { COG, FEED, HOPPER, LINK, MACHINES, MAX_COGS, WHEELS, WHEEL_D, cogsOf, gristFor, network, powerOf, ratioOf, type Mach } from './machines';
-export interface MillHost { camp: Camp; R: number; bag(): Record<string, number>; free(): boolean; closed(): boolean; changed(): void; /** 自分で組み立てる画面 */ workshop(id: number): void; oops(e: unknown): void }
+export interface MillHost { camp: Camp; R: number; bag(): Record<string, number>; free(): boolean; /** 水車のための川を計画する */ leat(): void; closed(): boolean; changed(): void; /** 自分で組み立てる画面 */ workshop(id: number): void; oops(e: unknown): void }
 const kw = (w: number) => w >= 1000 ? `${(w / 1000).toFixed(1)} kW` : `${Math.round(w)} W`;
 export const wheelText = (h: House) => { const p = powerOf({ speed: h.flow ?? 0, depth: 0.4, head: h.head ?? 0 }); return (h.watts ?? 0) >= 5 ? `${WHEELS[p.kind].name}・${kw(h.watts!)}・${h.rpm}回転/分` : '水が流れていないので、止まっています'; };
 export class Mills {
@@ -12,7 +13,7 @@ export class Mills {
   /** 水車のようす */
   wheel(o: House) {
     if ($('#sheet').hidden && !this.h.free()) return; const net = network(this.h.camp.houses, this.h.R), on = [...net.run].filter(([i]) => net.wheel.get(i)?.id === o.id).map(([i, r]) => ({ m: this.h.camp.houses.find(h => h.id === i)!, r })), k = powerOf({ speed: o.flow ?? 0, depth: 0.4, head: o.head ?? 0 }).kind;
-    sheet('水車', `<p class="lead">${esc(wheelText(o))}</p><dl class="facts wide"><div><dt>流れの速さ</dt><dd>${(o.flow ?? 0).toFixed(2)} m/秒</dd></div><div><dt>落差</dt><dd>${(o.head ?? 0).toFixed(2)} m${(o.head ?? 0) > WHEEL_D ? `（使えるのは${WHEEL_D} m）` : ''}</dd></div><div><dt>動力</dt><dd>${kw(o.watts ?? 0)}</dd></div></dl><p class="fine">${WHEELS[k].note}。落差のある所（滝・段差・水路の終わり）に建てると、力が大きくなります。水路を掘って、段差を作ることもできます。</p><h3>つながっている機械</h3>${on.length ? `<ul class="items">${on.map(x => `<li><span>${MACHINES[x.m.mach as Mach].icon}</span><div><b>${MACHINES[x.m.mach as Mach].name}</b><small>${esc(x.r.why)}</small></div></li>`).join('')}</ul>` : `<p>まだありません。${LINK} m 以内に「機械小屋」を建てると、軸でつながります。遠いときは「中継の軸」を間に立てます。</p>`}`);
+    const box = sheet('水車', `<p class="lead">${esc(wheelText(o))}</p><dl class="facts wide"><div><dt>流れの速さ</dt><dd>${(o.flow ?? 0).toFixed(2)} m/秒</dd></div><div><dt>落差</dt><dd>${(o.head ?? 0).toFixed(2)} m${(o.head ?? 0) > WHEEL_D ? `（使えるのは${WHEEL_D} m）` : ''}</dd></div><div><dt>動力</dt><dd>${kw(o.watts ?? 0)}</dd></div></dl><p class="fine">${WHEELS[k].note}。落差のある所（滝・段差・水路の終わり）に建てると、力が大きくなります。水路を掘って、段差を作ることもできます。</p>${(o.watts ?? 0) >= 5 ? `<h3>この力で動かせる機械</h3><p class="can">${canHtml(o.watts!, o.rpm ?? 0)}</p>` : (o.head ?? 0) < 0.1 ? '<p class="warn">⚠️ 前と後ろの水面が同じ高さです。湖と同じ高さの水路では回りません。高い所から水を引いて、低い所へ落とす川がいります</p><button class="go wide" data-leat>🏞 水車を回せる川を計画する</button>' : ''}<h3>つながっている機械</h3>${on.length ? `<ul class="items">${on.map(x => `<li><span>${MACHINES[x.m.mach as Mach].icon}</span><div><b>${MACHINES[x.m.mach as Mach].name}</b><small>${esc(x.r.why)}</small></div></li>`).join('')}</ul>` : `<p>まだありません。${LINK} m 以内に「機械小屋」を建てると、軸でつながります。遠いときは「中継の軸」を間に立てます。</p>`}`); const b = box.querySelector<HTMLButtonElement>('[data-leat]'); if (b) b.onclick = () => this.h.leat();
   }
   open(id: number, top = 0) {
     const H = this.h, o = H.camp.houses.find(h => h.id === id && h.kind === 'mill'); if (!o || ($('#sheet').hidden && !H.free())) return; const bag = H.bag(), net = network(H.camp.houses, H.R), w = net.wheel.get(o.id), r = net.run.get(o.id), m = MACHINES[o.mach as Mach] as typeof MACHINES[Mach] | undefined, n = cogsOf(o), items = Object.entries(o.items ?? {}).filter(([, x]) => x > 0), feed = m ? FEED[o.mach as Mach] : [];

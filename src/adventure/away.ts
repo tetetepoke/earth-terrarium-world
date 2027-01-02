@@ -108,7 +108,7 @@ export class AwayLife {
   private async event(m: Mind, t: number) {
     const f = m.f, F = this.h.foreman; if (!this.member(f)) { m.t = t + 60 * MIN; return; } this.live(m, t); const s = m.step;
     if (s) { m.step = null; f.d = s.way[s.way.length - 1] ?? f.d; const old = this.h.camp.houses.filter(x => x.kind === 'storage').map(x => [x, x.items] as const), bag = s.eat ? new Map(f.p.bag.map(([i, n]) => [i as string, n])) : null, heap = this.heaps(f), o = this.h.foreman.of(f), made = o && ['make', 'smelt', 'run'].includes(o.kind) ? { id: o.id, i: o.item!, n: o.done } : null, was = this.tally(); await s.end(); await this.h.settled(); { const r = this.report(), now = this.tally(); if (r) { for (const [k, n] of now) if (n > (was.get(k) ?? 0)) put(r.built ??= {}, k, n - (was.get(k) ?? 0)); const n = made ? (this.h.foreman.list.find(x => x.id === made.id)?.done ?? made.n) - made.n : 0; if (n > 0) put(r.made ??= {}, made!.i, n); } } this.count(old, bag, f, !!s.eat, heap); }
-    if (f.p.doing === 'sleep') { f.d = f.home; f.task = null; F.drop(f); m.t = t + NAP; return; }
+    if (f.p.doing === 'sleep') { if (!F.camps(f)) f.d = f.home; f.task = null; F.drop(f); m.t = t + NAP; return; }
     if ((f.p.auto || f.p.role === 'resident') && this.h.manage) { await this.h.manage(); await this.h.settled(); }
     const n = this.plan(f); await this.h.settled(); f.task = null; if ((f.p.doing as string) === 'sleep') { m.t = t + NAP; return; }
     if (!n && f.p.role === 'resident' && this.gap(f.d, f.home) > 60) { m.from = f.d; m.step = { way: [f.home], sec: 1, text: '村へもどる', end: async () => {} }; m.t = t + Math.max(1, this.trek(this.gap(f.d, f.home), f)) * MIN; return; } /* 用がすんだら、その場に残らず、家のほうへもどる */

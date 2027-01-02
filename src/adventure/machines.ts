@@ -60,6 +60,13 @@ export function runOf(m: Machine, watts: number, rpm: number): Run {
   const fast = Math.min(1, rpm / m.rpm), pace = Math.min(fast, watts / m.watts); if (rpm < m.rpm * 0.12) return { ...out, why: '回るのが遅すぎます。歯車を増やすと速くなります' };
   return { ...out, pace: Math.round(pace * 1000) / 1000, why: pace > 0.85 ? '調子よく動いています' : fast < watts / m.watts ? '力は余っています。歯車を増やすと、もっと速く動きます' : '動いています。水の力が強いほど、速くなります' };
 }
+/** この動力で、何がどれだけ動くか。歯車は、いちばんよく動く数を選ぶ。part：水が流れている時間の割合 */
+export interface Outlook { mach: Mach; cogs: number; /** 1日にできる回数 */ day: number; pace: number }
+export function outlook(watts: number, rpm: number, part = 1): Outlook[] {
+  const l: Outlook[] = []; for (const [mach, m] of Object.entries(MACHINES) as [Mach, Machine][]) { let best: Outlook | null = null; for (let c = 0; c <= MAX_COGS; c++) { const r = runOf(m, watts * SHAFT * TEETH.gear ** c, rpm * COG ** c); if (r.pace > (best?.pace ?? 0)) best = { mach, cogs: c, pace: r.pace, day: m.rate * r.pace * 24 * part }; } if (best) l.push(best); } return l;
+}
+/** 1日にできる量の、短い言い方 */
+export const dayText = (o: Outlook) => { const n = (v: number) => v >= 10 ? `${Math.round(v)}` : v >= 1 ? v.toFixed(1) : v >= 0.05 ? v.toFixed(2) : '0.05以下'; return o.mach === 'grind' ? `粉 約${n(o.day)}こ` : o.mach === 'saw' ? `板 約${n(o.day * 5)}枚` : o.mach === 'forge' ? `鉄 約${n(o.day)}回` : o.mach === 'pump' ? `水くみ 約${n(o.day)}回` : `強さ ${Math.round(o.pace * 100)}%`; };
 /** 軸のつながり：水車から、中継の軸や機械を通って、7 m までずつ伸びる */
 export interface Net { /** つながった元 */ from: Map<number, number>; wheel: Map<number, House>; run: Map<number, Run> }
 const isPart = (h: House) => h.kind === 'waterwheel' || h.kind === 'shaft' || h.kind === 'mill';
