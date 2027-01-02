@@ -178,7 +178,7 @@ export class Foreman {
     return this.go(f, toDir(b) as Vec3, 1.3, 'PickUp', 1.1, null, '物置へ運んでいる', () => this.tx(f, () => [], () => { const h = this.box(b.id), out = f.p.bag.filter(([i]) => junk(i)); if (!h || !out.length) return false; items = { ...h.items }; for (const [i, n] of out) items[i] = (items[i] ?? 0) + n; f.p.bag = f.p.bag.filter(([i]) => !junk(i)); return true; }, (_, __, l) => { const x = l.find(y => y.id === b.id); if (x) x.items = { ...items }; }));
   }
   private need(f: Folk): Task | null {
-    const p = f.p, t = this.h.clock(); if (this.busy.has(f.key)) return null; const boxes = this.near(f.d), later = (k: string) => { const x = this.dry.get(`${k}${f.key}`) ?? -Infinity; return x > t && x - t <= 45; /* 留守の分を計算する間は、時計が前に戻る。その間ずっと食べられなくなるのを防ぐ */ }, miss = (k: string) => { this.dry.set(`${k}${f.key}`, t + 45); };
+    const p = f.p, t = this.h.clock(); if (this.busy.has(f.key)) return null; /* 遠い水場などで、まわりに物置が無いときは、住んでいる村の物置 */ const here = this.near(f.d), boxes = here.length || p.role !== 'resident' ? here : this.near(f.home), later = (k: string) => { const x = this.dry.get(`${k}${f.key}`) ?? -Infinity; return x > t && x - t <= 45; /* 留守の分を計算する間は、時計が前に戻る。その間ずっと食べられなくなるのを防ぐ */ }, miss = (k: string) => { this.dry.set(`${k}${f.key}`, t + 45); };
     // のどのかわきが軽く、食べ物が物置にあるときは、先に食べる。水場が遠いと、もどる前に夜になり、食べずに寝てしまう
     const meal1st = p.kcal < 1150 && (p.water ?? 3) > 0.35 && !later('f') && boxes.some(b => Object.keys(b.items ?? {}).some(i => b.items![i] > 0 && safe(i)));
     if ((p.water ?? 3) < 0.9 && !later('w') && !meal1st) {
