@@ -23,7 +23,7 @@ type Taken = { id: string; stock: Record<string, number>; felled?: true };
 
 export const SIZES = [3, 5, 10, 15];
 const TURN = 1, LAYER: Record<Layer, string> = { soil: '土', sand: '砂', clay: '粘土', rock: '岩' };
-export interface DigHost { T: WorldTerrain; E: Edits; scene: THREE.Scene; ground: Ground; camp: Camp; store: WorldStore; yard: Yard; climate: Climate; geo: EarthGeo; root: HTMLElement; me(): { dir: Vec3; look: Vec3; face: Vec3; radius: number }; free(): boolean; /** 動きを見せて、その間は歩けなくする */ act(sec: number, tool: string): void; /** 持ち物が変わったあと */ changed(): void; closed(): boolean; oops(e: unknown): void; /** 地面が変わった点。水の計算が使う */ moved(l: [number, number, number][]): void; /** 水を引く道すじ */ route(end: Vec3, w: number): Route | string }
+export interface DigHost { T: WorldTerrain; E: Edits; scene: THREE.Scene; ground: Ground; camp: Camp; store: WorldStore; yard: Yard; climate: Climate; geo: EarthGeo; root: HTMLElement; me(): { dir: Vec3; look: Vec3; face: Vec3; radius: number }; free(): boolean; /** 動きを見せて、その間は歩けなくする */ act(sec: number, tool: string): void; /** 持ち物が変わったあと */ changed(): void; closed(): boolean; oops(e: unknown): void; /** 地面が変わった点。水の計算が使う */ moved(l: [number, number, number][]): void; /** 水を引く道すじ */ route(end: Vec3, w: number): Route | string; /** 人工河川の画面を開く */ rivers?(): void }
 const m3 = (x: number) => x < 0.05 ? '0' : x < 10 ? x.toFixed(1) : `${Math.round(x)}`, units = (l: number) => Math.ceil(l / UNIT - 0.004);
 const clock = (s: number) => s < 60 ? `約${Math.max(1, Math.ceil(s))}秒` : `約${Math.floor(s / 60)}分${Math.round(s % 60 / 10) * 10 % 60 ? `${Math.round(s % 60 / 10) * 10}秒` : ''}`;
 
@@ -107,13 +107,15 @@ export class Earthworks {
       this.view = { at: F.at, r: groundRadius(this.h.T, F.at).r, size: st.size }; this.ghostly(F, typeof p === 'string' ? null : p, st.size);
     }; draw();
   }
-  private start(j: Plan, doing: string, done: string) { this.words = [doing, done]; this.job = new Job(this.D, j); this.wait = 0.2; this.before = { ...this.h.store.bag }; this.ores = []; this.bar(); } private words = ['', ''];
+  /** 人工河川の1区間を、自分で掘る */
+  river(p: Plan, done: () => void): boolean { if (!this.h.free() || this.job) return false; this.start(p, '🏞 川を掘っています', '🏞 この区間が終わりました'); this.after = done; return true; } private after: (() => void) | null = null;
+  private start(j: Plan, doing: string, done: string) { this.after = null; this.words = [doing, done]; this.job = new Job(this.D, j); this.wait = 0.2; this.before = { ...this.h.store.bag }; this.ores = []; this.bar(); } private words = ['', ''];
   /** 水路：今いる所まで、水を引く */
   openCanal() {
     if (!this.h.free() || this.job) return; const end = this.h.me().dir; let w = 0.6; const box = sheet('水路', '', () => { this.view = null; this.clearGhost(); });
     const draw = () => {
       const r = this.h.route(end, w), bag = this.h.store.bag, ok = typeof r !== 'string', sec = ok ? this.D.time(r.plan, bag) : null, why = !ok ? r : this.near(r.plan.moves) ?? (sec === null ? 'かたい岩があります。「石のつるはし」を作ると掘れます' : null);
-      box.innerHTML = `<p>近くの川や池から、<b>今いる所</b>まで水を引きます。水は、高い所から低い所へ流れます。</p><div class="ways"><button data-w="0.6" aria-pressed="${w === 0.6}">細い（1.2 m）</button><button data-w="1.2" aria-pressed="${w === 1.2}">太い（2.4 m）</button></div>${ok ? `<dl class="facts dig"><div><dt>長さ</dt><dd>${Math.round(r.h * 2)} m</dd></div><div><dt>掘る</dt><dd>${m3(r.plan.cut)} m³</dd></div><div><dt>作業時間</dt><dd>${sec === null ? '—' : clock(sec)}</dd></div></dl><p class="fine">水面は、足もとより${Math.abs(r.rise) < 0.05 ? 'ほぼ同じ高さ' : `${Math.abs(r.rise).toFixed(1)} m ${r.rise > 0 ? '低い' : '高い'}`}です。${r.rise < -0.1 ? '着いた所で水があふれます。先をほって池にすると、ためられます。' : '水路から9 m までの畑に、水がしみていきます。'}</p>` : ''}${why ? `<p class="warn">⚠️ ${esc(why)}</p>` : ''}<button class="go wide" data-go ${why ? 'disabled' : ''}>はじめる</button><p class="fine">🟧 掘る所。奥から掘り、最後に水が入ります。仲間に頼むこともできます（「集落」→「作業を頼む」）。水を引けるのは、水から ${LONG} m までです。</p>`;
+      box.innerHTML = `<p>近くの川や池から、<b>今いる所</b>まで水を引きます。水は、高い所から低い所へ流れます。</p><div class="ways"><button data-w="0.6" aria-pressed="${w === 0.6}">細い（1.2 m）</button><button data-w="1.2" aria-pressed="${w === 1.2}">太い（2.4 m）</button></div>${ok ? `<dl class="facts dig"><div><dt>長さ</dt><dd>${Math.round(r.h * 2)} m</dd></div><div><dt>掘る</dt><dd>${m3(r.plan.cut)} m³</dd></div><div><dt>作業時間</dt><dd>${sec === null ? '—' : clock(sec)}</dd></div></dl><p class="fine">水面は、足もとより${Math.abs(r.rise) < 0.05 ? 'ほぼ同じ高さ' : `${Math.abs(r.rise).toFixed(1)} m ${r.rise > 0 ? '低い' : '高い'}`}です。${r.rise < -0.1 ? '着いた所で水があふれます。先をほって池にすると、ためられます。' : '水路から9 m までの畑に、水がしみていきます。'}</p>` : ''}${why ? `<p class="warn">⚠️ ${esc(why)}</p>` : ''}<button class="go wide" data-go ${why ? 'disabled' : ''}>はじめる</button><p class="fine">🟧 掘る所。奥から掘り、最後に水が入ります。仲間に頼むこともできます（「集落」→「作業を頼む」）。水を引けるのは、水から ${LONG} m までです。</p><button class="btn wide" data-river>🏞 もっと遠くから引く（人工河川）</button>`; $<HTMLButtonElement>('[data-river]', box).onclick = () => this.h.rivers?.();
       box.querySelectorAll<HTMLElement>('[data-w]').forEach(b => b.onclick = () => { w = +b.dataset.w!; draw(); }); $<HTMLButtonElement>('[data-go]', box).onclick = () => { if (!ok || why) return; hideSheet(); this.start(r.plan, '🌊 水路を掘っています', '🌊 水路ができました。水が流れてきます'); };
       if (ok) { this.view = { at: r.F.at, r: groundRadius(this.h.T, r.F.at).r, size: Math.min(24, r.h * 1.3) }; this.ghostly(r.F, r.plan, r.w * 2, !why, r.h * 2); } else { this.view = null; this.clearGhost(); }
     }; draw();
@@ -141,7 +143,7 @@ export class Earthworks {
     this.wait -= dt; if (this.wait > 0 || this.saving) return; this.wait = TURN; const tool = bestDigger(this.h.store.bag, 0)!; this.h.act(TURN + 0.15, tool); let s: ReturnType<Job['step']> | null = null; const broke: string[] = [];
     void this.mine(() => s!.moves, h => { s = j.step(TURN, h); for (const [t, n] of Object.entries(s.used)) if (t !== 'hand' && use(h, t, Math.max(1, Math.round(n)))) broke.push(t); return s.moves.length > 0; }).then(async ok => {
       if (this.h.closed()) return; if (s) this.ores.push(...s.ores); this.h.changed(); if (this.job !== j) return; this.bar(); if (broke.length) toast(`${ITEMS[broke[0]].name}が壊れました。${j.over ? '' : 'ほかの道具で続けます'}`);
-      if (!ok && !j.over) { j.undo(s?.moves ?? []); return this.halt('ほかの人が同じ所を変えたので、作業を止めました。もう一度、選んでください'); } if (j.stop) return this.halt(`${j.stop}。そこまでの分は残ります`); if (j.over || !ok) { this.job = null; this.bar(); const got = this.told(this.before, this.ores), n = await this.found(this.ores); if (!this.h.closed()) toast(`${this.words[1]}${got ? `　${got}` : ''}${n}`); }
+      if (!ok && !j.over) { j.undo(s?.moves ?? []); return this.halt('ほかの人が同じ所を変えたので、作業を止めました。もう一度、選んでください'); } if (j.stop) return this.halt(`${j.stop}。そこまでの分は残ります`); if (j.over || !ok) { const more = this.after; this.after = null; this.job = null; this.bar(); more?.(); const got = this.told(this.before, this.ores), n = await this.found(this.ores); if (!this.h.closed()) toast(`${this.words[1]}${got ? `　${got}` : ''}${n}`); }
     }).catch(e => { if (s) j.undo(s.moves); this.halt('保存できなかったので、作業を止めました。空き容量を確かめてください'); this.h.oops(e); });
   }
   /** 建てる前に、足もとを平らにする。土が足りないときや、まわりに物があるときは、そのまま（前と同じ建て方） */

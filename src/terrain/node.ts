@@ -108,7 +108,7 @@ export function gentle(T: WorldTerrain, d: Vec3): number {
 }
 /** 足元：描いている地面と同じ高さ。遊ぶ人が変えた所は、その分を足す */
 export function groundRadius(T: WorldTerrain, d: Vec3): { r: number; water: number | null; slope: number } {
-  const g = natural(T, d), e = T.edit?.at(d), w = g.water === null ? T.pools?.level(d) ?? null : null; if (!e) return w !== null && T.R + w > g.r ? { ...g, water: T.R + w } : g; const st = nodeSize(T.R, FINE) / SEG, r = g.r + e.h, near = T.sample(d, nodeSize(T.R, MAX_LEVEL) / SEG).water;
+  const g = natural(T, d), e = T.edit?.at(d), w = g.water === null ? T.rivers?.level(d) ?? T.pools?.level(d) ?? null : null, board = T.rivers?.any ? T.rivers.deck(d) : null; if (board !== null) return { r: T.R + board, water: null, slope: 0 }; if (!e) return w !== null && T.R + w > g.r ? { ...g, water: T.R + w } : g; const st = nodeSize(T.R, FINE) / SEG, r = g.r + e.h, near = T.sample(d, nodeSize(T.R, MAX_LEVEL) / SEG).water;
   return { r, slope: Math.hypot(g.gx + e.gx / st, g.gy + e.gy / st), water: near !== null && T.R + near > r ? T.R + near : w !== null && T.R + w > r ? T.R + w : null };
 }
 /** 変える前の地面の、格子の点の高さ */

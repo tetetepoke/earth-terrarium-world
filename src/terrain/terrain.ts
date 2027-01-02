@@ -9,6 +9,7 @@
 // 式を変えると建物が埋まるので、変えるときは TERRAIN_VERSION を上げ、前の版も残す。
 // TerrainSource に lake を渡さなければ、版1（湖なし）の地形になる。湖の近くと、湖につながる川のほかは、版1と同じ高さ。
 import type { Pools } from './pools';
+import type { Rivers } from './rivers';
 import type { Edits } from './edit';
 import { CubeSphereGrid, dirToFace, faceToDir, type Vec3 } from '@et/sim/cubesphere';
 import { Noise3 } from '@et/sim/noise';
@@ -68,7 +69,7 @@ export class WorldTerrain {
   readonly lakeOf: Int16Array; readonly lakes: number[] = [];
   /** 島として残す所（建てた家） */
   /** 遊ぶ人が変えた地面。sample() には入らない（元の地形は変えない）。足元の高さと、描く地面だけが使う */ edit: Edits | null = null;
-  /** 掘った所を流れる水。歩く画面だけが使う */ pools: Pools | null = null;
+  /** 掘った所を流れる水。歩く画面だけが使う */ pools: Pools | null = null; /** 人工河川の水 */ rivers: Rivers | null = null;
   keep: Vec3[];
   private nLake: Noise3;
   private nWarp: Noise3; private nRelief: Noise3; private nRidge: Noise3;

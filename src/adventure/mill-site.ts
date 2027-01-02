@@ -2,17 +2,19 @@
 import type { Vec3 } from '@et/sim/cubesphere';
 import type { WorldTerrain } from '../terrain/terrain';
 import { comb, cross, dot, unit } from '../terrain/vec';
+import { flowPower } from './river-works';
 import { groundRadius } from '../terrain/node';
 import { powerOf, type Flow, type Power } from './machines';
 export interface Spot extends Flow { at: Vec3; /** 流れの向き */ dir: Vec3; /** 水車のすぐ下流の水面 [中心からの m] */ low: number }
 const water = (T: WorldTerrain, d: Vec3) => { const g = groundRadius(T, d); return g.water !== null && g.water - g.r > 0.04 ? { top: g.water, depth: g.water - g.r } : null; };
 /** その点の流れ。大きな川は、川の計算に速さが無いので、深さと水面の傾きから見積もる（マニングの式、粗さ 0.035） */
 function stream(T: WorldTerrain, d: Vec3): { dir: Vec3; speed: number } | null {
-  const c = T.streams?.current(d) ?? T.pools?.current(d); if (c) return c; const w = water(T, d); if (!w || T.sample(d).kind !== 'river') return null; let best: Vec3 | null = null, slope = 0; const n: Vec3 = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], e = unit(cross(n, d)), q = cross(d, e);
+  const c = T.streams?.current(d) ?? T.rivers?.current(d) ?? T.pools?.current(d); if (c) return c; const w = water(T, d); if (!w || T.sample(d).kind !== 'river') return null; let best: Vec3 | null = null, slope = 0; const n: Vec3 = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], e = unit(cross(n, d)), q = cross(d, e);
   for (let k = 0; k < 16; k++) { const a = k * Math.PI / 8, v = comb([e, Math.cos(a)], [q, Math.sin(a)]), f = water(T, unit(comb([d, 1], [v, 25 / T.R]))), b = water(T, unit(comb([d, 1], [v, -25 / T.R]))); if (!f || !b) continue; const s = (b.top - f.top) / 50; if (s > slope) { slope = s; best = v; } } return best ? { dir: best, speed: Math.min(3, w.depth ** (2 / 3) * Math.sqrt(slope) / 0.035) } : null;
 }
 /** その点に水車を置いたときの流れ。水が無いか、ほとんど流れていなければ null */
 export function measure(T: WorldTerrain, d: Vec3): (Spot & Power) | null {
+  const a = T.rivers?.any ? T.rivers.mill(d) : null; if (a) { const p = flowPower(a); return { ...p, speed: a.speed, depth: a.depth, head: a.head, most: a.q, at: d, dir: a.dir, low: a.low + T.R }; } // 人工河川は、川の計算から
   const w = water(T, d); if (!w || w.depth < 0.1) return null; let c = stream(T, d); const R = T.R;
   // 滝つぼでは流れが消えるので、まわりの流れを見る
   if (!c) for (let k = 0; k < 8 && !c; k++) { const n: Vec3 = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], e = unit(cross(n, d)), q = cross(d, e), a = k * Math.PI / 4; c = stream(T, unit(comb([d, 1], [e, Math.cos(a) * 1.4 / R], [q, Math.sin(a) * 1.4 / R]))); }

@@ -83,6 +83,8 @@ export class AwayLife {
   /** 近くに戻った人を、目の前の暮らしに返す。とちゅうの用事はやめ、今いるはずの所に立つ */
   private give(m: Mind, now: number) { const f = m.f; this.minds.delete(f.key); f.away = false; this.h.foreman.drop(f); if (m.step && m.last <= now) f.d = this.along(m, (now - m.last) / 1000 * this.pace(f)); if (!this.member(f)) delete f.p.seen; /* 作業が終わって待っている人は、ここから先を進めない */ else if (now > m.last) this.live(m, now); f.throwAt = 0; f.animUntil = 0; f.task = null; f.p.think = 2; }
   private along(m: Mind, go: number): Vec3 { let a = m.from; for (const b of m.step!.way) { const g = this.gap(a, b); if (go < g) return unit(comb([a, 1 - go / g], [b, go / g])); go -= g; a = b; } return a; }
+  /** 道のり [m] を歩く時間 [分]。村のまわり350 m までは画面の速さ、その先は旅人と同じ1日32 km（15時間歩く）。画面の中の速さは、1分を1秒に縮めて見せるための物 */
+  private trek(way: number, f: Folk) { const near = Math.min(way, 350), far = way - near; return near / this.pace(f) + far / (32000 / 900 * (f.p.kcal < 500 ? 0.6 : 1)); }
   private pace(f: Folk) { return WALK * (f.p.kcal < 500 ? 0.6 : 1); }
 
   // ---------- 進める ----------
@@ -109,8 +111,8 @@ export class AwayLife {
     if (f.p.doing === 'sleep') { f.d = f.home; f.task = null; F.drop(f); m.t = t + NAP; return; }
     if ((f.p.auto || f.p.role === 'resident') && this.h.manage) { await this.h.manage(); await this.h.settled(); }
     const n = this.plan(f); await this.h.settled(); f.task = null; if ((f.p.doing as string) === 'sleep') { m.t = t + NAP; return; }
-    if (!n && f.p.role === 'resident' && this.gap(f.d, f.home) > 60) { m.from = f.d; m.step = { way: [f.home], sec: 1, text: '村へもどる', end: async () => {} }; m.t = t + Math.max(1, this.gap(f.d, f.home) / this.pace(f)) * MIN; return; } /* 用がすんだら、その場に残らず、家のほうへもどる */
-    if (!n) { if (f.p.role === 'resident' && this.h.people.residents.length > 1) chat(f.p); /* 手があくと、だれかと話して過ごす */ m.t = t + Math.min(f.p.auto ? 45 : 300, 8 * 1.7 ** m.idle++) * MIN; return; } /* 「おまかせ」の人は、新しい仕事ができていないか、早めに見に来る */ m.idle = 0; m.step = n; let way = 0, a = f.d; m.from = f.d; for (const b of n.way) { way += this.gap(a, b); a = b; } m.t = t + Math.max(1, way / this.pace(f) + n.sec) * MIN;
+    if (!n && f.p.role === 'resident' && this.gap(f.d, f.home) > 60) { m.from = f.d; m.step = { way: [f.home], sec: 1, text: '村へもどる', end: async () => {} }; m.t = t + Math.max(1, this.trek(this.gap(f.d, f.home), f)) * MIN; return; } /* 用がすんだら、その場に残らず、家のほうへもどる */
+    if (!n) { if (f.p.role === 'resident' && this.h.people.residents.length > 1) chat(f.p); /* 手があくと、だれかと話して過ごす */ m.t = t + Math.min(f.p.auto ? 45 : 300, 8 * 1.7 ** m.idle++) * MIN; return; } /* 「おまかせ」の人は、新しい仕事ができていないか、早めに見に来る */ m.idle = 0; m.step = n; let way = 0, a = f.d; m.from = f.d; for (const b of n.way) { way += this.gap(a, b); a = b; } m.t = t + Math.max(1, this.trek(way, f) + n.sec) * MIN;
   }
   /** 次にすること：体 → 頼まれた作業 → 村の仕事。「おまかせ」の人の仕事は、steward.ts が先に決めている */
   private plan(f: Folk): Step | null {

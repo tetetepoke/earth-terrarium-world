@@ -7,12 +7,11 @@ import type { WorldTerrain } from '../terrain/terrain';
 import { comb } from '../terrain/vec';
 import { reed } from './stream-view';
 const REEDS = 260;
-export class PoolView {
-  readonly group = new THREE.Group(); private at: Vec3 = [0, 0, 0]; private rev = -1; private wait = 0; private mesh: THREE.Mesh | null = null; private time = { value: 0 }; private mat: THREE.MeshLambertMaterial; private reeds: THREE.InstancedMesh;
-  constructor(private T: WorldTerrain, private P: Pools) {
-    this.mat = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
-    this.mat.onBeforeCompile = s => {
-      s.uniforms.uT = this.time; s.vertexShader = s.vertexShader.replace('void main() {', 'attribute vec4 vel; attribute vec2 info; varying highp vec4 vVel; varying vec2 vInfo;\nvoid main() {\nvVel = vel; vInfo = info;');
+/** 流れて見える水の材質。vel：流れの速さと、面の上の位置。info：深さと、落ちているか */
+export function flowMaterial(time: { value: number }): THREE.MeshLambertMaterial {
+  const mat = new THREE.MeshLambertMaterial({ color: '#ffffff', transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
+  mat.onBeforeCompile = s => {
+      s.uniforms.uT = time; s.vertexShader = s.vertexShader.replace('void main() {', 'attribute vec4 vel; attribute vec2 info; varying highp vec4 vVel; varying vec2 vInfo;\nvoid main() {\nvVel = vel; vInfo = info;');
       s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform highp float uT; varying highp vec4 vVel; varying vec2 vInfo;
 highp float h2(highp vec2 p) { p = fract(p * vec2(0.1031, 0.1137)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 17.0); }
 float n2(highp vec2 p) { highp vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + vec2(1., 1.)), f.x), f.y); }
@@ -21,6 +20,12 @@ float w = mix(n2((q - vVel.xy * a1 / 0.45) * 1.5), n2((q - vVel.xy * a2 / 0.45) 
 float d = clamp(vInfo.x / 1.4, 0., 1.), fast = clamp(sp * 0.9, 0., 1.); vec3 col = mix(vec3(0.30, 0.66, 0.74), vec3(0.03, 0.27, 0.52), smoothstep(0.02, 0.8, d)); col += (floor(w * 5.) / 5. - 0.45) * vec3(0.10, 0.16, 0.18);
 float white = clamp(smoothstep(0.66, 0.72, w) * (0.10 + 0.55 * fast) + vInfo.y * smoothstep(0.30, 0.55, w), 0., 0.95); diffuseColor.rgb = mix(col, vec3(0.94, 0.98, 1.), white); diffuseColor.a = mix(mix(0.56, 0.86, smoothstep(0., 0.6, d)), 0.96, white);`);
     };
+  return mat;
+}
+export class PoolView {
+  readonly group = new THREE.Group(); private at: Vec3 = [0, 0, 0]; private rev = -1; private wait = 0; private mesh: THREE.Mesh | null = null; private time = { value: 0 }; private mat: THREE.MeshLambertMaterial; private reeds: THREE.InstancedMesh;
+  constructor(private T: WorldTerrain, private P: Pools) {
+    this.mat = flowMaterial(this.time);
     this.reeds = new THREE.InstancedMesh(reed(), new THREE.MeshLambertMaterial({ color: '#ffffff', side: THREE.DoubleSide, flatShading: true }), REEDS); this.reeds.count = 0; this.reeds.frustumCulled = false; this.reeds.setColorAt(0, new THREE.Color()); this.group.add(this.reeds);
   }
   update(foot: Vec3, dt: number, seen: boolean) {

@@ -19,7 +19,7 @@ import { pumpedAt } from './machines';
 /** 仲間が釣りをする水辺を探す広さ [m] */ export const FISH_R = 45;
 /** 水路の長さの限り [m] */ export const LONG = 60;
 export interface Route { F: Frame3; w: number; h: number; start: number; plan: Plan; /** 水面から、着く所の地面までの高さ [m] */ rise: number }
-export interface WaterHost { T: WorldTerrain; E: Edits; D: Digging; store: WorldStore; camp: Camp; now(): number; tempC(): number; raining(): boolean; /** その場所の気温と高さ */ climate(d: Vec3): { tempC: number; height: number }; oops(e: unknown): void }
+export interface WaterHost { T: WorldTerrain; E: Edits; D: Digging; store: WorldStore; camp: Camp; now(): number; tempC(): number; raining(): boolean; /** その場所の気温と高さ */ climate(d: Vec3): { tempC: number; height: number }; /** 人工河川からしみてくる水 0〜1 */ river?(d: Vec3): number; oops(e: unknown): void }
 const near = (T: WorldTerrain, a: Vec3, b: Vec3) => Math.hypot(...comb([a, 1], [b, -1])) * T.R;
 
 export class Waterworks {
@@ -39,7 +39,7 @@ export class Waterworks {
   keep() { return this.h.store.soak(this.P.take(), this.h.now()).catch(this.h.oops); }
   /** 畑などに、水路や川からしみてくる水 0〜1 */
   moisture(d: Vec3): number {
-    const T = this.h.T, g = groundRadius(T, d); if (g.water !== null && g.water - g.r > 0.03) return 1; const h = g.r - T.R; let v = 0; const p = this.P.nearest(d, 9); if (p) v = seep(p.m, h - p.level); const s = T.sample(d); if (s.bank < 9) { const to = T.streams?.piece(d), lv = to ? to.zb : null; v = Math.max(v, seep(Math.max(0, s.bank), lv === null ? 1 : Math.max(0, h - lv))); } return v;
+    const T = this.h.T, g = groundRadius(T, d); if (g.water !== null && g.water - g.r > 0.03) return 1; const h = g.r - T.R; let v = 0; const q = this.h.river?.(d) ?? 0; if (q) v = q; const p = this.P.nearest(d, 9); if (p) v = Math.max(v, seep(p.m, h - p.level)); const s = T.sample(d); if (s.bank < 9) { const to = T.streams?.piece(d), lv = to ? to.zb : null; v = Math.max(v, seep(Math.max(0, s.bank), lv === null ? 1 : Math.max(0, h - lv))); } return v;
   }
   private listen() {
     const bin = new Map<string, { at: Vec3; power: number; fall: number }>(), R = this.h.T.R, still: Vec3[] = []; let n = 0; this.P.each(c => { const k = c.d.map(x => Math.round(x * R / 3)).join(), at = comb([c.d, R + c.level]), p = Math.min(1, c.speed * Math.min(1, c.depth * 2.2)); const o = bin.get(k); if (!o || p > o.power || c.drop > o.fall) bin.set(k, { at, power: Math.max(p, o?.power ?? 0), fall: Math.max(c.drop, o?.fall ?? 0) }); if (c.depth > 0.4 && c.speed < 0.1 && n++ % 90 === 0) still.push(at); });
